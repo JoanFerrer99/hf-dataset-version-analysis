@@ -55,6 +55,19 @@ def _repo_with_a_table(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_json_probe(monkeypatch):
+    # Cap test llegeix el principi d'un JSON del Hub: si no el substitueix, no es pot llegir i compta com a taula.
+    monkeypatch.setattr(es, "read_prefix", lambda ds, path: (_ for _ in ()).throw(OSError("sense xarxa")))
+
+
+def _json_prefixes(monkeypatch, prefixes: dict[str, bytes]):
+    """Simula el principi de cada JSON (`read_prefix`) i en retorna les crides."""
+    calls = []
+    monkeypatch.setattr(es, "read_prefix", lambda ds, path: calls.append(path) or prefixes[path])
+    return calls
+
+
+@pytest.fixture(autouse=True)
 def _failures_in_tmp(monkeypatch, tmp_path):
     # Les fallades d'un test van a la seva carpeta temporal, mai a data/failures.csv.
     monkeypatch.setattr(es, "FAILURES_LOG_PATH", str(tmp_path / "failures.csv"))
@@ -1353,3 +1366,78 @@ class TestClusterCommitTimes:
         unordered = [base + timedelta(days=2), base, base + timedelta(minutes=5)]
         clusters = es.cluster_commit_times(unordered, gap_hours=1.0)
         assert clusters == [[base, base + timedelta(minutes=5)], [base + timedelta(days=2)]]
+
+
+# ---------------------------------------------------------------------------
+# json_documents — els documents JSON no són dades (decisió T-47)
+# ---------------------------------------------------------------------------
+
+DOCUMENT = b'{"model": "bge-m3", "dims": 1024, "doc": [0, 0, 1], "chunk": [0, 1, 0]}'
+RECORDS = b'[{"id": 1, "text": "a"}, {"id": 2, "text": "b"}]'
+
+
+class TestJsonDocuments:
+    def test_each_group_is_read_once_and_documents_are_kept(self, monkeypatch):
+        files = ["README.md", "data/train-00000-of-00002.json", "data/train-00001-of-00002.json",
+                 "bge-m3/chunks.json", "logs/run.jsonl", "data/test.parquet"]
+        calls = _json_prefixes(monkeypatch, {"data/train-00000-of-00002.json": RECORDS,
+                                             "bge-m3/chunks.json": DOCUMENT, "logs/run.jsonl": b'{"a": 1}\n'})
+        assert es.json_documents("org/ds", files) == {"bge-m#/chunks.json"}
+        assert calls == ["bge-m3/chunks.json", "data/train-00000-of-00002.json", "logs/run.jsonl"]
+
+    def test_metadata_files_and_other_formats_are_not_read(self, monkeypatch):
+        calls = _json_prefixes(monkeypatch, {})
+        assert es.json_documents("org/ds", ["dataset_info.json", "meta/info.json", "data/a.csv"]) == frozenset()
+        assert calls == []
+
+    def test_only_the_first_groups_are_read_and_the_rest_are_tables(self, monkeypatch):
+        files = [f"part_{c}/data.json" for c in "abcdefghijklmnopqrstuvwxy"]  # 25 grups
+        calls = _json_prefixes(monkeypatch, {f: DOCUMENT for f in files})
+        documents = es.json_documents("org/ds", files)
+        assert len(calls) == es.MAX_JSON_PROBES and len(documents) == es.MAX_JSON_PROBES
+        assert "part_y/data.json" not in documents
+
+    def test_a_json_that_cannot_be_read_counts_as_a_table(self):
+        assert es.json_documents("org/ds", ["data/a.json"]) == frozenset()
+
+    def test_the_report_cell_round_trips(self):
+        text = es.join_documents({"b/#.json", "a.json"})
+        assert text == "a.json;b/#.json"
+        assert es.split_documents(text) == {"a.json", "b/#.json"}
+        assert es.split_documents(float("nan")) == es.split_documents("") == frozenset()
+
+
+class TestClassifyDatasetJsonDocuments:
+    def test_a_repo_with_only_json_documents_is_not_eligible(self, monkeypatch):
+        """run_13, dekmATtud/consilia-embeddings: un `chunks.json` (índex) al costat de cada `.bin` d'embeddings."""
+        monkeypatch.setattr(es, "list_repo_refs", lambda **kw: _FakeRefs(tags=["v0.2", "v0.3", "v0.4"]))
+        files = ["README.md", "bge-m3/chunks.f16.bin", "bge-m3/chunks.json", "qwen3-4b/chunks.f16.bin",
+                 "qwen3-4b/chunks.json"]
+        _current_files(monkeypatch, files)
+        _json_prefixes(monkeypatch, {"bge-m3/chunks.json": DOCUMENT, "qwen3-4b/chunks.json": DOCUMENT})
+        monkeypatch.setattr(es, "list_repo_commits", lambda **kw: (_ for _ in ()).throw(AssertionError("no")))
+
+        result = es.classify_dataset("org/ds")
+
+        assert result["eligibility_reason"] == es.ELIGIBILITY_REASONS["no_tabular_files"]
+        assert (result["num_data_files"], result["tabular_file_share"]) == (2, 0.0)
+        assert result["num_json_documents"] == 2
+        assert es.split_documents(result["json_documents"]) == {"bge-m#/chunks.json", "qwen#-#b/chunks.json"}
+
+    def test_a_commit_that_only_touches_a_json_document_does_not_count(self, monkeypatch):
+        """run_12, sambodhan/misclassified_urgency_dataset: parquet i `dataset_metadata.json`."""
+        monkeypatch.setattr(es, "list_repo_refs", lambda **kw: _FakeRefs(tags=["v1", "v2"]))
+        _current_files(monkeypatch, ["README.md", "data/train.parquet", "dataset_metadata.json"])
+        _json_prefixes(monkeypatch, {"dataset_metadata.json": b'{"version_tag": "v2", "splits": {"train": 6740}}'})
+        touched = {"both": ["data/train.parquet", "dataset_metadata.json"], "meta": ["dataset_metadata.json"],
+                   "data": ["data/train.parquet"]}
+        monkeypatch.setattr(es, "list_repo_commits",
+                            lambda **kw: iter([_FakeCommit("both"), _FakeCommit("meta"), _FakeCommit("data")]))
+        monkeypatch.setattr(es, "bare_clone", _fake_git_clone)
+        monkeypatch.setattr(es, "get_changed_files", lambda clone_dir, sha: touched[sha])
+
+        result = es.classify_dataset("org/ds")
+
+        assert result["eligible"] is True
+        assert [c.title for c in result["tabular_commits"]] == ["both", "data"]
+        assert (result["num_data_files"], result["tabular_file_share"], result["num_json_documents"]) == (1, 1.0, 1)

@@ -1,5 +1,7 @@
 """Tests de `diffengine.datafiles`: quins fitxers formen el dataset en una revisió, sense xarxa."""
 
+import pytest
+
 from diffengine import datafiles
 from diffengine.datafiles import dataset_files
 
@@ -52,3 +54,33 @@ class TestFormats:
         assert not datafiles.is_tabular_path("meta/info.json", ("json",))
         assert not datafiles.is_tabular_path("meta/episodes.jsonl")
         assert not datafiles.is_tabular_path("changelog.json")
+
+
+class TestJsonContent:
+    """T-47: la regla barata del principi d'un JSON (la Fase 0) i els documents a `dataset_files`."""
+
+    @pytest.mark.parametrize("prefix, fmt, kind", [
+        (b'[{"id": 1}, {"id": 2}]', "json", datafiles.TABLE),
+        (b'\xef\xbb\xbf\n  [\n  {"id": 1', "json", datafiles.TABLE),  # BOM, espais i tallat
+        (b'{"version": "v1", "splits": {"train": 10}}', "json", datafiles.DOCUMENT),
+        (b'[]', "json", datafiles.DOCUMENT),
+        (b'["train", "test"]', "json", datafiles.DOCUMENT),
+        (b'42', "json", datafiles.DOCUMENT),
+        (b'[', "json", None),
+        (b'', "json", None),
+        (b'\n{"id": 1}\n{"id": 2}\n', "jsonl", datafiles.TABLE),
+        (b'[1, 2]\n', "jsonl", datafiles.DOCUMENT),
+    ])
+    def test_json_prefix_kind(self, prefix, fmt, kind):
+        assert datafiles.json_prefix_kind(prefix, fmt) == kind
+
+    def test_shards_and_numbered_folders_are_one_group(self):
+        assert datafiles.document_pattern("data/train-00001-of-00003.json") == "data/train-#-of-#.json"
+        assert datafiles.document_pattern("v2026.09.05/audits/17.json") == "v#.#.#/audits/#.json"
+
+    def test_documents_are_not_dataset_files(self):
+        paths = ["data/train.parquet", "dataset_metadata.json", "web/audits/1.json", "web/audits/2.json",
+                 "data/rows.json"]
+        files = dataset_files(paths, formats=("parquet", "json"),
+                              documents=frozenset({"dataset_metadata.json", "web/audits/#.json"}))
+        assert files.files == ("data/rows.json", "data/train.parquet")

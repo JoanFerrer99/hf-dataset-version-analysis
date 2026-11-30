@@ -15,7 +15,9 @@ treballa sobre una mostra.
    1. Té >=2 tags o >=2 branques? Una crida a l'API (`list_repo_refs`).
    2. La versió actual té algun fitxer de dades tabular? Una crida a l'API
       (`read_current_version`) que dona la llista de fitxers, sense clonar
-      res. D'aquí surten també quina part dels fitxers de dades són tabulars
+      res. Dels `.json` i `.jsonl` se'n llegeix el principi
+      (`json_documents`): els que són documents, i no taules, no són dades.
+      D'aquí surten també quina part dels fitxers de dades són tabulars
       (`tabular_file_share`).
    3. Els commits toquen dades tabulars prou vegades?
       - Criteri A: >=2 tags i >=2 commits que toquen dades tabulars; o
@@ -70,7 +72,8 @@ from typing import Iterable, Iterator
 import pandas as pd
 from dotenv import load_dotenv
 from tqdm import tqdm
-from huggingface_hub import HfApi, dataset_info, list_repo_commits, list_repo_refs
+from huggingface_hub import HfApi, dataset_info, get_session, hf_hub_url, list_repo_commits, list_repo_refs
+from huggingface_hub.utils import build_hf_headers, hf_raise_for_status
 
 import errors
 import timing
@@ -119,6 +122,8 @@ SUBSTANTIVE_DATA_EXTENSIONS = (
 MIN_SUBSTANTIVE_GAP_HOURS = 6.0
 MAX_COMMITS = 50  # commits revisats per dataset, del més nou al més vell
 INTERNAL_FIELDS = ("tabular_commits",)
+MAX_JSON_PROBES = 20  # grups de JSON que es miren per dataset (`json_documents`)
+JSON_PROBE_TIMEOUT_S = 30
 COMPARISON_STATUS_FILE = "comparison_status.csv"
 MB = 1024**2
 DEFAULT_MAX_DATASET_MB = DEFAULT_CONFIG.max_dataset_bytes // MB
@@ -339,8 +344,11 @@ def classify_dataset(dataset_id: str, tags_only: bool = False, metadata: dict | 
     no es fa cap pas més):
       1. `list_repo_refs`: ha de tenir >=2 tags o >=2 branques.
       2. `read_current_version`: la versió actual ha de tenir algun fitxer de
-         dades tabular (`tabular_file_share` > 0). Les metadades del dataset
-         que dona la mateixa crida queden al report.
+         dades tabular (`tabular_file_share` > 0). Abans, `json_documents`
+         mira el principi dels JSON: els documents no són dades, ni aquí ni
+         al pas 3, i queden al report (`json_documents`) per a les fases
+         següents. Les metadades del dataset que dona la mateixa crida queden
+         al report.
       3. `list_repo_commits` i un clon sense contingut (`bare_clone`):
          `find_tabular_commits` troba els commits que toquen dades tabulars, i
          `eligibility_criterion` decideix si es compleix el Criteri A o el B.
@@ -368,6 +376,8 @@ def classify_dataset(dataset_id: str, tags_only: bool = False, metadata: dict | 
         "tabular_commits": [],
         "num_data_files": None,
         "tabular_file_share": None,
+        "num_json_documents": None,
+        "json_documents": "",
         "created_at": None,
         "license": None,
         "downloads": None,
@@ -392,7 +402,10 @@ def classify_dataset(dataset_id: str, tags_only: bool = False, metadata: dict | 
         files, info_metadata = read_current_version(dataset_id)
         if metadata is None:
             result.update(info_metadata)
-        result["num_data_files"], result["tabular_file_share"] = tabular_file_share(files)
+        documents = json_documents(dataset_id, files)
+        result["num_json_documents"] = sum(datafiles.document_pattern(p) in documents for p in files)
+        result["json_documents"] = join_documents(documents)
+        result["num_data_files"], result["tabular_file_share"] = tabular_file_share(files, documents)
         if not result["tabular_file_share"]:
             result["eligibility_reason"] = ELIGIBILITY_REASONS["no_tabular_files"]
             return result
@@ -403,7 +416,7 @@ def classify_dataset(dataset_id: str, tags_only: bool = False, metadata: dict | 
             **RETRY_CONFIG,
         ))[:MAX_COMMITS]
         with bare_clone(dataset_id) as clone_dir:
-            tabular = find_tabular_commits(commits, clone_dir)
+            tabular = find_tabular_commits(commits, clone_dir, documents)
         result["num_tabular_commits"] = len(tabular)
         criterion = eligibility_criterion(n_tags, n_branches, tabular, tags_only)
         if criterion is None:
@@ -460,15 +473,82 @@ def is_substantive_path(path: str) -> bool:
     return True
 
 
-def is_tabular_data_path(path: str) -> bool:
+def is_tabular_data_path(path: str, documents: frozenset[str] = frozenset()) -> bool:
     """
     Fitxer de dades tabular: el que fa elegible un dataset i el que compara el
     motor. Ha de ser dades (`is_substantive_path`, que exclou p.e. `meta/`) i
     d'un dels formats de l'execució (`tabular_formats`), sense els
-    JSON de metadades (`diffengine.datafiles.is_tabular_path`, la regla amb què
-    el motor tria els fitxers del dataset).
+    JSON de metadades ni els documents JSON (`diffengine.datafiles.is_tabular_path`,
+    la regla amb què el motor tria els fitxers del dataset).
+
+    :param path: ruta relativa dins del repositori.
+    :param documents: grups de rutes que són documents JSON (`json_documents`).
     """
-    return is_substantive_path(path) and datafiles.is_tabular_path(path, tabular_formats())
+    return is_substantive_path(path) and datafiles.is_tabular_path(path, tabular_formats(), documents)
+
+
+def read_prefix(dataset_id: str, path: str) -> bytes:
+    """
+    Els primers bytes d'un fitxer de la versió actual, amb una petició HTTP
+    Range: no es descarrega el fitxer sencer (també per als de LFS).
+
+    :param dataset_id: dataset (`owner/name`).
+    :param path: ruta del fitxer dins del repositori.
+    :return: com a màxim `datafiles.JSON_PROBE_BYTES` bytes.
+    """
+    url = hf_hub_url(dataset_id, path, repo_type="dataset")
+    headers = {**build_hf_headers(token=HF_TOKEN), "Range": f"bytes=0-{datafiles.JSON_PROBE_BYTES - 1}"}
+
+    def get() -> bytes:
+        response = get_session().get(url, headers=headers, follow_redirects=True, timeout=JSON_PROBE_TIMEOUT_S)
+        hf_raise_for_status(response)
+        return response.content[:datafiles.JSON_PROBE_BYTES]
+
+    return errors.with_retry(get, **RETRY_CONFIG)
+
+
+def json_documents(dataset_id: str, files: list[str]) -> frozenset[str]:
+    """
+    Quins JSON de la versió actual són documents i no taules (decisió T-47).
+
+    Els `.json` i `.jsonl` que són tabulars pel nom s'agrupen per
+    `datafiles.document_pattern` i, de cada grup, es mira el principi del
+    primer fitxer en ordre natural (`read_prefix`, `datafiles.json_prefix_kind`).
+    Es miren com a màxim `MAX_JSON_PROBES` grups. Els que no es miren, els que
+    no es poden llegir i els que no es poden decidir compten com a taules: el
+    motor els tornarà a mirar sencers a la Fase 2 (T-45).
+
+    :param dataset_id: dataset (`owner/name`).
+    :param files: fitxers de la versió actual.
+    :return: els grups que són documents.
+    """
+    candidates = sorted((p for p in files if datafiles.file_format(p) in datafiles.JSON_FORMATS
+                         and is_tabular_data_path(p)), key=datafiles.natural_order)
+    groups: dict[str, str] = {}
+    for path in candidates:
+        groups.setdefault(datafiles.document_pattern(path), path)
+    if len(groups) > MAX_JSON_PROBES:
+        log.debug(f"json_documents: {dataset_id} té {len(groups)} grups de JSON; es miren els {MAX_JSON_PROBES} primers")
+    documents = set()
+    for pattern, path in list(groups.items())[:MAX_JSON_PROBES]:
+        try:
+            kind = datafiles.json_prefix_kind(read_prefix(dataset_id, path), datafiles.file_format(path))
+        except Exception as exc:
+            log.debug(f"json_documents: no s'ha pogut llegir {dataset_id}/{path}: {exc}")
+            continue
+        if kind == datafiles.DOCUMENT:
+            documents.add(pattern)
+    return frozenset(documents)
+
+
+def join_documents(documents: Iterable[str]) -> str:
+    """:return: els grups de documents units per `;`, en ordre, com van al report."""
+    return ";".join(sorted(documents))
+
+
+def split_documents(text) -> frozenset[str]:
+    """:return: els grups de documents d'una cel·la del report (`join_documents`); buida o absent, cap."""
+    return frozenset(p for p in str(text).split(";") if p) if isinstance(text, str) else frozenset()
 
 
 def read_current_version(dataset_id: str) -> tuple[list[str], dict]:
@@ -503,17 +583,21 @@ def dataset_metadata(info) -> dict:
     }
 
 
-def tabular_file_share(paths: list[str]) -> tuple[int, float | None]:
+def tabular_file_share(paths: list[str], documents: frozenset[str] = frozenset()) -> tuple[int, float | None]:
     """
     De tots els fitxers de dades d'un repositori, quina proporció són
     tabulars. Si és 0 (o no hi ha cap fitxer de dades), el dataset no és
     elegible i no es clona. La proporció queda al report: un repositori de
     vídeo amb un parquet d'índex tindrà una proporció baixa.
 
+    Els documents JSON no són dades: no compten ni als fitxers de dades ni als tabulars.
+
     :param paths: fitxers del repositori.
+    :param documents: grups de rutes que són documents JSON (`json_documents`).
     :return: `(fitxers de dades, proporció tabular)`; proporció `None` si no hi ha dades.
     """
-    data = [p for p in paths if is_substantive_path(p)]
+    data = [p for p in paths if is_substantive_path(p)
+            and not (documents and datafiles.document_pattern(p) in documents)]
     if not data:
         return 0, None
     return len(data), round(sum(datafiles.is_tabular_path(p, tabular_formats()) for p in data) / len(data), 4)
@@ -602,7 +686,7 @@ def get_changed_files(clone_dir: str, commit_sha: str) -> list[str] | None:
         return None
 
 
-def is_tabular_commit(commit, clone_dir: str | None) -> bool:
+def is_tabular_commit(commit, clone_dir: str | None, documents: frozenset[str] = frozenset()) -> bool:
     """
     Un commit compta (per a l'elegibilitat i per a les versions) si toca algun
     fitxer de dades tabular (`is_tabular_data_path`).
@@ -612,12 +696,13 @@ def is_tabular_commit(commit, clone_dir: str | None) -> bool:
 
     :param commit: commit de `list_repo_commits`.
     :param clone_dir: clon bare, o `None`.
+    :param documents: grups de rutes que són documents JSON: un commit que només toca documents no compta.
     :return: `True` si toca dades tabulars.
     """
     if clone_dir is None:
         return False
     changed_paths = get_changed_files(clone_dir, commit.commit_id)
-    return bool(changed_paths) and any(is_tabular_data_path(p) for p in changed_paths)
+    return bool(changed_paths) and any(is_tabular_data_path(p, documents) for p in changed_paths)
 
 
 def tabular_commits_of(dataset_id: str) -> list:
@@ -632,15 +717,16 @@ def tabular_commits_of(dataset_id: str) -> list:
     return classify_dataset(dataset_id)["tabular_commits"]
 
 
-def find_tabular_commits(commits: list, clone_dir: str | None) -> list:
+def find_tabular_commits(commits: list, clone_dir: str | None, documents: frozenset[str] = frozenset()) -> list:
     """
     Commits que toquen dades tabulars.
 
     :param commits: commits de `list_repo_commits`, del més nou al més vell.
     :param clone_dir: clon bare, o `None`.
+    :param documents: grups de rutes que són documents JSON (`json_documents`).
     :return: els commits tabulars, en el mateix ordre.
     """
-    return [commit for commit in commits if is_tabular_commit(commit, clone_dir)]
+    return [commit for commit in commits if is_tabular_commit(commit, clone_dir, documents)]
 
 
 def eligibility_criterion(n_tags: int, n_branches: int, tabular_commits: list, tags_only: bool = False) -> str | None:
