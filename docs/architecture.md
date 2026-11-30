@@ -75,8 +75,9 @@ files en més o menys fitxers, no surt cap canvi. Per a cada versió:
 
 - **Documents JSON.** Un `.json` només és dades si és una llista de
   registres (`[{...}, {...}]`). Qualsevol altre (p.e. `croissant.json` o
-  `dataset_metadata.json`) és un document: no es llegeix i compta com a
-  fitxer ignorat (secció 9.2).
+  `dataset_metadata.json`) és un document: no compta per a l'elegibilitat ni
+  es descarrega (secció 7.3), i si arriba al motor, no es llegeix i compta
+  com a fitxer ignorat (secció 9.2).
 - **Columnes diferents.** Si els fitxers no tenen tots el mateix conjunt de
   columnes (taules diferents, o camps opcionals), la versió no es compara:
   la comparació queda amb l'estat `mixed_columns`.
@@ -404,7 +405,9 @@ car. Si no en passa un, no és elegible, el motiu queda al report
    altres. És el filtre que més en descarta: a `run_8`, només 29 dels
    2.000 el van passar.
 2. **La versió actual té dades tabulars?** `read_current_version` (una
-   crida a l'API, uns 0,2 s, sense clonar) dona la llista de fitxers.
+   crida a l'API, uns 0,2 s, sense clonar) dona la llista de fitxers. Dels
+   `.json` i `.jsonl` se'n mira el principi, per saber si són taules o
+   documents (`json_documents`, secció 7.3): els documents no són dades.
    `tabular_file_share` compta els fitxers de dades (sense metadades ni
    documentació, secció 7.3) i quina proporció són tabulars. Si no hi ha
    cap fitxer de dades tabular, el dataset no és elegible i no es llisten
@@ -419,8 +422,8 @@ car. Si no en passa un, no és elegible, el motiu queda al report
    revisen els 50 més recents. `bare_clone` fa el clon sense contingut
    (secció 2.3) i, per a cada commit, `get_changed_files` mira en local
    quins fitxers toca (`git show`). Un commit compta si toca algun fitxer
-   de dades tabular (`is_tabular_commit`, secció 7.3). Elegible si es
-   compleix:
+   de dades tabular (`is_tabular_commit`, secció 7.3); un commit que només
+   toca documents JSON no compta. Elegible si es compleix:
    - **Criteri A**: ≥2 tags i ≥2 commits tabulars; o
    - **Criteri B**: ≥2 branques i els commits tabulars formen ≥2 sessions
      (separades per més de 6 hores).
@@ -460,6 +463,58 @@ condicions:
 Es va provar de distingir per mida del fitxer i es va descartar: en
 repositoris reals hi ha metadades més grans que les dades. El prefix de
 la ruta va ser l'únic senyal consistent (decisió M-04).
+
+#### Els JSON: taula o document (`json_documents`)
+
+Un `.json` pot ser una taula o un document (metadades, un índex, una
+configuració), i el nom no ho diu. Per això la Fase 0 en mira el contingut, i
+no només l'extensió (decisió T-47):
+
+1. Es prenen els `.json` i `.jsonl` de la versió actual que són tabulars pel
+   nom i s'agrupen pel patró de la ruta, amb els números canviats per `#`
+   (`document_pattern`). Els shards (`train-00000-of-00003.json` →
+   `train-#-of-#.json`) o un fitxer per element (`audits/17.json` →
+   `audits/#.json`) formen un sol grup.
+2. De cada grup es llegeixen els primers 4 KB del primer fitxer, amb una
+   petició HTTP Range (`read_prefix`): no es descarrega el fitxer sencer,
+   tampoc si és de LFS. Es miren com a màxim 20 grups per dataset.
+3. `datafiles.json_prefix_kind` aplica la mateixa regla que el motor (secció
+   9.2): només és una taula una llista d'objectes.
+
+| Principi del fitxer | Exemple | Què és |
+|---|---|---|
+| `.json` que comença per `[` seguit de `{` | `[{"id": 1, "text": "a"}, …` | Taula |
+| `.json` que comença per `{` | `{"model": "bge-m3", "dims": 1024, …` | Document |
+| `.json` amb una llista de valors, buida o un valor solt | `["train", "test"]`, `[]` | Document |
+| `.jsonl` amb la primera línia que comença per `{` | `{"id": 1}` ↵ `{"id": 2}` | Taula |
+| `.jsonl` amb una altra cosa | `[1, 2]` | Document |
+
+Què passa amb un grup que és document:
+
+- **Fase 0:** no compta com a fitxer de dades (`tabular_file_share`), i un
+  commit que només toca documents no és tabular. Un repositori amb només
+  documents JSON no és elegible. Per exemple, `dekmATtud/consilia-embeddings`
+  (run_13) té un `chunks.json` per model, que és l'índex dels embeddings
+  binaris.
+- **Report:** `num_json_documents` (quants fitxers de la versió actual són
+  documents) i `json_documents` (els grups, units per `;`).
+- **Fase 1:** a la mida de cada versió, els documents compten com a metadades
+  (`split_tree`).
+- **Fase 2:** no són fitxers del dataset i no es descarreguen
+  (`report_documents` els llegeix del report de la mateixa carpeta).
+
+Els grups que no es miren (més de 20), els que no es poden llegir i els que
+no es poden decidir (un fitxer buit o tallat just després de `[`) compten com
+a taules. El motor els tornarà a mirar sencers a la Fase 2.
+
+**Limitacions:**
+
+- Es mira la versió actual. Una ruta que ja no hi és es decideix pel nom,
+  com abans.
+- Un `.json` que comença per `[{` però té elements que no són objectes passa
+  la Fase 0; el motor el descarta a la Fase 2.
+- Una taula en un `.json` amb una altra forma (per columnes, o dins d'una
+  clau `data`) es tracta com a document, igual que al motor.
 
 **Sense clon no es pot saber quins fitxers toca un commit**, i llavors no
 compta. Abans es mirava el títol del commit ("readme", "typo"...), però un
@@ -572,7 +627,9 @@ mostra baixaria centenars de GB).
    - de cada revisió en treu els **fitxers del dataset**
      (`datafiles.dataset_files`): els fitxers tabulars, amb la mateixa
      regla que l'elegibilitat de la Fase 0 (secció 7.3), de tots els
-     formats de la llista (`config/formats.toml` o `--formats`);
+     formats de la llista (`config/formats.toml` o `--formats`). Els
+     documents JSON que va trobar la Fase 0 no en formen part, i no es
+     descarreguen;
    - si els fitxers són els mateixos i tenen el mateix contingut, no es
      descarrega res;
    - si no, es descarreguen tots i es llegeixen com un sol dataset per
@@ -627,7 +684,10 @@ fitxers del dataset (pas 1)
 
 **Quan un `.json` és dades (pas 1).** El JSON serveix tant per a dades com
 per a metadades, i l'extensió no ho diu. Es decideix per l'estructura del
-fitxer, sense mirar-ne el nom (`_read_json_records`):
+fitxer, sense mirar-ne el nom (`_read_json_records`). La Fase 0 ja aplica la
+mateixa regla amb el principi de cada fitxer (secció 7.3), i els documents
+que hi troba ja no arriben aquí. El motor la torna a aplicar amb el fitxer
+sencer, per als que la Fase 0 no ha pogut mirar:
 
 | Contingut del `.json` | Exemple | Què és |
 |---|---|---|
@@ -654,10 +714,9 @@ fitxer, sense mirar-ne el nom (`_read_json_records`):
 - **Limitació:** una taula en un `.json` amb una altra forma (per columnes,
   `{"id": [1, 2], "text": ["a", "b"]}`, o dins d'una clau,
   `{"data": [...]}`) es tracta com a document. Es veu a `n_files_dropped_*`.
-- **Diferència amb la Fase 1:** el repartiment de la mida entre dades i
-  metadades de `versions.csv` (`split_tree`) es fa amb el llistat de fitxers,
-  sense contingut. Un document JSON que no és a la llista de metadades
-  (secció 7.3) hi compta com a dades.
+- **La Fase 1:** el repartiment de la mida entre dades i metadades de
+  `versions.csv` (`split_tree`) fa servir els documents de la Fase 0. Un
+  document que la Fase 0 no ha pogut mirar hi compta com a dades.
 
 **Columnes diferents (pas 3).** Si els fitxers llegits no tenen tots el
 mateix conjunt de columnes (taules diferents al mateix repositori, o la
@@ -773,7 +832,7 @@ incremental, mai sobreescriu) i hi desa tot:
 
 | Fitxer | Fase | Contingut |
 |---|---|---|
-| `eligibility_report.csv` | 0 | Una fila per dataset de la mostra: `dataset_id, num_tags, num_branches, num_tabular_commits, eligible, eligibility_reason, status, error_category, error, num_data_files, tabular_file_share, created_at, license, downloads`. `eligibility_reason` diu el criteri que es compleix o el filtre on s'ha aturat. `status` = `classified`, `access_restricted` (403) o `error`. `num_data_files` i `tabular_file_share` només es tenen per als candidats; `created_at`, `license` i `downloads` (els dels últims 30 dies, el dia de l'execució), per a tota la mostra (secció 7.2). |
+| `eligibility_report.csv` | 0 | Una fila per dataset de la mostra: `dataset_id, num_tags, num_branches, num_tabular_commits, eligible, eligibility_reason, status, error_category, error, num_data_files, tabular_file_share, created_at, license, downloads, num_json_documents, json_documents`. `eligibility_reason` diu el criteri que es compleix o el filtre on s'ha aturat. `status` = `classified`, `access_restricted` (403) o `error`. `num_data_files` i `tabular_file_share` només es tenen per als candidats; `created_at`, `license` i `downloads` (els dels últims 30 dies, el dia de l'execució), per a tota la mostra (secció 7.2). `num_json_documents` i `json_documents`: quants fitxers de la versió actual són documents JSON i els seus grups de rutes, units per `;` (secció 7.3); les fases 1 i 2 els llegeixen d'aquí. |
 | `funnel_summary.json` | 0 | Resum de l'embut (secció 7.4): població recorreguda, quants passen cada filtre, elegibles per criteri, inaccessibles, errors, proporcions; i la durada de cada fase (`duration_*_s`, secció 6). |
 | `versions.csv` | 1 | Una fila per versió: `dataset_id, version_label, version_order, version_source, commit_sha, commit_date, authors, approx_size_bytes, session_commit_count, status, data_size_bytes, metadata_size_bytes, n_data_files, n_metadata_files`. |
 | `change_classification.csv` | 2 | Una fila per parell de versions i codi: `dataset_id, version_from, version_to, code, description`. `version_from`/`version_to` són SHA de commit (els `commit_sha` de `versions.csv`). |
