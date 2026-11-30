@@ -84,7 +84,7 @@ class Comparison:
 
 
 def list_revision(repo_id: str, revision: str, token: str | None, call: Call = direct_call,
-                  config: EngineConfig = DEFAULT_CONFIG) -> Revision:
+                  config: EngineConfig = DEFAULT_CONFIG, documents: frozenset[str] = frozenset()) -> Revision:
     """
     Llista els fitxers d'una revisió (amb mida i identificador de contingut) i
     en troba els del dataset.
@@ -94,6 +94,8 @@ def list_revision(repo_id: str, revision: str, token: str | None, call: Call = d
     :param token: token d'accés a Hugging Face, o `None`.
     :param call: funció per fer les crides a l'API (permet afegir-hi reintents).
     :param config: llindars del motor (els formats tabulars).
+    :param documents: grups de rutes que la Fase 0 ha vist que són documents JSON (T-47): no són fitxers del
+        dataset i no es descarreguen.
     :return: la revisió: mides, identificadors de contingut i fitxers del dataset.
     """
     entries = call(
@@ -101,7 +103,7 @@ def list_revision(repo_id: str, revision: str, token: str | None, call: Call = d
     files = [e for e in entries if getattr(e, "size", None) is not None]
     sizes = {e.path: e.size for e in files}
     content_ids = {e.path: (e.lfs.sha256 if getattr(e, "lfs", None) else e.blob_id) for e in files}
-    return Revision(revision, sizes, content_ids, dataset_files(list(sizes), config.formats))
+    return Revision(revision, sizes, content_ids, dataset_files(list(sizes), config.formats, documents))
 
 
 def pair_datasets(old: Revision, new: Revision) -> Comparison:
@@ -240,7 +242,7 @@ def status_row(repo_id: str, old_rev: str, new_rev: str, comparison: Comparison)
 
 
 def compare_revisions(repo_id: str, old_rev: str, new_rev: str, token: str | None, call: Call = direct_call,
-                      config: EngineConfig = DEFAULT_CONFIG) -> Comparison:
+                      config: EngineConfig = DEFAULT_CONFIG, documents: frozenset[str] = frozenset()) -> Comparison:
     """
     Compara el dataset de dues revisions d'un repositori. És la funció que fa
     servir el pipeline. Si els fitxers no han canviat, no es descarreguen.
@@ -251,8 +253,9 @@ def compare_revisions(repo_id: str, old_rev: str, new_rev: str, token: str | Non
     :param token: token d'accés, o `None`.
     :param call: funció per fer les crides a l'API (p.e. amb reintents).
     :param config: llindars del motor.
+    :param documents: grups de rutes que són documents JSON, de la Fase 0 (`list_revision`).
     :return: la comparació, amb el seu estat i, si s'ha fet, el resultat.
     """
-    old = list_revision(repo_id, old_rev, token, call, config)
-    new = list_revision(repo_id, new_rev, token, call, config)
+    old = list_revision(repo_id, old_rev, token, call, config, documents)
+    new = list_revision(repo_id, new_rev, token, call, config, documents)
     return compare_datasets(repo_id, pair_datasets(old, new), old, new, token, call, config)

@@ -15,6 +15,7 @@ import sys
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
+import pandas as pd
 import pytest
 
 import eligibility_scan as es
@@ -1023,6 +1024,26 @@ class TestMaxTableSize:
         assert [c.max_dataset_bytes for c in seen] == [3 * 1024**2]
 
 
+    def test_run_classification_passes_the_json_documents_of_the_report(self, monkeypatch, tmp_path):
+        """T-47: la Fase 2 llegeix els documents JSON de l'`eligibility_report.csv` de la mateixa carpeta."""
+        versions = _write_versions(tmp_path, {ds: [("sha1", 1), ("sha2", 2)] for ds in ("org/a", "org/b")})
+        pd.DataFrame({"dataset_id": ["org/a", "org/b"],
+                      "json_documents": ["dataset_metadata.json;web/#.json", None]}).to_csv(
+            tmp_path / "eligibility_report.csv", index=False)
+        monkeypatch.setattr(es, "OUTPUT_DIR", str(tmp_path))
+        seen = {}
+        monkeypatch.setattr(es, "compare_change_units", lambda *a: seen.update({a[0]: a[5]}) or ([], []))
+
+        es.run_classification(versions)
+
+        assert seen == {"org/a": {"dataset_metadata.json", "web/#.json"}, "org/b": frozenset()}
+
+    def test_without_a_report_nothing_is_skipped(self, tmp_path):
+        assert es.report_documents(str(tmp_path)) == {}
+        pd.DataFrame({"dataset_id": ["org/a"]}).to_csv(tmp_path / "eligibility_report.csv", index=False)
+        assert es.report_documents(str(tmp_path)) == {}
+
+
 class TestMinDistributionDistance:
     """El llindar de distribució (C530) és un paràmetre de l'execució (`--min-distribution-distance`)."""
 
@@ -1060,7 +1081,7 @@ def _record_units(monkeypatch):
     """Substitueix la comparació per una que només apunta les parelles rebudes."""
     calls = []
 
-    def fake(dataset_id, units_to_compare, hf_token, retry_config, config=None):
+    def fake(dataset_id, units_to_compare, hf_token, retry_config, config=None, documents=frozenset()):
         calls.extend(units_to_compare)
         return [{"dataset_id": dataset_id, "version_from": o, "version_to": n, "code": "C421"}
                 for o, n in units_to_compare], []
@@ -1177,7 +1198,7 @@ class TestRunClassification:
         monkeypatch.setattr(es, "OUTPUT_DIR", str(tmp_path))
         monkeypatch.setattr(es, "FAILURES_LOG_PATH", str(tmp_path / "failures.csv"))
 
-        def compare(dataset_id, units_to_compare, hf_token, retry_config, config=None):
+        def compare(dataset_id, units_to_compare, hf_token, retry_config, config=None, documents=frozenset()):
             if dataset_id == "org/bad":
                 raise ValueError("boom")
             return [{"dataset_id": dataset_id, "version_from": "c1", "version_to": "c2", "code": "C421"}], []
@@ -1197,7 +1218,7 @@ class TestRunClassification:
         versions = _write_versions(tmp_path, {ds: [("c1", 1), ("c2", 2)] for ds in ("org/done", "org/killed")})
         monkeypatch.setattr(es, "OUTPUT_DIR", str(tmp_path))
 
-        def compare(dataset_id, units_to_compare, hf_token, retry_config, config=None):
+        def compare(dataset_id, units_to_compare, hf_token, retry_config, config=None, documents=frozenset()):
             if dataset_id == "org/killed":
                 raise KeyboardInterrupt
             return ([{"dataset_id": dataset_id, "version_from": "c1", "version_to": "c2", "code": "C421"}],
@@ -1242,7 +1263,7 @@ class TestRunClassification:
         versions = _write_versions(tmp_path, {"org/ds": [("sha1", 1), ("sha2", 2), ("sha3", 3)]})
         monkeypatch.setattr(es, "OUTPUT_DIR", str(tmp_path))
 
-        def compare_revisions(dataset_id, old_rev, new_rev, token, call, config=None):
+        def compare_revisions(dataset_id, old_rev, new_rev, token, call, config=None, documents=frozenset()):
             changes = [Change("C421"), Change("C510", column="a")] if new_rev == "sha2" else []
             return TestCompareChangeUnits._comparison(result=DiffResult("ok", changes))
 

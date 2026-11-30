@@ -766,7 +766,7 @@ def version_pairs(versions: pd.DataFrame) -> list[tuple[str, str]]:
 
 def compare_change_units(
     dataset_id: str, units_to_compare: list[tuple[str, str]], hf_token: str | None, retry_config: dict,
-    config: EngineConfig = DEFAULT_CONFIG,
+    config: EngineConfig = DEFAULT_CONFIG, documents: frozenset[str] = frozenset(),
 ) -> tuple[list[dict], list[dict]]:
     """
     Compara amb el motor (`diffengine.pairs.compare_revisions`) el dataset de
@@ -777,6 +777,7 @@ def compare_change_units(
     :param hf_token: token de Hugging Face.
     :param retry_config: configuració de reintent (també per a les descàrregues).
     :param config: llindars del motor (p.e. la mida màxima del dataset).
+    :param documents: grups de rutes que són documents JSON, de la Fase 0: no es descarreguen.
     :return: `(canvis, estats)`: una fila per canvi (`pairs.revision_rows`) i
         una per parella de revisions, també sense codis (`pairs.status_row`).
     """
@@ -785,7 +786,8 @@ def compare_change_units(
     statuses: list[dict] = []
     for i, (old_rev, new_rev) in enumerate(units_to_compare, start=1):
         log.info(f"    parella {i}/{len(units_to_compare)}: {old_rev[:7]} -> {new_rev[:7]}")
-        comparison = pairs.compare_revisions(dataset_id, old_rev, new_rev, hf_token, call=retry, config=config)
+        comparison = pairs.compare_revisions(dataset_id, old_rev, new_rev, hf_token, call=retry, config=config,
+                                             documents=documents)
         labels += pairs.revision_rows(dataset_id, old_rev, new_rev, comparison)
         statuses.append(pairs.status_row(dataset_id, old_rev, new_rev, comparison))
     return labels, statuses
@@ -1051,6 +1053,25 @@ def engine_config(max_dataset_mb: float = DEFAULT_MAX_DATASET_MB,
                    c530_min_distance=min_distribution_distance)
 
 
+def report_documents(run_dir: str) -> dict[str, frozenset[str]]:
+    """
+    Els documents JSON de cada dataset que va trobar la Fase 0, de
+    l'`eligibility_report.csv` de la carpeta de l'execució (columna
+    `json_documents`, decisió T-47).
+
+    :param run_dir: carpeta de l'execució.
+    :return: `{dataset_id: grups de rutes}`; buit si no hi ha report o és d'una execució anterior.
+    """
+    path = os.path.join(run_dir, "eligibility_report.csv")
+    if not os.path.exists(path):
+        return {}
+    report = pd.read_csv(path)
+    if "json_documents" not in report.columns:
+        return {}
+    return {row.dataset_id: split_documents(row.json_documents) for row in report.itertuples()
+            if split_documents(row.json_documents)}
+
+
 def run_classification(versions_csv: str, config: EngineConfig = DEFAULT_CONFIG) -> str:
     """
     Fase 2: compara cada versió de `versions.csv` (Fase 1) amb la següent del
@@ -1065,7 +1086,8 @@ def run_classification(versions_csv: str, config: EngineConfig = DEFAULT_CONFIG)
       size_bytes`).
 
     Per a cada dataset, `version_pairs` en forma les parelles de revisions i
-    `compare_change_units` les compara amb el motor. Una fallada d'un dataset
+    `compare_change_units` les compara amb el motor. Els documents JSON que va
+    trobar la Fase 0 (`report_documents`) no es descarreguen. Una fallada d'un dataset
     queda a `failures.csv` i no atura la resta. Les files de cada dataset
     s'afegeixen als dos fitxers en acabar-lo: si l'execució s'atura a mitges,
     es conserva el que ja s'havia classificat.
@@ -1079,6 +1101,7 @@ def run_classification(versions_csv: str, config: EngineConfig = DEFAULT_CONFIG)
     except pd.errors.EmptyDataError:  # la Fase 1 no va extreure cap versió
         versions = pd.DataFrame(columns=["dataset_id", "version_order", "commit_sha"])
     by_dataset = versions.groupby("dataset_id", sort=False)
+    documents = report_documents(os.path.dirname(os.path.abspath(versions_csv)))
     log.info(f"Classificant canvis de {by_dataset.ngroups} datasets de {versions_csv} (datasets de fins a "
              f"{config.max_dataset_bytes / MB:g} MB; formats, per ordre: {', '.join(config.formats)}; "
              f"distància mínima entre distribucions: {config.c530_min_distance:g})...")
@@ -1091,7 +1114,8 @@ def run_classification(versions_csv: str, config: EngineConfig = DEFAULT_CONFIG)
         units_to_compare = version_pairs(dataset_versions)
         log.info(f"  - {dataset_id}: {len(units_to_compare)} parelles de versions")
         try:
-            changes, statuses = compare_change_units(dataset_id, units_to_compare, HF_TOKEN, RETRY_CONFIG, config)
+            changes, statuses = compare_change_units(dataset_id, units_to_compare, HF_TOKEN, RETRY_CONFIG, config,
+                                                     documents.get(dataset_id, frozenset()))
         except Exception as exc:
             category = errors.classify_error(exc)
             errors.append_failure_row(

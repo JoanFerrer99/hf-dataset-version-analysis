@@ -128,6 +128,14 @@ class TestSplitTree:
             "approx_size_bytes": 1770, "data_size_bytes": 1400, "metadata_size_bytes": 370,
             "n_data_files": 2, "n_metadata_files": 3}
 
+    def test_json_documents_from_sampling_are_metadata(self):
+        """T-47: `dataset_metadata.json`, que la Fase 0 ha vist que és un document, compta com a metadada."""
+        from types import SimpleNamespace as F
+
+        entries = [F(path="data/train.parquet", size=100), F(path="dataset_metadata.json", size=5)]
+        sizes = ve.split_tree(entries, ("parquet", "json"), frozenset({"dataset_metadata.json"}))
+        assert (sizes["data_size_bytes"], sizes["metadata_size_bytes"], sizes["n_data_files"]) == (100, 5, 1)
+
     def test_only_the_formats_of_the_run_are_data(self):
         from types import SimpleNamespace as F
 
@@ -342,7 +350,8 @@ class TestRunExtraction:
             {"dataset_id": "org/skip", "eligible": False, "eligibility_reason": "ineligible: ..."},
         ]).to_csv(input_csv, index=False)
 
-        def fake_extract(dataset_id, eligibility_reason, token, cfg, compute_size=True, tabular_commits=None):
+        def fake_extract(dataset_id, eligibility_reason, token, cfg, compute_size=True, tabular_commits=None,
+                         documents=frozenset()):
             if dataset_id == "org/broken":
                 raise make_http_error(403)
             return [
@@ -378,7 +387,8 @@ class TestRunExtraction:
                       for ds in ("org/a", "org/b")]).to_csv(input_csv, index=False)
         received = {}
 
-        def fake_extract(dataset_id, eligibility_reason, token, cfg, compute_size=True, tabular_commits=None):
+        def fake_extract(dataset_id, eligibility_reason, token, cfg, compute_size=True, tabular_commits=None,
+                         documents=frozenset()):
             received[dataset_id] = tabular_commits
             return []
 
