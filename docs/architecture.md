@@ -512,8 +512,13 @@ elegible, la llista ordenada de versions amb data, autors i mida.
 
 El concepte de versió depèn del criteri d'elegibilitat (decisió T-06):
 
-- **Criteri A**: cada tag és una versió. El commit ve del tag; la data i
-  els autors, d'una crida `list_repo_commits` per tag.
+- **Criteri A**: cada tag és una versió. La crida `list_repo_commits` del
+  tag en dona el commit (el primer de la llista), la data i els autors. El
+  SHA no es pren de `list_repo_refs`: en un **tag anotat** (un objecte de git
+  propi, amb missatge) l'API hi dona el SHA de l'objecte tag, que no és cap
+  commit de l'historial (`git ls-remote` el mostra com a `refs/tags/v0.4`, i
+  el commit com a `refs/tags/v0.4^{}`). Si la crida falla, es guarda el del
+  tag, que el Hub també sap resoldre en descarregar (decisió T-46).
 - **Criteri B** (la majoria: ~70% dels elegibles no tenen cap tag):
   cada sessió és una versió, representada pel seu commit més recent
   (`build_sessions_from_commits`, mateixa funció de sessions que la

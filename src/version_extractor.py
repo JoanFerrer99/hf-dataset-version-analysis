@@ -237,17 +237,23 @@ def _extract_tag_versions(dataset_id: str, hf_token: str | None, retry_config: d
     """
     Una versió per tag (Criteri A). Si falla la metadada d'un tag, la versió
     es conserva amb `status="commit_error"`.
+
+    El SHA és el del commit del tag, el primer de `fetch_commit_metadata`. En
+    un tag anotat, `target_commit` és el SHA de l'objecte tag, que no és a
+    l'historial (decisió T-46); només es fa servir si no es té el commit.
     """
     tags = fetch_tags(dataset_id, hf_token, retry_config)
 
     versions = []
     for tag in tags:
         status = "ok"
+        commit_sha = tag.target_commit
         commit_date = None
         authors: list[str] = []
         try:
             commit = fetch_commit_metadata(dataset_id, tag.name, hf_token, retry_config)
             if commit is not None:
+                commit_sha = commit.commit_id or commit_sha
                 commit_date = commit.created_at.isoformat() if hasattr(commit.created_at, "isoformat") else commit.created_at
                 authors = list(commit.authors or [])
         except Exception as exc:
@@ -257,7 +263,7 @@ def _extract_tag_versions(dataset_id: str, hf_token: str | None, retry_config: d
         versions.append({
             "version_label": tag.name,
             "version_source": "tag",
-            "commit_sha": tag.target_commit,
+            "commit_sha": commit_sha,
             "commit_date": commit_date,
             "authors": authors,
             "session_commit_count": 1,

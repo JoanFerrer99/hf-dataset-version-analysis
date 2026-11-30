@@ -2171,6 +2171,30 @@ Estat: Fet (revisa T-44, documents JSON)
   surt C422).
 
 
+DECISIÓ T-46: el SHA d'un tag és el del seu commit (tags anotats)
+Data: novembre 2026
+Responsable: Joan
+Estat: Fet
+
+  MOTIU: la Fase 1 guardava `target_commit` de `list_repo_refs`. En un tag
+  anotat (un objecte de git amb missatge, `git tag -a`), l'API hi dona el
+  SHA de l'objecte tag, no el del commit. A run_13, 6 dels 13 tags ho són
+  (`dekmATtud/consilia-embeddings` 3 de 3, `adamraudonis/DoorBench` 2 de 2,
+  `TrangBui/RoutingBench-V3` 1 de 2). A consilia, `v0.4` dona `8142e07`, i
+  el commit és `32dfec1` (`git ls-remote`: `refs/tags/v0.4^{}`). El Hub
+  resol el tag en descarregar, i el contingut comparat era el correcte
+  (els arbres són idèntics), però el SHA no era a l'historial del
+  repositori, i dos tags anotats al mateix commit es comparaven entre ells.
+
+  DECISIÓ (`version_extractor._extract_tag_versions`): el SHA és el del
+  primer commit de `list_repo_commits(revision=<tag>)`, la crida que ja es
+  feia per a la data i els autors. Sense crides noves. Si la crida falla,
+  es guarda el del tag.
+
+  TESTS: `tests/test_version_extractor.py`
+  (`test_an_annotated_tag_keeps_the_commit_it_points_to`).
+
+
 ================================================================================
 BLOC 4 — DECISIONS D'ABAST
 ================================================================================
