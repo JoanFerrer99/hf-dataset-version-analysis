@@ -1,0 +1,21 @@
+{
+  "timestamp": "2026-11-23T02:20:59.866914",
+  "sampling_method": "reservoir_sampling_R_Vitter_uniform_no_bias",
+  "sample_size": 2000,
+  "population_scanned": 1143942,
+  "eligible_Criteri_A": 6,
+  "eligible_Criteri_B": 6,
+  "eligible": 12,
+  "ineligible": 1893,
+  "access_restricted": 86,
+  "errors": 9,
+  "eligible_proportion": 0.0063,
+  "eligible_proportion_of_attempts": 0.006,
+  "estimated_eligible_in_scanned_population": 6864,
+  "attempts_per_eligible": 166.7,
+  "duration_sampling_s": 317.5,
+  "duration_eligibility_s": 584.6,
+  "duration_versions_s": 18.4,
+  "duration_classification_s": 1160.2,
+  "duration_total_s": 2080.7
+}
