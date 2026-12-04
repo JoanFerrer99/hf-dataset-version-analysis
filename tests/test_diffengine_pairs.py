@@ -185,6 +185,20 @@ class TestCompareRevisions:
 
         assert (rev.data.files, rev.data.fmt) == (("data.csv", "data.parquet"), "parquet+csv")
 
+    def test_json_documents_from_sampling_are_not_downloaded(self, monkeypatch, tmp_path):
+        """T-47: el JSON que la Fase 0 ha vist que és un document no és del dataset; un JSON que és una taula sí."""
+        files = {"data.csv": b"id\n1\n", "rows.json": b'[{"id": 2}]', "dataset_metadata.json": b'{"v": 1}'}
+        self._hub(monkeypatch, tmp_path, {"a": files, "b": {**files, "dataset_metadata.json": b'{"v": 2}'}})
+        downloaded = []
+        download = pairs.hf_hub_download
+        monkeypatch.setattr(pairs, "hf_hub_download", lambda **kw: downloaded.append(kw["filename"]) or download(**kw))
+
+        rev = pairs.list_revision("org/ds", "a", None, documents=frozenset({"dataset_metadata.json"}))
+        comparison = pairs.compare_revisions("org/ds", "a", "b", None, documents=frozenset({"dataset_metadata.json"}))
+
+        assert rev.data.files == ("data.csv", "rows.json")
+        assert comparison.status == "identical_content" and downloaded == []
+
 
 def test_status_row_of_a_comparison_that_was_not_made():
     comparison = pairs.pair_datasets(revision("a", {"README.md": "r"}), revision("b", {"t.csv": "1", "u.csv": "2"}))

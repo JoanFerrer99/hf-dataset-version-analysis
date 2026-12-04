@@ -2171,6 +2171,108 @@ Estat: Fet (revisa T-44, documents JSON)
   surt C422).
 
 
+DECISIÓ T-46: el SHA d'un tag és el del seu commit (tags anotats)
+Data: novembre 2026
+Responsable: Joan
+Estat: Fet
+
+  MOTIU: la Fase 1 guardava `target_commit` de `list_repo_refs`. En un tag
+  anotat (un objecte de git amb missatge, `git tag -a`), l'API hi dona el
+  SHA de l'objecte tag, no el del commit. A run_13, 6 dels 13 tags ho són
+  (`dekmATtud/consilia-embeddings` 3 de 3, `adamraudonis/DoorBench` 2 de 2,
+  `TrangBui/RoutingBench-V3` 1 de 2). A consilia, `v0.4` dona `8142e07`, i
+  el commit és `32dfec1` (`git ls-remote`: `refs/tags/v0.4^{}`). El Hub
+  resol el tag en descarregar, i el contingut comparat era el correcte
+  (els arbres són idèntics), però el SHA no era a l'historial del
+  repositori, i dos tags anotats al mateix commit es comparaven entre ells.
+
+  DECISIÓ (`version_extractor._extract_tag_versions`): el SHA és el del
+  primer commit de `list_repo_commits(revision=<tag>)`, la crida que ja es
+  feia per a la data i els autors. Sense crides noves. Si la crida falla,
+  es guarda el del tag.
+
+  TESTS: `tests/test_version_extractor.py`
+  (`test_an_annotated_tag_keeps_the_commit_it_points_to`).
+
+
+DECISIÓ T-47: els JSON es classifiquen pel contingut des de la Fase 0
+Data: desembre 2026
+Responsable: Joan
+Estat: Fet (amplia T-45 a les fases 0 i 1, i a la descàrrega de la Fase 2)
+
+  MOTIU: la Fase 0 decidia pel nom. Un `.json` o `.jsonl` comptava com a
+  fitxer tabular encara que fos un document, i T-45 només el descartava a
+  la Fase 2, després de descarregar-lo.
+  - `dekmATtud/consilia-embeddings` (run_13) era elegible pel Criteri A
+    (3 tags). Els seus fitxers "tabulars" són 4 `chunks.json`, l'índex dels
+    embeddings binaris (`.bin`): un objecte amb uns quants valors i quatre
+    llistes de 19.409 posicions. Les llistes són idèntiques als tres tags;
+    només canvien `data_revision`, `updated` i `updated_chunks`. Les dues
+    comparacions quedaven `parse_failed`.
+  - `adamraudonis/DoorBench` (run_13) passa de 3 a 1.636 fitxers JSON. La
+    Fase 2 en va descarregar un per un durant 16,5 minuts, per acabar
+    `mixed_columns`.
+  - Els commits que només tocaven un document (p.e. `dataset_metadata.json`
+    de `sambodhan/misclassified_urgency_dataset`) comptaven com a commits
+    tabulars per al Criteri A.
+
+  DECISIÓ:
+  - Fase 0 (`eligibility_scan.json_documents`, al pas 2): els `.json` i
+    `.jsonl` de la versió actual s'agrupen pel patró de la ruta, amb els
+    números canviats per `#` (`datafiles.document_pattern`). Del primer
+    fitxer de cada grup se'n llegeixen els primers 4 KB amb una petició HTTP
+    Range, fins a 20 grups per dataset.
+  - La regla és la de T-45, aplicada al principi del fitxer
+    (`datafiles.json_prefix_kind`): un `.json` és una taula si comença per
+    `[` seguit de `{`, i un `.jsonl` si la primera línia és un objecte. La
+    resta són documents.
+  - Els documents no són dades: no compten a `tabular_file_share` ni fan que
+    un commit sigui tabular.
+  - El report en guarda el recompte (`num_json_documents`) i els grups
+    (`json_documents`, units per `;`). La Fase 1 els compta com a metadades
+    a la mida de cada versió (`split_tree`). La Fase 2 no els considera
+    fitxers del dataset i no els descarrega (`report_documents`,
+    `pairs.list_revision`).
+  - Els grups que no es miren, les fallades de la petició i els prefixos
+    que no permeten decidir compten com a taules (fail-open), i el motor els
+    torna a mirar sencers (T-45).
+  - No es crea cap estat nou per a les versions amb només documents: amb el
+    filtre de la Fase 0 gairebé no n'arriben a la Fase 2, i les que hi
+    arribin continuen sent `parse_failed`.
+
+  ALTERNATIVES DESCARTADES:
+  - Una regla estricta (llista d'objectes plans, amb les mateixes claus):
+    descartaria datasets de registres amb camps niats (p.e. converses) o
+    claus opcionals, que el motor ja sap comparar, i les dues fases no
+    coincidirien.
+  - Ampliar la llista de noms de metadades (`METADATA_FILES`): no arriba
+    als noms nous.
+  - Mirar tots els fitxers en lloc d'un per grup: DoorBench en tindria
+    centenars de peticions.
+  - Mirar-los a totes les revisions: multiplicaria les peticions pel nombre
+    de commits revisats (50).
+
+  RISCOS:
+  - Es mira la versió actual. Una ruta que ja no hi és es decideix pel nom,
+    com abans.
+  - Un grup barreja fitxers de forma diferent (p.e. un `#.json` que de
+    vegades és una llista i de vegades un objecte): es decideix pel primer.
+  - Un `.json` que comença per `[{` però té elements que no són objectes
+    passa la Fase 0; el motor el descarta a la Fase 2.
+
+  COST: només per als candidats que passen el pas 1 i tenen JSON (a run_13,
+  26 datasets van arribar al pas 3), amb un màxim de 20 peticions de 4 KB
+  per dataset.
+
+  TESTS: `tests/test_diffengine_datafiles.py` (`json_prefix_kind`, grups,
+  `dataset_files` sense documents), `tests/test_eligibility_scan.py`
+  (`json_documents`: un cop per grup, el límit de 20 grups, una fallada
+  compta com a taula; consilia no és elegible; un commit que només toca
+  `dataset_metadata.json` no compta; la Fase 2 llegeix el report),
+  `tests/test_diffengine_pairs.py` (els documents no es descarreguen) i
+  `tests/test_version_extractor.py` (són metadades a la mida).
+
+
 ================================================================================
 BLOC 4 — DECISIONS D'ABAST
 ================================================================================

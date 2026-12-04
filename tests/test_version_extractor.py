@@ -128,6 +128,14 @@ class TestSplitTree:
             "approx_size_bytes": 1770, "data_size_bytes": 1400, "metadata_size_bytes": 370,
             "n_data_files": 2, "n_metadata_files": 3}
 
+    def test_json_documents_from_sampling_are_metadata(self):
+        """T-47: `dataset_metadata.json`, que la Fase 0 ha vist que és un document, compta com a metadada."""
+        from types import SimpleNamespace as F
+
+        entries = [F(path="data/train.parquet", size=100), F(path="dataset_metadata.json", size=5)]
+        sizes = ve.split_tree(entries, ("parquet", "json"), frozenset({"dataset_metadata.json"}))
+        assert (sizes["data_size_bytes"], sizes["metadata_size_bytes"], sizes["n_data_files"]) == (100, 5, 1)
+
     def test_only_the_formats_of_the_run_are_data(self):
         from types import SimpleNamespace as F
 
@@ -209,6 +217,22 @@ class TestExtractVersionsForDataset:
         assert all(r.version_source == "tag" for r in rows)
         assert all(r.status == "ok_no_size" for r in rows)
         assert rows[0].version_order == 1 and rows[1].version_order == 2
+
+    def test_an_annotated_tag_keeps_the_commit_it_points_to(self, monkeypatch):
+        """T-46: en un tag anotat, `target_commit` és l'objecte tag (consilia-embeddings: v0.4 → 8142e07, commit
+        32dfec1). Es guarda el commit; si no se'n té la metadada, el SHA del tag."""
+        monkeypatch.setattr(ve, "fetch_tags", lambda *a, **kw: [_FakeTag("v0.3", "4d01efc"), _FakeTag("v0.4", "8142e07")])
+
+        def metadata(dataset_id, revision, token, cfg):
+            if revision == "v0.3":
+                raise make_http_error(403)
+            return _FakeCommit("v0.4", created_at=datetime(2026, 10, 29), commit_id="32dfec1")
+
+        monkeypatch.setattr(ve, "fetch_commit_metadata", metadata)
+        rows = ve.extract_versions_for_dataset(
+            "org/ds", "Criteri A: tags>=2 amb commits substantius", "tok", ve.RETRY_CONFIG, compute_size=False
+        )
+        assert {r.version_label: r.commit_sha for r in rows} == {"v0.3": "4d01efc", "v0.4": "32dfec1"}
 
     def test_criteria_a_with_zero_tags_is_legitimately_empty(self, monkeypatch):
         monkeypatch.setattr(ve, "fetch_tags", lambda *a, **kw: [])
@@ -326,7 +350,8 @@ class TestRunExtraction:
             {"dataset_id": "org/skip", "eligible": False, "eligibility_reason": "ineligible: ..."},
         ]).to_csv(input_csv, index=False)
 
-        def fake_extract(dataset_id, eligibility_reason, token, cfg, compute_size=True, tabular_commits=None):
+        def fake_extract(dataset_id, eligibility_reason, token, cfg, compute_size=True, tabular_commits=None,
+                         documents=frozenset()):
             if dataset_id == "org/broken":
                 raise make_http_error(403)
             return [
@@ -362,7 +387,8 @@ class TestRunExtraction:
                       for ds in ("org/a", "org/b")]).to_csv(input_csv, index=False)
         received = {}
 
-        def fake_extract(dataset_id, eligibility_reason, token, cfg, compute_size=True, tabular_commits=None):
+        def fake_extract(dataset_id, eligibility_reason, token, cfg, compute_size=True, tabular_commits=None,
+                         documents=frozenset()):
             received[dataset_id] = tabular_commits
             return []
 

@@ -108,17 +108,18 @@ def sum_tree_size(entries: Iterable) -> int:
     return sum(getattr(e, "size", 0) or 0 for e in entries)
 
 
-def split_tree(entries: Iterable, formats: tuple[str, ...]) -> dict:
+def split_tree(entries: Iterable, formats: tuple[str, ...], documents: frozenset[str] = frozenset()) -> dict:
     """
     Reparteix els fitxers d'una revisió entre dades i metadades.
 
     :param entries: entrades de `list_repo_tree` (les carpetes no tenen `.size` i no compten).
     :param formats: formats tabulars de l'execució.
+    :param documents: grups de rutes que són documents JSON, de la Fase 0: són metadades.
     :return: `approx_size_bytes` (tot), `data_size_bytes` i `n_data_files` (els fitxers del
         dataset, `datafiles.dataset_files`), `metadata_size_bytes` i `n_metadata_files` (la resta).
     """
     files = {e.path: e.size or 0 for e in entries if getattr(e, "size", None) is not None}
-    data = set(datafiles.dataset_files(list(files), formats).files)
+    data = set(datafiles.dataset_files(list(files), formats, documents).files)
     data_size = sum(size for path, size in files.items() if path in data)
     total = sum(files.values())
     return {"approx_size_bytes": total, "data_size_bytes": data_size, "metadata_size_bytes": total - data_size,
@@ -237,17 +238,23 @@ def _extract_tag_versions(dataset_id: str, hf_token: str | None, retry_config: d
     """
     Una versió per tag (Criteri A). Si falla la metadada d'un tag, la versió
     es conserva amb `status="commit_error"`.
+
+    El SHA és el del commit del tag, el primer de `fetch_commit_metadata`. En
+    un tag anotat, `target_commit` és el SHA de l'objecte tag, que no és a
+    l'historial (decisió T-46); només es fa servir si no es té el commit.
     """
     tags = fetch_tags(dataset_id, hf_token, retry_config)
 
     versions = []
     for tag in tags:
         status = "ok"
+        commit_sha = tag.target_commit
         commit_date = None
         authors: list[str] = []
         try:
             commit = fetch_commit_metadata(dataset_id, tag.name, hf_token, retry_config)
             if commit is not None:
+                commit_sha = commit.commit_id or commit_sha
                 commit_date = commit.created_at.isoformat() if hasattr(commit.created_at, "isoformat") else commit.created_at
                 authors = list(commit.authors or [])
         except Exception as exc:
@@ -257,7 +264,7 @@ def _extract_tag_versions(dataset_id: str, hf_token: str | None, retry_config: d
         versions.append({
             "version_label": tag.name,
             "version_source": "tag",
-            "commit_sha": tag.target_commit,
+            "commit_sha": commit_sha,
             "commit_date": commit_date,
             "authors": authors,
             "session_commit_count": 1,
@@ -294,6 +301,7 @@ def extract_versions_for_dataset(
     retry_config: dict,
     compute_size: bool = True,
     tabular_commits: list | None = None,
+    documents: frozenset[str] = frozenset(),
 ) -> list[VersionRow]:
     """
     Versions d'un dataset elegible: per tag si `eligibility_reason` comença
@@ -302,6 +310,8 @@ def extract_versions_for_dataset(
     :param compute_size: calcula la mida de cada versió, total, de dades i de metadades (1 crida per versió).
     :param tabular_commits: commits tabulars que va trobar la Fase 0 (Criteri B).
         Si no es donen (la Fase 1 s'executa sola), es tornen a buscar.
+    :param documents: grups de rutes que són documents JSON (columna `json_documents` del report): a la mida,
+        compten com a metadades.
     :return: `VersionRow` en ordre cronològic.
     :raises Exception: només si falla la crida inicial (tags o commits);
         els errors d'una versió concreta queden al seu `status`.
@@ -322,7 +332,7 @@ def extract_versions_for_dataset(
         if compute_size:
             try:
                 entries = fetch_tree_entries(dataset_id, v["commit_sha"], hf_token, retry_config)
-                sizes = split_tree(entries, es.tabular_formats())
+                sizes = split_tree(entries, es.tabular_formats(), documents)
             except Exception as exc:
                 if status == "ok":
                     status = "size_error"
@@ -385,7 +395,8 @@ def run_extraction(
         log.info(f"Extraient versions: {dataset_id} ({eligibility_reason})")
         try:
             rows = extract_versions_for_dataset(
-                dataset_id, eligibility_reason, hf_token, retry_config, compute_size, saved.get(dataset_id)
+                dataset_id, eligibility_reason, hf_token, retry_config, compute_size, saved.get(dataset_id),
+                es.split_documents(row.get("json_documents")),
             )
             all_rows.extend(rows)
             if eligibility_reason.startswith("Criteri A"):
