@@ -2,6 +2,17 @@
 
 Aquest treball té com a objectiu analitzar com canvien els datasets allotjats al repositori de codi obert Hugging Face entre les seves versions successives. Per assolir aquest objectiu, es dissenyarà i implementarà un pipeline automatitzat que, mitjançant l'API pública de HF, permeti identificar els datasets amb múltiples versions, extreure'n les diferències rellevants entre versions consecutives i classificar el tipus de canvi produït.
 
+## Estructura
+
+| Carpeta | Contingut |
+|---|---|
+| `src/` | El pipeline: `run_pipeline.py` (orquestrador), les fases, el motor de detecció de canvis (`src/diffengine/`) i les figures de la memòria (`src/figures/`) |
+| `warehouse/` | El magatzem de la Fase 3: projecte dbt sobre DuckDB (`docs/architecture.md`, secció 10) |
+| `ui/` | La interfície de consulta (Streamlit), de només lectura sobre el magatzem |
+| `tests/` | Tests (`pytest`), sense xarxa; `tests/fixtures/run_sample/` és una execució sintètica |
+| `data/` | Resultats: una carpeta per execució (`data/run_<id>/`) i les de la validació de Census Income (`data/census_income/run_<id>/`) |
+| `docs/` | Documentació. **Ordre de lectura: `docs/README.md`** |
+
 ## Configuració
 
 1. Crea i activa l'entorn virtual, i instal·la les dependències:
@@ -40,25 +51,26 @@ python3 -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
 echo "HF_TOKEN=hf_el_teu_token_aqui" > .env
-python notebooks/run_pipeline.py --sample-size 2000 --threads 4 --seed 42 # execucio principal
-# Resultats a data/eligibility_report_*.csv, data/versions_*.csv, data/change_classification_*.csv
+python src/run_pipeline.py --sample-size 2000 --threads 4 --seed 42 # execucio principal
+# Resultats a data/run_<id>/: eligibility_report.csv, funnel_summary.json, versions.csv, change_classification.csv
 ```
 
 ## Quickstart
 
 ```bash
 source venv/bin/activate
-python notebooks/run_pipeline.py --sample-size 50 --threads 4 --seed 42 --max-scanned 5000  # prova rapida
-python notebooks/run_pipeline.py --sample-size 2000 --threads 4 --seed 42                    # execucio principal
+python src/run_pipeline.py --sample-size 50 --threads 4 --seed 42 --max-scanned 5000  # prova rapida
+python src/run_pipeline.py --sample-size 2000 --threads 4 --seed 42                    # execucio principal
 ```
 
 `run_pipeline.py` és l'orquestrador: encadena mostreig+elegibilitat
 (`eligibility_scan.py`, Fase 0-1), extracció de versions
 (`version_extractor.py`, Fase 1b) i classificació de canvis dels elegibles
-(Fase 2) en un sol comandament, reutilitzant el mateix CSV entre fases --
-sense pas manual d'un run a l'altre. `--skip-version-extraction`/
-`--skip-classification` ometen una fase concreta; `--input-csv <csv>` salta
-el mostreig i reutilitza un CSV d'un run previ.
+(Fase 2) en un sol comandament: cada fase llegeix el que escriu l'anterior
+(la Fase 2 compara les versions de `versions.csv`), sense pas manual d'un
+run a l'altre. `--skip-version-extraction` omet la Fase 1 i, per tant, la 2;
+`--skip-classification` omet la Fase 2; `--input-csv <csv>` salta el
+mostreig i reutilitza un CSV d'un run previ.
 
 ### Scripts individuals
 
@@ -66,9 +78,9 @@ Per a proves o depuració d'una sola fase, cada script també s'invoca per
 separat:
 
 ```bash
-python notebooks/eligibility_scan.py --sample-size 50 --threads 4 --seed 42  # només Fase 0-1
-python notebooks/version_extractor.py --input data/eligibility_report_<sample_size>_<run_id>.csv  # només Fase 1b
-python notebooks/eligibility_scan.py --classify-eligible data/eligibility_report_<sample_size>_<run_id>.csv  # només Fase 2
+python src/eligibility_scan.py --sample-size 50 --threads 4 --seed 42  # només Fase 0-1
+python src/version_extractor.py --input data/run_<id>/eligibility_report.csv            # només Fase 1
+python src/eligibility_scan.py --classify-versions data/run_<id>/versions.csv            # només Fase 2
 ```
 
 ## Ús amb Docker
@@ -84,9 +96,8 @@ docker compose build
 # Pipeline complet en un sol comandament (Fase 0-1 + 1b + 2, mateix CSV
 # encadenat entre fases -- vegeu Quickstart més amunt):
 docker compose run --rm --remove-orphans run-pipeline --sample-size 50 --threads 4 --seed 42 --max-scanned 5000
-ls data/eligibility_report_50_*.csv         # CSV d'elegibilitat (nom exacte inclou el run_id)
-ls data/versions_*.csv                      # CSV de versions
-ls data/change_classification_*.csv         # CSV de canvis classificats (nomes si hi ha elegibles)
+ls data/run_<id>/                           # eligibility_report.csv, funnel_summary.json, versions.csv,
+# change_classification.csv (nomes
 ```
 
 `--remove-orphans` neteja contenidors aturats d'execucions anteriors amb
@@ -95,10 +106,10 @@ ls data/change_classification_*.csv         # CSV de canvis classificats (nomes 
 containers" a cada crida, no és obligatori per al funcionament.
 
 **Important -- torna a fer `docker compose build` sempre que canviï el
-codi a `notebooks/`** (per exemple, en afegir `version_extractor.py`):
+codi a `src/`** (per exemple, en afegir `version_extractor.py`):
 `docker compose run` NO reconstrueix la imatge automàticament, així que
 reutilitza la que ja tenia en caché. Si veus un error tipus `python: can't
-open file '/app/notebooks/<script>.py': No such file or directory`, és
+open file '/app/src/<script>.py': No such file or directory`, és
 exactament això -- la imatge és anterior a aquell fitxer; `docker compose
 build` (o `docker compose run --build ...`) ho arregla.
 
@@ -110,11 +121,39 @@ cap de nou. Sense `docker compose`, l'equivalent amb `docker run` (l'imatge
 usa `run_pipeline.py` com a entrypoint per defecte; sobreescriu-lo per a un
 script individual):
 
+## Esquema, interfície i figures (Fase 3)
+
+`run_pipeline.py` construeix el magatzem al final de cada execució
+(`--skip-warehouse` ho omet). Per a una execució ja feta, com la de
+referència (run_9):
+
+```bash
+python src/build_warehouse.py --run-dir data/<run_id>                       # data/warehouse/run_9.duckdb (dbt build: models i tests)
+WAREHOUSE_PATH=data/warehouse/<run_id>.duckdb streamlit run ui/app.py       # interfície a http://localhost:8501
+python src/figures/make_all.py                                           # figures a docs/figures/
+```
+
+Amb Docker: `docker compose run --rm warehouse --run-dir data/<run_id>` i
+`docker compose up ui` (per defecte, munta `data/warehouse/<run_id>.duckdb` de
+només lectura; un altre fitxer amb `WAREHOUSE_FILE=...`).
+
+La navegació, la capçalera i les targetes de la interfície són components HTML
+amb Tailwind (`ui/components/`, decisió T-33). El CSS ja és compilat a
+`ui/static/tailwind.css`; només cal tornar-lo a compilar si es canvien les
+classes dels components (cal Node 20+): `cd ui/styles && npm ci && npm run build`.
+
+Detall: `docs/architecture.md`, secció 10 (capes i esquema en estrella), i
+`docs/figures/README.md`.
+
 ## Variables utils
 
 - `--sample-size`: mida de la mostra
 - `--threads`: processament en paral·lel
 - `--max-scanned`: limit opcional nomes per proves rapides
 - `--seed`: mostra reproduible
+- `--max-dataset-mb`: mida màxima del dataset (tots els seus fitxers, de les dues versions), en MB (500 per defecte); els més grans no es comparen i queden com a `too_large`
+- `--min-distribution-distance`: distància mínima entre les distribucions d'una columna per reportar-ne el canvi (C530), entre 0 i 1 (0,1 per defecte)
+- `config/formats.toml` (fitxer, no variable): quins formats compten com a tabulars; si una versió en té més d'un, tots formen el dataset. Els fitxers d'una versió han de tenir les mateixes columnes (si no, queden com a `mixed_columns`), i un fitxer que repeteix files d'un altre més gran no es llegeix
+- `--formats`: els formats d'una execució, separats per comes (p.e. `--formats json,csv`); substitueixen la llista de `config/formats.toml`, que llavors no es llegeix, i només compten els que s'hi donen
 - `--skip-version-extraction` / `--skip-classification` (`run_pipeline.py`): ometen una fase concreta
 - `--input-csv` (`run_pipeline.py`): salta el mostreig, reutilitza un CSV d'un run previ

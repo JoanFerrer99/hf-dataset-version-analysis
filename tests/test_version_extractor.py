@@ -1,21 +1,22 @@
 """
-Tests unitaris per a `notebooks/version_extractor.py` (US-201 + US-202).
+Tests unitaris per a `src/version_extractor.py` (US-201 + US-202).
 
 Cobreixen:
   1. Funcions pures: ordenació cronològica, suma de mides, format d'autors.
-  2. `build_sessions_from_commits`: agrupació de commits substantius en
-     sessions (Criteri B), reutilitzant `determine_commit_substantive` i
-     `cluster_commit_times` reals.
+  2. `build_sessions_from_commits`: agrupació en sessions (Criteri B) dels
+     commits tabulars que va trobar la Fase 0, amb `cluster_commit_times` real.
   3. `extract_versions_for_dataset`: bifurcació tag/sessió segons
      `eligibility_reason`, tolerància a errors parcials.
   4. `fetch_tree_size_bytes`: `list_repo_tree` (generador lazy) es consumeix
      DINS de la crida reintentada -- no abans (Finding B).
   5. `run_extraction`: una fallada de dataset sencer no atura els altres.
+  6. La CLI: `--formats` (decisió T-42).
 
 Cap d'aquests tests fa crides reals a l'API de Hugging Face ni espera temps
 real (s'injecten `sleep_fn`/`jitter_fn` fake quan cal exercir `with_retry`).
 """
 
+import sys
 from datetime import datetime, timedelta
 
 import httpx
@@ -39,6 +40,11 @@ class _FakeCommit:
         self.created_at = created_at
         self.commit_id = commit_id
         self.authors = authors or []
+
+
+def _tabular_commit(commit_id, created_at, authors=()):
+    """Un commit tabular com els que retorna la Fase 0 (`list_repo_commits`)."""
+    return _FakeCommit("Add rows", created_at=created_at, commit_id=commit_id, authors=list(authors))
 
 
 class _FakeTag:
@@ -111,6 +117,32 @@ class TestSumTreeSize:
         assert ve.sum_tree_size([]) == 0
 
 
+class TestSplitTree:
+    def test_data_files_are_the_dataset_files_and_the_rest_is_metadata(self):
+        from types import SimpleNamespace as F
+
+        entries = [F(path="data/train.csv", size=1000), F(path="data/test.csv", size=400), F(path="README.md", size=50),
+                   F(path="meta/info.json", size=20), F(path="images/a.png", size=300), F(path="data", size=None)]
+
+        assert ve.split_tree(entries, ("csv", "parquet")) == {
+            "approx_size_bytes": 1770, "data_size_bytes": 1400, "metadata_size_bytes": 370,
+            "n_data_files": 2, "n_metadata_files": 3}
+
+    def test_json_documents_from_sampling_are_metadata(self):
+        """T-47: `dataset_metadata.json`, que la Fase 0 ha vist que és un document, compta com a metadada."""
+        from types import SimpleNamespace as F
+
+        entries = [F(path="data/train.parquet", size=100), F(path="dataset_metadata.json", size=5)]
+        sizes = ve.split_tree(entries, ("parquet", "json"), frozenset({"dataset_metadata.json"}))
+        assert (sizes["data_size_bytes"], sizes["metadata_size_bytes"], sizes["n_data_files"]) == (100, 5, 1)
+
+    def test_only_the_formats_of_the_run_are_data(self):
+        from types import SimpleNamespace as F
+
+        sizes = ve.split_tree([F(path="a.csv", size=10), F(path="b.json", size=5)], ("json",))
+        assert (sizes["data_size_bytes"], sizes["n_data_files"]) == (5, 1)
+
+
 class TestFormatAuthors:
     def test_joins_unique_authors_preserving_order(self):
         assert ve.format_authors(["alice", "bob", "alice"]) == "alice,bob"
@@ -126,51 +158,40 @@ class TestFormatAuthors:
 
 
 class TestBuildSessionsFromCommits:
-    def test_commits_within_gap_form_one_session(self, monkeypatch):
-        monkeypatch.setattr(ve, "determine_commit_substantive", lambda commit, clone_dir: True)
+    """Les sessions es fan amb els commits tabulars que va trobar la Fase 0."""
+
+    def test_commits_within_gap_form_one_session(self):
         base = datetime(2026, 1, 1, 12, 0, 0)
         commits = [
-            _FakeCommit("Add records", created_at=base, commit_id="c1", authors=["alice"]),
-            _FakeCommit("Add more records", created_at=base + timedelta(hours=1), commit_id="c2", authors=["bob"]),
+            _tabular_commit("c1", base, ("alice",)),
+            _tabular_commit("c2", base + timedelta(hours=1), ("bob",)),
         ]
-        sessions = ve.build_sessions_from_commits(commits, clone_dir=None)
+        sessions = ve.build_sessions_from_commits(commits)
         assert len(sessions) == 1
         assert sessions[0]["commit_sha"] == "c2"
         assert sessions[0]["session_commit_count"] == 2
         assert sessions[0]["authors"] == ["alice", "bob"]
 
-    def test_commits_beyond_gap_form_separate_sessions(self, monkeypatch):
-        monkeypatch.setattr(ve, "determine_commit_substantive", lambda commit, clone_dir: True)
+    def test_commits_beyond_gap_form_separate_sessions(self):
         base = datetime(2026, 1, 1, 0, 0, 0)
         commits = [
-            _FakeCommit("Session 1", created_at=base, commit_id="c1"),
-            _FakeCommit(
-                "Session 2", created_at=base + timedelta(hours=MIN_SUBSTANTIVE_GAP_HOURS + 1), commit_id="c2"
-            ),
+            _tabular_commit("c1", base),
+            _tabular_commit("c2", base + timedelta(hours=MIN_SUBSTANTIVE_GAP_HOURS + 1)),
         ]
-        sessions = ve.build_sessions_from_commits(commits, clone_dir=None)
-        assert len(sessions) == 2
+        sessions = ve.build_sessions_from_commits(commits)
         assert [s["commit_sha"] for s in sessions] == ["c1", "c2"]
 
-    def test_non_substantive_commits_are_excluded(self, monkeypatch):
-        monkeypatch.setattr(ve, "determine_commit_substantive", lambda commit, clone_dir: False)
-        commits = [_FakeCommit("Update README", created_at=datetime(2026, 1, 1))]
-        assert ve.build_sessions_from_commits(commits, clone_dir=None) == []
+    def test_no_commits_means_no_sessions(self):
+        assert ve.build_sessions_from_commits([]) == []
 
-    def test_commits_without_created_at_are_ignored(self, monkeypatch):
-        monkeypatch.setattr(ve, "determine_commit_substantive", lambda commit, clone_dir: True)
-        commits = [_FakeCommit("Add records", created_at=None)]
-        assert ve.build_sessions_from_commits(commits, clone_dir=None) == []
+    def test_commits_without_created_at_are_ignored(self):
+        assert ve.build_sessions_from_commits([_tabular_commit("c1", None)]) == []
 
-    def test_sessions_are_returned_in_chronological_order(self, monkeypatch):
-        monkeypatch.setattr(ve, "determine_commit_substantive", lambda commit, clone_dir: True)
+    def test_sessions_are_returned_in_chronological_order(self):
         base = datetime(2026, 1, 1)
         gap = timedelta(hours=MIN_SUBSTANTIVE_GAP_HOURS + 1)
-        commits = [
-            _FakeCommit("Later", created_at=base + 2 * gap, commit_id="late"),
-            _FakeCommit("Earlier", created_at=base, commit_id="early"),
-        ]
-        sessions = ve.build_sessions_from_commits(commits, clone_dir=None)
+        commits = [_tabular_commit("late", base + 2 * gap), _tabular_commit("early", base)]
+        sessions = ve.build_sessions_from_commits(commits)
         assert [s["commit_sha"] for s in sessions] == ["early", "late"]
 
 
@@ -197,6 +218,22 @@ class TestExtractVersionsForDataset:
         assert all(r.status == "ok_no_size" for r in rows)
         assert rows[0].version_order == 1 and rows[1].version_order == 2
 
+    def test_an_annotated_tag_keeps_the_commit_it_points_to(self, monkeypatch):
+        """T-46: en un tag anotat, `target_commit` és l'objecte tag (consilia-embeddings: v0.4 → 8142e07, commit
+        32dfec1). Es guarda el commit; si no se'n té la metadada, el SHA del tag."""
+        monkeypatch.setattr(ve, "fetch_tags", lambda *a, **kw: [_FakeTag("v0.3", "4d01efc"), _FakeTag("v0.4", "8142e07")])
+
+        def metadata(dataset_id, revision, token, cfg):
+            if revision == "v0.3":
+                raise make_http_error(403)
+            return _FakeCommit("v0.4", created_at=datetime(2026, 10, 29), commit_id="32dfec1")
+
+        monkeypatch.setattr(ve, "fetch_commit_metadata", metadata)
+        rows = ve.extract_versions_for_dataset(
+            "org/ds", "Criteri A: tags>=2 amb commits substantius", "tok", ve.RETRY_CONFIG, compute_size=False
+        )
+        assert {r.version_label: r.commit_sha for r in rows} == {"v0.3": "4d01efc", "v0.4": "32dfec1"}
+
     def test_criteria_a_with_zero_tags_is_legitimately_empty(self, monkeypatch):
         monkeypatch.setattr(ve, "fetch_tags", lambda *a, **kw: [])
         rows = ve.extract_versions_for_dataset(
@@ -204,18 +241,14 @@ class TestExtractVersionsForDataset:
         )
         assert rows == []
 
-    def test_criteria_b_uses_commit_sessions_as_versions(self, monkeypatch):
-        base = datetime(2026, 1, 1)
-        monkeypatch.setattr(
-            ve, "list_repo_commits",
-            lambda **kw: [_FakeCommit("Add data", created_at=base, commit_id="c1", authors=["alice"])],
-        )
-        monkeypatch.setattr(ve, "bare_clone", lambda dataset_id: _NoGitClone())
-        monkeypatch.setattr(ve, "determine_commit_substantive", lambda commit, clone_dir: True)
+    def test_criteria_b_uses_the_sessions_of_the_saved_commits(self, monkeypatch):
+        # Els commits venen de la Fase 0: no s'han de tornar a llistar ni clonar.
+        monkeypatch.setattr(ve, "list_repo_commits", lambda **kw: (_ for _ in ()).throw(AssertionError("no")))
+        commits = [_tabular_commit("c1", datetime(2026, 1, 1), ("alice",))]
 
         rows = ve.extract_versions_for_dataset(
-            "org/ds", "Criteri B: substantive_commits>=2 dispersos >=6.0h", "tok", ve.RETRY_CONFIG,
-            compute_size=False,
+            "org/ds", "Criteri B: commits amb dades tabulars en >=2 sessions", "tok", ve.RETRY_CONFIG,
+            compute_size=False, tabular_commits=commits,
         )
         assert len(rows) == 1
         assert rows[0].version_source == "commit_session"
@@ -259,21 +292,13 @@ class TestExtractVersionsForDataset:
         def boom_size(*a, **kw):
             raise make_http_error(500)
 
-        monkeypatch.setattr(ve, "fetch_tree_size_bytes", boom_size)
+        monkeypatch.setattr(ve, "fetch_tree_entries", boom_size)
         rows = ve.extract_versions_for_dataset(
             "org/ds", "Criteri A: tags>=2 amb commits substantius", "tok", ve.RETRY_CONFIG, compute_size=True
         )
         assert len(rows) == 1
         assert rows[0].status == "size_error"
         assert rows[0].approx_size_bytes is None
-
-
-class _NoGitClone:
-    def __enter__(self):
-        return None
-
-    def __exit__(self, *exc):
-        return False
 
 
 # ---------------------------------------------------------------------------
@@ -316,50 +341,6 @@ class TestFetchTreeSizeBytes:
         assert calls["n"] == 2
 
 
-class TestFetchTreePaths:
-    def test_returns_file_paths_ignoring_folders(self, monkeypatch):
-        monkeypatch.setattr(
-            ve, "list_repo_tree",
-            lambda **kw: iter([
-                _FakeRepoFile(10, path="data/train.csv"),
-                _FakeRepoFolder(),
-                _FakeRepoFile(5, path="data/test.parquet"),
-            ]),
-        )
-        paths = ve.fetch_tree_paths("org/ds", "tok", NO_RETRY_CONFIG)
-        assert paths == ["data/train.csv", "data/test.parquet"]
-
-    def test_lazy_failure_on_iteration_is_retried_not_missed(self, monkeypatch):
-        # Mateix motiu que TestFetchTreeSizeBytes -- list_repo_tree és un
-        # generador, l'excepció surt en ITERAR-lo, no en cridar-lo.
-        calls = {"n": 0}
-
-        def flaky_list_repo_tree(**kwargs):
-            calls["n"] += 1
-            attempt = calls["n"]
-
-            def gen():
-                if attempt == 1:
-                    raise make_http_error(429)
-                yield _FakeRepoFile(42, path="data/train.csv")
-
-            return gen()
-
-        monkeypatch.setattr(ve, "list_repo_tree", flaky_list_repo_tree)
-        paths = ve.fetch_tree_paths("org/ds", "tok", NO_RETRY_CONFIG)
-        assert paths == ["data/train.csv"]
-        assert calls["n"] == 2
-
-    def test_empty_tree_is_empty_list(self, monkeypatch):
-        monkeypatch.setattr(ve, "list_repo_tree", lambda **kw: iter([]))
-        assert ve.fetch_tree_paths("org/ds", "tok", NO_RETRY_CONFIG) == []
-
-
-# ---------------------------------------------------------------------------
-# run_extraction — una fallada de dataset no n'atura d'altres
-# ---------------------------------------------------------------------------
-
-
 class TestRunExtraction:
     def test_one_dataset_failure_does_not_stop_the_others(self, monkeypatch, tmp_path):
         input_csv = tmp_path / "eligibility_report.csv"
@@ -369,7 +350,8 @@ class TestRunExtraction:
             {"dataset_id": "org/skip", "eligible": False, "eligibility_reason": "ineligible: ..."},
         ]).to_csv(input_csv, index=False)
 
-        def fake_extract(dataset_id, eligibility_reason, token, cfg, compute_size=True):
+        def fake_extract(dataset_id, eligibility_reason, token, cfg, compute_size=True, tabular_commits=None,
+                         documents=frozenset()):
             if dataset_id == "org/broken":
                 raise make_http_error(403)
             return [
@@ -397,23 +379,33 @@ class TestRunExtraction:
         assert failures_df.iloc[0]["source"] == "version_extraction"
         assert failures_df.iloc[0]["dataset_id"] == "org/broken"
 
+    def test_commits_from_phase0_reach_their_dataset(self, monkeypatch, tmp_path):
+        # Amb la Fase 0 a la mateixa execució, els commits arriben en memòria; sense, `None` (es tornen a buscar).
+        input_csv = tmp_path / "eligibility_report.csv"
+        reason = "Criteri B: commits amb dades tabulars en >=2 sessions"
+        pd.DataFrame([{"dataset_id": ds, "eligible": True, "eligibility_reason": reason}
+                      for ds in ("org/a", "org/b")]).to_csv(input_csv, index=False)
+        received = {}
 
-# ---------------------------------------------------------------------------
-# get_next_run_id
-# ---------------------------------------------------------------------------
+        def fake_extract(dataset_id, eligibility_reason, token, cfg, compute_size=True, tabular_commits=None,
+                         documents=frozenset()):
+            received[dataset_id] = tabular_commits
+            return []
+
+        monkeypatch.setattr(ve, "extract_versions_for_dataset", fake_extract)
+        commits = [_tabular_commit("c1", datetime(2026, 1, 1))]
+
+        ve.run_extraction(str(input_csv), str(tmp_path / "versions.csv"), "tok", ve.RETRY_CONFIG,
+                          compute_size=False, tabular_commits={"org/a": commits})
+
+        assert received == {"org/a": commits, "org/b": None}
 
 
-class TestGetNextRunId:
-    def test_no_existing_files_starts_at_one(self, tmp_path):
-        assert ve.get_next_run_id(str(tmp_path)) == 1
+class TestCli:
+    def test_reads_the_formats(self, monkeypatch):
+        monkeypatch.setattr(sys, "argv", ["version_extractor.py", "--input", "e.csv", "--formats", "json,csv"])
+        assert ve.parse_args().formats == ("json", "csv")
 
-    def test_picks_highest_existing_id_plus_one(self, tmp_path):
-        (tmp_path / "versions_1.csv").write_text("")
-        (tmp_path / "versions_3.csv").write_text("")
-        (tmp_path / "versions_2.csv").write_text("")
-        assert ve.get_next_run_id(str(tmp_path)) == 4
-
-    def test_ignores_unrelated_files(self, tmp_path):
-        (tmp_path / "versions_summary_5.json").write_text("")
-        (tmp_path / "eligibility_report_2000_5.csv").write_text("")
-        assert ve.get_next_run_id(str(tmp_path)) == 1
+    def test_without_the_option_uses_the_file(self, monkeypatch):
+        monkeypatch.setattr(sys, "argv", ["version_extractor.py", "--input", "e.csv"])
+        assert ve.parse_args().formats is None

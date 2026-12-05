@@ -152,3 +152,16 @@ __marimo__/
 dataset_versions_*.csv
 *.log
 debug_*.py
+
+# Magatzem de dades (Fase 3)
+warehouse/target/
+warehouse/logs/
+*.duckdb
+*.duckdb.wal
+
+# Tailwind de la interfície: es compila a ui/static/tailwind.css
+ui/styles/node_modules/
+
+agent-skills/
+
+CLAUDE.md

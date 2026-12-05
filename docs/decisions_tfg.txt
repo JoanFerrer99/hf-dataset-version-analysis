@@ -2,7 +2,19 @@
 DECISIONS DEL TFG — How do HuggingFace Datasets Change?
 Joan [Cognom]  |  Grau en Enginyeria Informàtica (GEI) — Esp. Enginyeria del Software
 Director: Alberto Abelló (UPC - FIB)
-Última actualització: agost 2026
+Última actualització: octubre 2026
+
+Nota (octubre 2026): els documents de docs/historic/ (Taiga, auditoria del
+motor anterior, notes d'investigació) i alguns resultats antics de data/ es
+van treure del repositori per deixar només el que és vigent. Es poden
+consultar a l'historial de git (commit 1c7f1e9 o anteriors). Les referències
+d'aquest registre a aquells fitxers es mantenen tal com eren.
+
+Nota (octubre 2026): les execucions de data/ es van renumerar (commit
+0f2c2bf): run_5 → run_3, run_6 → run_2, run_7 → run_5 i run_8 → run_6;
+run_9–run_12 es van eliminar (run_7 conserva la classificació de run_9 i
+les versions de run_10). La run_8 actual és una execució nova, la primera
+amb el criteri tabular. Aquest registre conserva la numeració antiga.
 ================================================================================
 
 Aquest document registra totes les decisions tècniques, metodològiques i
@@ -42,8 +54,8 @@ OE2. Dissenyar un pipeline ETL que extregui, per a cada dataset elegible,
      ESTAT: 🔲 No iniciat. Depèn de OE1 (llista d'elegibles ja disponible).
 
 OE3. Definir i implementar criteris de classificació que distingeixin canvis
-     que afecten el contingut o l'esquema de les dades (canvis substantius /
-     "breaking") dels canvis que afecten només metadades o documentació.
+     que afecten el contingut o l'esquema de les dades (canvis substantius)
+     dels canvis que afecten només metadades o documentació.
      [Fase 2 — Classificació; Fase 3 — Validació]
      ESTAT: 🔲 No iniciat pel que fa a la taxonomia de 15 codis (Fase 2),
      però el risc tècnic clau que la bloquejava (R-01, accés a la llista de
@@ -111,7 +123,7 @@ complet — requisit explícit del director per evitar problemes de memòria.
 DECISIÓ M-02: Criteri d'elegibilitat d'un dataset
 Data: juny 2026 (revisada substancialment: juliol-agost 2026)
 Responsable: Joan + Director
-Estat: ✅ Implementat, validat empíricament (US-108) i corregit
+Estat: Implementat, validat empíricament (US-108) i corregit
 
 Versió ACTUAL del criteri (post-validació, substitueix la versió original
 de juny 2026 descrita més avall):
@@ -176,9 +188,7 @@ RESULTAT DE LA VALIDACIÓ (US-108):
   B, el Criteri A és sempre considerat correcte pel seu propi disseny) va
   passar de 38.5% (5/13, execució original pre-correccions) a 100% (12/12).
   Aquesta xifra és una heurística automàtica de coherència, NO una
-  confirmació manual definitiva — pendent de revisió final per Joan/el
-  director (vegeu `docs/us108_validation_report.md`, regenerat
-  automàticament a cada execució de `validate_eligible.py`).
+  confirmació manual definitiva
 
   Limitació residual identificada explícitament (no "corregida" ajustant
   paràmetres a mida): datasets amb múltiples tags creats el mateix dia
@@ -204,7 +214,7 @@ Aquesta secció descriu la taxonomia INFORMAL original (mapa mental, sense
 codis), conservada per registre històric. HA ESTAT SUBSTITUÏDA per la
 taxonomia formal codificada del paper del director (15 codis C100-C530 en
 5 perspectives, amb ground truth validat sobre el dataset Census Income —
-9 versions reals de HF), documentada a `docs/taiga/taxonomy.md`. Els canvis
+9 versions reals de HF), documentada a `docs/historic/taiga/taxonomy.md`. Els canvis
 principals respecte a aquesta versió informal:
   - "Arity" (dins de Columns Set) eliminada com a categoria classificable
     pròpia — ara es tracta com a "impacte", no com a tipus de canvi.
@@ -216,7 +226,7 @@ principals respecte a aquesta versió informal:
     del pipeline (la taxonomia classifica el dataset, no l'ús que se'n fa).
 
 
-Taxonomia formal ACTUAL (15 codis, `docs/taiga/taxonomy.md`):
+Taxonomia formal ACTUAL (15 codis, `docs/historic/taiga/taxonomy.md`):
   C100 Metadata | C210 Columns order | C221 Add column | C222 Remove column
   | C223 Rename column | C311 Categorical col. type | C312 Categorical col.
   values | C321 Numerical col. type | C322 Numerical col. values | C410 Rows
@@ -419,7 +429,7 @@ projecte va convergir cap a una estructura més senzilla, de dos mòduls
 principals per fase, en lloc de paquets separats per capa:
 
   hf-dataset-version-analysis/
-  ├── notebooks/
+  ├── src/
   │   ├── eligibility_scan.py    # Fase 0: mostreig + classificació d'elegibilitat
   │   │                          #   (inclou classificació de canvis, US-305, opt-in)
   │   ├── errors.py              # Gestió d'errors (retry/backoff, DEFAULT_RETRY_CONFIG)
@@ -448,7 +458,7 @@ principals per fase, en lloc de paquets separats per capa:
 Raonament del canvi: separar per "capa" (extraction/transformation/storage)
 tenia sentit quan es preveia un pipeline de 3 fases actives simultàniament;
 a la pràctica, cada FASE del projecte (0, 1, 2, 3) és pràcticament
-independent i seqüencial, així que agrupar per fase dins de `notebooks/`
+independent i seqüencial, així que agrupar per fase dins de `src/`
 (amb un únic mòdul d'errors compartit) ha estat més senzill de mantenir.
 `version_extractor.py` (Fase 1, T-06) i `change_diff.py`/`change_
 classifier.py` (Fase 2, T-08/T-09) ja s'han creat; `warehouse/` (Fase 3)
@@ -473,7 +483,7 @@ Proposta inicial del professor. Esquema bàsic:
     - Dataset (dataset_id, name, domain, license, num_downloads,
                creation_date, num_versions, ...)
     - DateOfChange (date_id, date, year, quarter, month)
-    - KindOfChange (kind_id, category, subcategory, is_breaking,
+    - KindOfChange (kind_id, category, subcategory,
                     taxonomy_level_1, taxonomy_level_2, taxonomy_level_3)
 
   La dimensió KindOfChange s'alineará directament amb la taxonomia FORMAL
@@ -507,7 +517,7 @@ Detall complet i comandes exactes a `docs/GIT_FLOW.md`.
 DECISIÓ T-06: Fase 1 — mòdul d'extracció de versions i metadades (US-201/US-202)
 Data: agost 2026
 Responsable: Joan
-Estat: ✅ Implementat (`notebooks/version_extractor.py`)
+Estat: ✅ Implementat (`src/version_extractor.py`)
 
   QUÈ s'extreu, per cada dataset elegible i cada versió detectada:
     - `commit_date` (data del commit representatiu de la versió)
@@ -570,19 +580,13 @@ Responsable: Joan
 Estat: 🔄 En curs (classificador construït i validat contra Census
 Income; execució sobre la població real elegible pendent)
 
-  `notebooks/change_classifier.py` reutilitza `change_diff.py` (T-08)
+  `src/change_classifier.py` reutilitza `change_diff.py` (T-08)
   sense reimplementar-lo -- `classify_diffs` només tradueix els booleans
   de `compute_all_diffs` a etiquetes `(dataset_id, version_from,
-  version_to, code, is_breaking)`. Abast PROVISIONAL: les 15 categories
+  version_to, code)`. Abast PROVISIONAL: les 15 categories
   (US-303 encara no tancada amb el director, AC3/AC4 pendents) -- si
   l'abast final es redueix a Nivell 1+2, el punt de canvi és
   `classify_diffs`.
-
-  `is_breaking`: heurística PRÒPIA d'aquest estudi (el paper no en
-  defineix cap de formal) -- `C210`/`C222`/`C223`/`C311`/`C321`
-  ("trenca" un pipeline que llegeix per nom/posició/tipus sense
-  adaptar-se) són `True`; la resta (afegir columna/fila, canvis de
-  valors/distribució/correlació/missings, `C100`) són `False`.
 
   Executat de nou sobre D1-D7 (`data/census_income_classification.csv`,
   30 etiquetes): mateixos totals que T-08 (esperat, mateix motor, ara amb
@@ -656,8 +660,8 @@ Data: setembre 2026
 Responsable: Joan
 Estat: ✅ Fet
 
-  1. `change_classifier.py` ELIMINAT -- el seu contingut (`BREAKING_
-     CODES`, `ChangeLabel`, `classify_diffs`, `classify_file_change`) es
+  1. `change_classifier.py` ELIMINAT -- el seu contingut (`ChangeLabel`,
+     `classify_diffs`, `classify_file_change`) es
      va moure DINS de `change_diff.py`, al final, amb una secció pròpia
      ("Classificació"). `eligibility_scan.py` ja no importa `change_
      classifier` -- `import change_diff` n'hi ha prou; les crides
@@ -689,7 +693,7 @@ Estat: ✅ Fet
   `import change_classifier` falla amb `ModuleNotFoundError` com s'espera.
 
 
-DECISIÓ T-10: notebooks/run_pipeline.py encadena Fase 0-1 + Fase 1b + Fase 2 en un orquestrador separat
+DECISIÓ T-10: src/run_pipeline.py encadena Fase 0-1 + Fase 1b + Fase 2 en un orquestrador separat
 Data: setembre 2026
 Responsable: Joan
 Estat: ✅ Fet
@@ -700,7 +704,7 @@ Estat: ✅ Fet
   i l'script `version_extractor.py` (Fase 1b) quedava fora de l'encadenament, sense
   cap manera d'incloure'l sense acoblar encara més `eligibility_scan.py`.
 
-  DISSENY FINAL -- nou mòdul `notebooks/run_pipeline.py`, sense lògica
+  DISSENY FINAL -- nou mòdul `src/run_pipeline.py`, sense lògica
   d'orquestració DINS de cap dels scripts de fase:
   1. `eligibility_scan.run_sampling()` torna a fer NOMÉS Fase 0-3
      (mostreig+elegibilitat) i torna a retornar `(csv_path, json_path,
@@ -724,7 +728,7 @@ Estat: ✅ Fet
      pipeline` i `eligibility-scan` necessita ara un `entrypoint:` explícit
      (abans confiava en el default del `Dockerfile`).
 
-  RESULTAT: nou fitxer `notebooks/run_pipeline.py` + `tests/test_run_
+  RESULTAT: nou fitxer `src/run_pipeline.py` + `tests/test_run_
   pipeline.py` (6 tests: cadena completa amb el mateix `csv_path` a totes
   les fases, `--input-csv`, 0 elegibles, cada `--skip-*` per separat).
   176 tests en total, `ruff check` net. `README.md`/`docs/architecture.md`
@@ -755,10 +759,6 @@ Estat: ✅ Fet
   `compute_all_diffs`: `"C410"` passa de sempre `None` a
   `diff_row_order(...)["reordered"]` (sempre `bool`, com la resta de
   codis). `classify_diffs` ja no necessita cap cas especial per a `C410`.
-  `BREAKING_CODES` guanya `"C410"` -- justificació directa de Joan: un
-  canvi d'ordre pot afectar pipelines d'ML que accedeixen a les dades per
-  posició, potencialment requerint adaptació als components d'ingesta o
-  preprocessament.
 
   RE-EXECUCIÓ REAL sobre els 11 datasets elegibles coneguts
   (`eligibility_report_2000_5.csv`, via `run_pipeline.py --input-csv
@@ -776,12 +776,12 @@ Estat: ✅ Fet
   `ruff check` net.
 
 
-DECISIÓ T-12: notebooks/validate_census_income.py -- re-validació de Census Income com a script aïllat, permanent
+DECISIÓ T-12: src/validate_census_income.py -- re-validació de Census Income com a script aïllat, permanent
 Data: setembre 2026
 Responsable: Joan
 Estat: ✅ Fet
 
-  DISSENY -- nou fitxer `notebooks/validate_census_income.py`, AÏLLAT del
+  DISSENY -- nou fitxer `src/validate_census_income.py`, AÏLLAT del
   pipeline principal (no l'importa `eligibility_scan.py`/`version_
   extractor.py`/`run_pipeline.py`, ni ell els importa a ells -- l'única
   reutilització és `version_extractor.get_next_run_id`, una funció pura
@@ -873,7 +873,7 @@ Estat: ✅ Fet
   RESULTAT: `tests/test_change_diff.py::TestDiffColumns` actualitzat (2
   tests antics reescrits, 3 de nous incloent una regressió explícita del
   bug real trobat) + `TestNormalizeColumnName` (2 tests). 180 tests en
-  total, `ruff check` net. `docs/taiga/taxonomy.md` (C223) i
+  total, `ruff check` net. `docs/historic/taiga/taxonomy.md` (C223) i
   `docs/census_income_validation_report.md` actualitzats.
 
 
@@ -984,7 +984,7 @@ Estat: Tancada (documentació, cap canvi de codi)
   relació cost/complexitat a l'escala actual del projecte":
 
   1. **El coll d'ampolla real és la XARXA, no el càlcul de pandas.** El
-     cost identificat i quantificat (`docs/taiga/taxonomy.md`, Nivell 3)
+     cost identificat i quantificat (`docs/historic/taiga/taxonomy.md`, Nivell 3)
      és 151.4 GB de DESCÀRREGA sobre 11 datasets elegibles / 29 parells
      de versions -- bytes que han de baixar-se per xarxa abans que
      pandas hi toqui res. Cap alternativa a pandas (Polars, Dask, DuckDB)
@@ -1006,7 +1006,7 @@ Estat: Tancada (documentació, cap canvi de codi)
 
   TROBALLA HONESTA (no amagada): `download_tabular_file_at_revision`
   (`change_diff.py`) encara carrega el fitxer SENCER amb `pd.read_
-  parquet`/`read_csv` -- NO la projecció per columnes que `docs/taiga/
+  parquet`/`read_csv` -- NO la projecció per columnes que `docs/historic/taiga/
   taxonomy.md` (Nivell 3) ja recomana des de US-303 però mai s'ha
   implementat ("mesura empírica del cost real amb projecció de columnes:
   pendent"). Si la mida de la població elegible creix significativament,
@@ -1045,7 +1045,7 @@ Estat: Fet
   cridant `diff_numeric_values(before, after)` sense passar el llindar
   explícitament.
 
-  VERIFICAT amb el propi harness de validació (`notebooks/validate_
+  VERIFICAT amb el propi harness de validació (`src/validate_
   census_income.py`, re-executat sencer): C322 passa de FP=4 a FP=2 --
   els dos casos de D3/D4 (soroll de coma flotant per sota del llindar
   antic) desapareixen del tot; D6/D7 mantenen un FP real (D6 és el cas
@@ -1065,6 +1065,1212 @@ Estat: Fet
   C410 (1 FN quan la reordenació coincideix amb altres canvis al mateix
   parell de versions, límit conegut de T-14). Queden com a pistes
   documentades a la conversa, no com a properes decisions obertes.
+
+
+
+DECISIÓ T-17: motor de detecció v2 (`src/diffengine/`) en lloc de `change_diff.py`
+Data: octubre 2026
+Responsable: Joan
+Estat: Fet (decisions provisionals pendents de confirmar a `docs/open_decisions.md`)
+
+  MOTIU: l'auditoria del motor anterior (`docs/historic/engine_audit.md`) va
+  mostrar que els errors no eren de llindar sinó d'estructura: comparava
+  columnes només pel nom (un renom amagava qualsevol canvi de contingut),
+  no aparellava files (C421/C422 eren el signe del recompte), tractava
+  els identificadors com a variables, confonia el dtype de pandas amb el
+  tipus de la columna, i convertia una descàrrega fallida en "fitxer
+  eliminat". De 14 casos coneguts en fallava 9.
+
+  DECISIÓ: reescriure'l per capes (`docs/engine.md`): taules (subset,
+  split) en lloc de fitxers; tipus deduït dels valors; aparellament de
+  files (clau inferida o hash de fila) i de columnes (nom i contingut);
+  un detector per família de codis; cada canvi amb subtipus, confiança i
+  evidència; cada parell amb un estat; tots els llindars a `config.py`.
+
+  RESULTAT: conjunt reservat (379 casos generats): F1 ≥ 0.98 a tots els
+  codis (abans, entre 0.34 i 1.00, i C223 mai detectat). Census Income:
+  vegeu `docs/architecture.md`. `change_diff.py` i els seus tests
+  s'han retirat
+
+
+DECISIÓ T-20: decisions del motor v2 tancades (fora de `docs/open_decisions.md`)
+Data: octubre 2026
+Responsable: Joan
+Estat: Fet
+
+  Les decisions provisionals del motor que ja estan resoltes surten de
+  `docs/open_decisions.md` i queden registrades aquí:
+
+  - La unitat de comparació és la taula (subset, split), tal com la mostra
+    el Hub (confirmada amb el director): els shards d'una mateixa partició
+    s'uneixen si tenen les mateixes columnes. Evidència: enquesta sobre 69
+    repositoris elegibles (151 revisions; script `survey_units.py`, a
+    l'historial de git, commit d084ff7): quan els fitxers d'una taula
+    canvien, en 10 de 14 casos no es conserva cap ruta, i comparant fitxer
+    a fitxer cada cas surt com a fitxers sencers eliminats i afegits.
+  - Una taula que apareix o desapareix sencera (confirmada) té l'estat
+    `absent_old`/`absent_new` i cap codi. No és afegir files a una taula
+    existent.
+  - C510 quan el canvi de buits ve de files afegides o eliminades
+    (retirada l'opció que l'amagava): es reporta. El paper (§4) diu que
+    aquests canvis "can be a consequence of the addition/removal of rows.
+    However, we consider them separately".
+    Revisat a T-43: ja no es reporta, els C5xx només miren les files
+    aparellades.
+  - C530 només per a la variable objectiu (proposta del prompt original, no
+    s'aplica): C530 és un canvi de distribució de qualsevol atribut; el
+    motor no identifica la variable objectiu.
+  - C100 (no s'aplica): és fora d'abast; un canvi de format no genera cap
+    codi.
+  - Codificar una categòrica com a enters: C311 + C312 `recoded` (continua
+    oberta a `docs/open_decisions.md` per la incoherència de la Taula 1 a
+    D7).
+  - Columnes pel nom abans que pel contingut (nova): quan una columna
+    conserva el nom però passa a tenir el contingut d'una altra que
+    s'elimina (Census Income D3/D4: `education` passa a tenir els valors
+    d'`education-num`), es llegeix pel nom: C311 + C312 a `education` i
+    C222 per `education-num`. És la lectura de la Taula 1 i la d'un
+    pipeline que llegeix les columnes pel nom.
+  - Parelles de files no confirmades (nova): una parella amb alguna cel·la
+    que passa de buida a tenir valor, o al revés, no es fa servir per jutjar
+    l'ordre de les files (C410). Corregeix l'únic error del motor a Census
+    Income (C410 a D7): precisió del 68,4% al 70,3%, recall 100%.
+
+
+DECISIÓ T-21: filtre de dades tabulars abans de clonar, clon limitat a 51 commits, i commits de la Fase 0 reaprofitats
+Data: octubre 2026
+Responsable: Joan
+Estat: Fet (revisada: la Fase 2 ja no fa servir els commits, T-23; ni
+       `tabular_commits.csv` ni la proporció tabular sense escriure, T-25)
+
+  MOTIU: l'elegibilitat clonava tots els candidats (>=2 tags o branques)
+  abans de saber si tenien cap taula, i el percentatge de fitxers tabulars
+  només sortia del clon.
+
+  DECISIÓ: tres filtres, del més barat al més car: (1) >=2 tags o >=2
+  branques (`list_repo_refs`); (2) la versió actual té algun fitxer de dades
+  tabular, segons la llista de fitxers de l'API (`dataset_info`, ~0,2 s,
+  sense clonar); (3) commits tabulars (Criteri A o B), amb un clon sense
+  contingut i limitat als 51 últims commits (`--depth=51`). El report diu
+  a quin filtre s'atura cada dataset (`eligibility_reason`). El nombre de
+  fitxers de dades i la proporció tabular es calculen per als candidats
+  però no s'escriuen enlloc: sense tenir-los per a tota la mostra, no
+  aporten res. El resum de l'embut es queda amb elegibles, no elegibles,
+  inaccessibles i errors.
+
+  La Fase 0 desa els commits tabulars de cada elegible a
+  `tabular_commits.csv` (amb la data, els autors i el commit anterior). La
+  Fase 1 (sessions del Criteri B) i la Fase 2 (parelles que es comparen)
+  els llegeixen d'aquí: ja no tornen a llistar commits ni a clonar, i
+  comparen exactament els commits que van fer elegible el dataset. Amb dos
+  elegibles de run_8 (un de cada criteri), les versions i els canvis
+  surten idèntics als de run_8.
+
+  MESURA (29 candidats de run_8): la llista de fitxers de l'API és idèntica
+  a la del clon en els 29; el clon trigava entre 0,6 i 1,2 s (20 s en
+  total); limitat a 51 commits ocupa la meitat (de 9,1 a 4,7 MB) i dona els
+  mateixos commits tabulars. El guany de temps és petit, perquè el clon ja
+  no baixava contingut i només s'aplica a un 1,5% de la mostra: el valor és
+  no clonar repositoris sense taules i tenir la proporció tabular abans dels
+  commits. No es fa la crida de fitxers a tota la mostra: doblaria les
+  crides a l'API, i run_8 ja va perdre 8 datasets per límit de peticions
+  (429).
+
+  EFECTE: un dataset que ha esborrat totes les taules a la versió actual ja
+  no és elegible. A run_8, un sol cas (`the-oligarch/Molab-checkpoints`),
+  sense cap canvi detectable: 8 elegibles passarien a 7.
+
+
+DECISIÓ T-22: canviar el símbol de valor absent no és cap canvi
+Data: octubre 2026
+Responsable: Joan
+Estat: Fet
+
+  MOTIU: si una versió escrivia els absents amb un altre símbol (`?` → cel·la
+  buida, `NA`, `null`...), el motor marcava C510 `representation` a cada
+  columna amb buits. Les dades són les mateixes: només canvia com s'escriu
+  el buit.
+
+  COMPROVAT abans del canvi, amb una taula sintètica (columnes numèriques i
+  categòriques):
+  - Entre símbols que el motor reconeix com a absents (`?`, buit, `NA`,
+    `N/A`, `NaN`, `null`, `None`, `-`): mai C321 ni C322, ni cap altre codi
+    de tipus o de valors; només C510 `representation`.
+  - CSV amb `?` → parquet amb nuls reals (o al revés): cap codi.
+  - Un símbol que no és a la llista (p.e. `unknown`): en una columna
+    numèrica sí que surt C321 + C312, perquè la columna passa a tenir text.
+    Es manté així: una paraula com `unknown` pot ser una categoria real, i
+    per a un pipeline que llegeix la columna com a nombres el canvi és real.
+
+  DECISIÓ: el motor ja no marca el canvi de símbol d'absent. En llegir la
+  taula, tots els símbols de la llista són el mateix buit; es treu C510
+  `representation` i la informació que només servia per a aquest cas
+  (`Column.missing_tokens`). Test: `test_09` a
+  `tests/test_diffengine_regressions.py`, amb quatre parelles de símbols.
+  No afecta Census Income: cap versió hi tenia C510 `representation`.
+
+
+DECISIÓ T-23: la Fase 2 compara cada versió amb la següent
+Data: novembre 2026
+Responsable: Joan
+Estat: Fet
+
+  MOTIU: la Fase 2 formava les seves pròpies parelles a partir dels commits
+  tabulars de la Fase 0: amb el Criteri A, cada commit tabular contra el
+  commit anterior de l'historial. Així, un canvi de la Fase 2 no es podia
+  lligar a cap versió de `versions.csv` (els tags), que és el que mostrarà
+  el magatzem de dades (`fact_change` contra `dim_version`).
+
+  DECISIÓ: `run_classification` llegeix `versions.csv` i compara cada versió
+  amb la següent, per `version_order` (`version_pairs`): amb el Criteri A,
+  cada tag amb el tag següent; amb el B, el final de cada sessió amb el de
+  la sessió següent (el mateix que ja feia, T-13). Les versions sense commit
+  no es comparen, ni dues versions seguides amb el mateix commit. La CLI
+  passa de `--classify-eligible <report>` a `--classify-versions
+  <versions.csv>`, i `run_pipeline.py` no fa la Fase 2 si s'ha saltat la 1.
+
+  EFECTE: amb el Criteri A es comparen menys parelles (una per tag, no una
+  per commit tabular), i cada canvi té una versió d'origen i una de destí.
+  Sobre les versions de run_9: 52 parelles en 8 datasets.
+
+
+DECISIÓ T-24: la Fase 2 no perd el que ja ha classificat, i la regla de C422 té la memòria acotada
+Data: novembre 2026
+Responsable: Joan
+Estat: Fet
+
+  MOTIU: run_9 no té `change_classification.csv`. Reproduït amb la caché
+  local: el procés va morir per falta de memòria (codi 137) comparant
+  `National-Digital/qld-unclaimed-money` (2,55 M de files, 6 columnes), el
+  quart dels 8 elegibles. Carregar les dues versions i aparellar-les arriba
+  a 3,4 GB; el que la feia petar era buscar la regla de les 261 files
+  eliminades (C422 `predicate`): una matriu de 2,55 M × 101 enters de 64
+  bits (2 GB) i dues còpies més. I com que la Fase 2 només escrivia el
+  fitxer al final, es van perdre també els tres datasets ja acabats.
+
+  DECISIÓ:
+  - La regla s'entrena amb totes les files eliminades i una mostra de com
+    a molt 100.000 files conservades (`max_rule_rows`, llavor fixa). Cada
+    fila de la mostra pesa per les que representa, de manera que la
+    precisió es mesura igual que amb la taula sencera. Amb menys files, el
+    resultat és exactament el d'abans.
+  - `change_classification.csv` s'escriu per parts: la capçalera al
+    principi i les files de cada dataset en acabar-lo. El log diu per quina
+    parella va (`parella i/n`).
+
+  RESULTAT: la comparació de qld-unclaimed-money acaba en 2 minuts, amb un
+  màxim de 4,2 GB, i dona C312 `relabel` (`sender_name`), C421 `new` i C422
+  `unexplained`. Tests: `test_29` i `test_30` a
+  `tests/test_diffengine_regressions.py`, i
+  `test_rows_of_finished_datasets_survive_a_run_stopped_halfway`.
+
+
+DECISIÓ T-25: sense `tabular_commits.csv`; la proporció tabular i les metadades del dataset, al report
+Data: novembre 2026
+Responsable: Joan
+Estat: Fet
+
+  MOTIU: `tabular_commits.csv` repetia informació que ja és a
+  `versions.csv` i, des de T-23, només el feia servir la Fase 1. En canvi,
+  la proporció de fitxers tabulars de cada candidat sí que interessa, i no
+  s'escrivia enlloc (T-21).
+
+  DECISIÓ:
+  - Els commits tabulars dels elegibles es queden en memòria:
+    `run_sampling` els retorna i `run_pipeline.py` els passa a la Fase 1.
+    Si la Fase 1 s'executa sola, es tornen a buscar
+    (`tabular_commits_of`, que repeteix la Fase 0 per a aquell dataset).
+  - `eligibility_report.csv` guarda `num_data_files` i
+    `tabular_file_share`, i les metadades que dona la mateixa crida
+    (`dataset_info`): `created_at`, `license` (de la fitxa del dataset) i
+    `downloads` (dels últims 30 dies, el dia de l'execució). Són del
+    filtre 2, i per tant només es tenen per als candidats; la resta de la
+    mostra els té buits. No costen cap crida més.
+
+
+DECISIÓ T-26: columna `table` a `change_classification.csv`
+Data: novembre 2026
+Responsable: Joan
+Estat: Fet
+
+  MOTIU: un canvi és d'una taula (subset, split; T-20), però el fitxer de
+  sortida només en deia els fitxers. Una taula partida en shards sortia
+  amb una llista de fitxers que pot canviar d'una versió a l'altra.
+
+  DECISIÓ: nova columna `table`, amb la clau de la parella de taules
+  (`subset/split`, o la ruta d'un fitxer que no forma cap taula), entre
+  `version_to` i `file_path`. És la clau de `dim_table` al magatzem.
+
+
+DECISIÓ T-27: la Fase 2 de run_9 es torna a executar
+Data: novembre 2026
+Responsable: Joan
+Estat: Fet (revisada: el resultat s'ha posat a run_9, vegeu el final)
+
+  MOTIU: run_9 (25/10/2026) no té `change_classification.csv` (T-24), i les
+  carpetes `data/run_<id>/` no es toquen un cop escrites. El magatzem llegeix
+  una sola carpeta amb totes les fases.
+
+  DECISIÓ: la Fase 2 es torna a executar sobre les versions de run_9
+  (`eligibility_scan.py --classify-versions data/run_9/versions.csv`,
+  9/11/2026), que escriu a una carpeta nova, run_10. S'hi copien sense
+  canvis els fitxers de les Fases 0 i 1 de run_9 (`eligibility_report.csv`,
+  `funnel_summary.json`, `versions.csv`, `failures.csv`); no s'hi copia
+  `tabular_commits.csv`, que ja no forma part de la sortida (T-25). run_9 es
+  conserva tal com va sortir. Els fitxers de les Fases 0 i 1 de run_10 són
+  els d'abans de T-25: no tenen la proporció tabular ni les metadades.
+
+  RESULTAT: 8 datasets i 52 parelles de versions, sense cap fallada, en 11
+  minuts (amb part de les descàrregues ja a la caché local). 1.868 files: 3
+  datasets amb codis (pulsia/fr-bench-pdf2md en té 1.861, en 615 taules) i 5
+  sense cap codi. Sense l'estat de cada parell de taules, no se sap si
+  aquests 5 no tenen canvis o no s'han pogut comparar (p.e. `too_large`):
+  és la pregunta del pas 2 del pla de la Fase 3.
+
+  REVISIÓ: al final, el `change_classification.csv` de run_10 s'ha mogut a
+  run_9, s'ha esborrat run_10 i s'ha tret `tabular_commits.csv` de run_9
+  (commit f729d5d). run_9 és, doncs, l'execució completa: Fases 0 i 1 del
+  25/10/2026 i Fase 2 del 9/11/2026.
+
+
+DECISIÓ T-28: la Fase 2 desa l'estat de cada comparació (`comparison_status.csv`)
+Data: novembre 2026
+Responsable: Joan
+Estat: Fet
+
+  MOTIU: `change_classification.csv` només té els canvis detectats. Un
+  parell de taules sense cap codi no hi surt, tant si s'ha comparat i no
+  té canvis com si no s'ha pogut comparar. A run_9, 5 dels 8 elegibles no
+  tenen cap fila, per motius ben diferents (comprovat tornant a fer les
+  seves comparacions):
+  - `tanner13511/Put_the_battery_green_6`: `ok` sense codis. És una
+    conversió de format de LeRobot (10 fitxers d'episodi passen a 1) amb
+    les mateixes dades.
+  - `hyzhang01/GCA_instruction`: `too_large`. Les dues versions de la taula
+    sumen 5,8 GB (límit de 500 MB, `max_unit_bytes`).
+  - `Gowshigan/pick-and-place-so101-150`: `absent_old` + `absent_new`. A la
+    versió antiga la taula és un fitxer sol, i a la nova, 7 fitxers
+    agrupats com a `default/train`: el motor no les aparella.
+  - `cambridgeltl/xcopa`: només fitxers de prova (`dummy/`), que es mouen o
+    s'eliminen sencers (`identical_content`, `absent_*`).
+  - `huggingface/label-files`: 11 `parse_failed`. Són JSON de tipus
+    `{"0": "cat", ...}`, que no es llegeixen com una taula.
+  Sense aquesta dada, el magatzem confondria "cap canvi" amb "no s'ha
+  pogut comparar" en calcular proporcions.
+
+  DECISIÓ: `run_classification` escriu també `comparison_status.csv`: una
+  fila per taula i parell de versions (`dataset_id, version_from,
+  version_to, table, file_path, status, n_codes`), també sense codis, i
+  per parts, com `change_classification.csv` (T-24). Respecte al pla de la
+  Fase 3 (pas 2), s'hi afegeix `table`, la clau que l'uneix amb
+  `change_classification.csv` (T-26). El format de `change_classification.csv`
+  no canvia.
+
+  EFECTE: run_9 no té aquest fitxer. El pla proposava, com a alternativa a
+  tornar a executar, calcular els denominadors amb `tabular_commits.csv`,
+  però ja no existeix (T-25): l'execució de referència s'ha de tornar a fer
+  (com a mínim la Fase 2) abans de congelar-la (pas 1). Els tres casos
+  d'aparellament, lectura i elegibilitat (Gowshigan, label-files, xcopa) i
+  el límit de mida queden pendents de comentar amb el director.
+
+
+
+DECISIÓ T-29: magatzem amb DuckDB 1.5.6, dbt-core 1.12.6 i dbt-duckdb 1.11.1
+Data: novembre 2026
+Responsable: Joan
+Estat: Fet
+
+  MOTIU: la Fase 3 és un magatzem en un sol fitxer (DuckDB) construït amb
+  dbt, amb les capes bronze (la carpeta `data/run_<id>/`), silver (staging)
+  i gold (estrella i marts). Calien versions exactes i compatibles.
+
+  DECISIÓ:
+  - `duckdb==1.5.6` (28/09/2026). El pla preferia la branca LTS 1.4, però
+    el seu suport acaba el 17/11/2026. La 2.0.0 (21/10/2026) és un salt de
+    versió major que dbt-duckdb encara no fa servir: l'extra de MotherDuck
+    de dbt-duckdb 1.11.1 fixa la 1.5.5. La 1.5.6 és l'última d'aquesta
+    branca.
+  - `dbt-core==1.12.6` (14/10/2026) i `dbt-duckdb==1.11.1` (26/10/2026).
+    dbt-duckdb declara `duckdb>=1.0` i `dbt-core>=1.8`. Python >=3.10 (el
+    projecte fa servir 3.12).
+  - `typing_extensions` passa de 4.15.0 a 4.16.0: ho demana pydantic, una
+    dependència de dbt-core.
+  - Bronze es llegeix com a text (`all_varchar`) i els tipus es posen a
+    staging: així un CSV no canvia de tipus segons el que hi hagi a les
+    primeres files.
+  - La seed de la taxonomia (`warehouse/seeds/taxonomy.csv`) té els 14
+    codis. Cap document no definia `level_1..3`: segueixen les xifres del
+    codi (perspectiva, grup de dues xifres, canvi). `perspective` és el nom
+    de la categoria al paper (`docs/taxonomy.md`). Un test comprova que els
+    codis són els de `diffengine.output`.
+  - La fixture `tests/fixtures/run_sample/` es genera amb les mateixes
+    funcions que escriuen la sortida real (`make_run_sample.py`), i un test
+    falla si queda desactualitzada.
+
+
+DECISIÓ T-30: run_9 és l'execució de referència, sense congelar
+Data: novembre 2026
+Responsable: Joan
+Estat: Fet
+
+  MOTIU: el pla de la Fase 3 (pas 1) proposava congelar l'execució de
+  referència amb un manifest de hash (`data/reference_run.json`). No fa
+  falta per construir l'esquema en estrella.
+
+  DECISIÓ: l'execució de referència és run_9 (Fases 0 i 1 del 25/10/2026,
+  Fase 2 del 9-10/11/2026, T-27 i T-28), i no es congela: run_9 no es
+  tornarà a tocar. El pas 1 queda fora. Conseqüències: la pàgina d'inici
+  de la interfície mostra la data de l'execució (de `funnel_summary.json`)
+  en lloc de la de congelació, i la conciliació (pas 11) no comprova hash.
+  run_9 té dues limitacions: la llavor no es va desar, i el report de la
+  Fase 0 és d'abans de T-25 (sense `num_data_files`, `tabular_file_share`,
+  `created_at`, `license` ni `downloads`), de manera que aquestes columnes
+  de `dim_dataset` i `fact_change.age_days` queden buides.
+
+
+DECISIÓ T-31: comparacions fetes i proporcions als marts
+Data: novembre 2026
+Responsable: Joan
+Estat: Fet
+
+  MOTIU: les proporcions (comparacions amb canvis, per perspectiva) no poden comptar les comparacions que no s'han pogut fer
+  (T-28): a run_9, 3 de les 52.
+
+  DECISIÓ: `mart_change_units` (una fila per unitat de canvi: una versió
+  contra la següent, com `version_pairs`) dona a cada unitat un estat:
+  `compared` si alguna taula s'ha comparat (`ok` o `identical_content`),
+  `not_compared` si cap i alguna era massa gran o no s'ha pogut baixar o
+  llegir, `no_common_table` si només hi ha taules afegides, eliminades o
+  excloses, `no_tables` o `failed`. Les proporcions dels marts es calculen
+  només sobre les `compared`, amb l'interval de Wilson al 95% quan és una
+  proporció de la mostra. Una unitat amb alguna taula comparada i alguna
+  altra no (p.e. `huggingface/label-files`, amb fitxers que no es poden
+  llegir) compta com a feta; quantes taules no s'han comparat queda a
+  `n_tables_not_compared`. Els marts són la proposta de partida del pla
+  (annex D), pendent d'acordar amb el director.
+
+
+DECISIÓ T-32: interfície amb Streamlit 1.66.1 i figures amb matplotlib 3.11.2
+Data: novembre 2026
+Responsable: Joan
+Estat: Fet
+
+  - `streamlit==1.66.1` (21/10/2026). La 1.67.0 és del 5/11/2026, massa
+    recent. Accepta les versions fixades de pandas, numpy i pyarrow, i no
+    en canvia cap.
+  - Gràfics de la interfície amb Altair (ve amb Streamlit, interactiu) i
+    figures de la memòria amb matplotlib (`matplotlib==3.11.2`, 11/09/2026):
+    Altair necessitaria `vl-convert-python` per desar PNG. Comparteixen la
+    paleta (`ui/palette.py`) i el format dels números (`ui/fmt.py`), i
+    llegeixen els mateixos marts.
+  - Paleta: 4 colors categòrics (un per perspectiva, sempre el mateix
+    encara que un filtre en tregui alguna), 3 per a formes amb tots els
+    parells, i una rampa d'un sol to per als passos de l'embut, validats
+    per a daltonisme, contrast i separació en el tema clar i en el fosc
+    (tons propis del fosc). Els colors amb poc contrast sobre fons blanc
+    (verd aigua, groc) van sempre amb llegenda, etiqueta o taula.
+  - Cada gràfic té al costat la taula amb les mateixes dades i un text que
+    diu què mostra. Números a la catalana (1.868; 0,42 %).
+  - Els filtres de la barra lateral es dibuixen a `app.py` a cada execució,
+    perquè es conservin en canviar de pàgina. `AppTest` (els tests de la
+    interfície) perd l'arbre d'elements quan s'hi interactua amb un widget
+    si l'aplicació fa servir `st.navigation`: els tests posen els filtres a
+    `st.session_state`, que és el que fa el widget.
+  - Cap SQL a les pàgines: tot passa per `ui/data.py`, amb una connexió de
+    només lectura i un cursor per consulta.
+
+
+
+DECISIÓ T-33: estructura de la interfície amb components HTML (CCv2) i Tailwind compilat
+Data: novembre 2026
+Responsable: Joan
+Estat: Fet
+
+  MOTIU: una interfície amb una navegació i unes capçaleres pròpies (Tailwind),
+  sense el menú lateral de Streamlit, amb components HTML que envien els clics a
+  Python.
+
+  DECISIÓ:
+  - Els components (barra de navegació, capçalera de pàgina, targetes de xifres;
+    `ui/components/*.js`, `ui/shell.py`) fan servir `st.components.v2` (CCv2),
+    que ve amb Streamlit 1.66: el JavaScript envia els clics a Python amb
+    `setTriggerValue`, sense iframes. Es va descartar `streamlit-bridge`
+    (1.1.8, febrer de 2025): és un component v1 (un iframe amagat que publica
+    un objecte a `window.top` i fa servir `Streamlit.setComponentValue`), una
+    API que Streamlit ja no recomana per a components nous, i afegia una
+    dependència.
+  - Tailwind 4.3.3, compilat a `ui/static/tailwind.css` (8,6 kB) amb només les
+    classes dels components (`ui/styles/`, amb `package.json` i
+    `package-lock.json`). El CSS va dins del shadow root de cada component: no
+    toca els elements natius de Streamlit, i els colors surten del tema actiu
+    (`--st-*`), en clar i en fosc. En execució (i a Docker) no cal Node. Es va
+    descartar el CDN de Tailwind: necessita internet al navegador i no és per
+    a producció. Un test comprova que cada classe dels components és al CSS
+    compilat.
+  - La navegació nativa està amagada amb `st.navigation(position="hidden")`,
+    sense CSS. Sense res a la barra lateral, Streamlit no la dibuixa.
+  - Els filtres passen de la barra lateral (pla de la Fase 3, pas 9) a una
+    barra plegable sota la capçalera, que diu quants n'hi ha d'actius; es
+    conserven en canviar de pàgina igual que abans.
+  - `ui/.streamlit/config.toml`: el color d'accent és el blau dels gràfics,
+    un to per mode (#256abf en clar i #5598e7 en fosc, contrast de 5,4:1 i
+    6,3:1 amb el fons en els dos sentits), i sense el botó "Deploy"
+    (`toolbarMode = "minimal"`).
+  - Tests: `AppTest` no pot fer clic dins d'un component CCv2, però en veu el
+    nom i les dades; els tests comproven la navegació, la capçalera i les
+    targetes a partir d'una execució normal de `app.py` (`switch_page` només
+    executa la pàgina, no `app.py`). El clic real (navegació i targetes) es va
+    provar amb Chrome sense pantalla (Playwright), en clar i en fosc.
+  - Nota per compilar: en aquesta màquina, npm es queda penjat descarregant si
+    prova IPv6; amb `NODE_OPTIONS=--dns-result-order=ipv4first` funciona.
+
+
+
+DECISIÓ T-34: la interfície és un visualitzador de l'execució, no una explicació del projecte
+Data: novembre 2026
+Responsable: Joan
+Estat: Fet
+
+  MOTIU: la interfície ha de servir per explorar els resultats d'una execució.
+  L'explicació del projecte (motivació, esquema del pipeline, validació del
+  motor) és a la memòria i a docs/.
+
+  DECISIÓ:
+  - Fora la pàgina de validació amb Census Income. El mart
+    (`mart_census_validation`) es queda: el fan servir la figura
+    `fig_census_validation.png` i `docs/validacio_census_income.md`.
+  - La pàgina d'inici és un resum de l'execució: les xifres clau i quatre
+    destacats (el codi que surt a més comparacions, la proporció de
+    comparacions amb canvis, les comparacions no fetes i el
+    dataset amb més canvis), cada un amb un enllaç a la pàgina del detall. La
+    taxonomia queda plegada, com a referència.
+  - Pàgina nova de cobertura: quines comparacions s'han pogut fer, i per què
+    no les altres. `mart_change_units` compta les taules de cada estat
+    (`n_tables_<estat>`), i un test comprova que sumen el total i els grups.
+  - A la pàgina de canvis, la mesura per defecte és el nombre de comparacions
+    afectades, no de taules: a run_9, `pulsia/fr-bench-pdf2md` té 1.861 dels
+    1.868 canvis perquè compara centenars de fitxers per versió, i comptant
+    taules tapa els altres datasets. També hi ha la de datasets afectats i un
+    mapa de calor dataset × codi.
+  - Dues correccions trobades en provar-la amb el navegador:
+    - Les pàgines van a `ui/app_pages/` i no a `ui/pages/`: Streamlit tracta
+      `pages/` com una aplicació antiga de diverses pàgines, i un enllaç
+      directe (p.e. `/coverage`) obria la pàgina sola, sense `app.py`.
+    - L'alçada dels gràfics amb una fila per categoria es dona per fila
+      (`alt.Step`), amb `autosize` "fit-x" al nivell de dalt de
+      l'especificació. Si no hi és, Streamlit hi posa "fit", que encabeix el
+      gràfic sencer (llegenda i eixos inclosos) dins l'alçada i aixafa les
+      files; passava també als gràfics d'abans.
+  - Els passos següents (vistes enllaçades entre gràfics i explorador, Criteri
+    A contra B) esperen les preguntes acordades amb el director.
+
+
+DECISIÓ T-35: la mida màxima del dataset és un paràmetre de l'execució
+Data: novembre 2026
+Responsable: Joan (acordat amb el director a la reunió de seguiment)
+Estat: Fet
+
+  MOTIU: una comparació del director no acabava. Era la memòria: el motor
+  carrega les dues versions senceres, i el límit (500 MB, `max_unit_bytes`)
+  era fix al codi. Amb un paràmetre, cada execució pot triar-lo segons la
+  màquina, sense tocar el codi.
+
+  DECISIÓ:
+  - `--max-dataset-mb` a `run_pipeline.py` i a `eligibility_scan.py
+    --classify-versions`. Per defecte, 500 (el valor de `DEFAULT_CONFIG`; 1 MB
+    = 1024² bytes). Ha de ser més gran que 0.
+  - Es compara amb la suma de tots els fitxers del dataset a les dues
+    versions (T-37): per sobre, no es descarrega i queda amb l'estat
+    `too_large`. La mida queda a `comparison_status.csv` (`size_bytes`).
+  - El motor no canvia: `eligibility_scan.engine_config` fa una còpia de
+    `DEFAULT_CONFIG` amb el límit nou i la passa fins a
+    `pairs.compare_revisions`. El valor surt al log de la Fase 2.
+
+
+DECISIÓ T-36: els formats tabulars i el seu ordre es configuren en un fitxer
+Data: novembre 2026
+Responsable: Joan (acordat amb el director a la reunió de seguiment)
+Estat: Fet (revisada: per a una execució, `--formats` substitueix el fitxer, T-42; l'ordre ja no tria
+       cap format, T-44)
+
+  MOTIU: quan una versió tenia fitxers tabulars de més d'un format, el motor
+  comparava el més freqüent (la regla de la llibreria `datasets`; en cas
+  d'empat, parquet). Es vol poder triar quin format té preferència (p.e. el
+  CSV, el format original de molts datasets) i quins formats entren a
+  l'estudi, sense tocar el codi.
+
+  DECISIÓ:
+  - `config/formats.toml`, amb la llista `order`. Per defecte: csv, tsv,
+    parquet, jsonl, json. Es llegeix en començar (`load_formats`) i es
+    comprova: no buida, sense repeticions i només formats que el motor sap
+    llegir (`datafiles.READABLE_FORMATS`). És un fitxer i no un paràmetre de la
+    línia d'ordres: és part del disseny de l'estudi, no de cada execució.
+  - Només els formats de la llista compten com a tabulars, a la Fase 0
+    (elegibilitat) i a la Fase 2: la definició continua sent la mateixa a
+    les dues fases.
+  - Una revisió es compara en un sol format: el primer de la llista que hi
+    surt (`datafiles.preferred_format`). Els fitxers dels altres formats no
+    formen part del dataset. El format comparat queda a
+    `comparison_status.csv` (`format_from`, `format_to`).
+  - Dues versions poden quedar en formats diferents (p.e. la nova afegeix un
+    CSV): es comparen igual, perquè el motor llegeix cada format pel seu
+    compte.
+  - Efecte a run_9 (cap dataset té CSV): `pulsia/fr-bench-pdf2md` té
+    `.jsonl` i `.json`, i els seus `metadata.json` deixen de comparar-se. Cap
+    dels seus 1.861 canvis venia d'aquests fitxers.
+  - A Docker, `docker-compose.yml` munta `config/` a sobre del de la imatge.
+
+
+DECISIÓ T-37: un repositori és un dataset
+Data: novembre 2026
+Responsable: Joan
+Estat: Fet (la Fase 2 de run_9 s'ha de tornar a fer; revisada a T-44: fitxers amb columnes diferents i
+       fitxers que repeteixen files)
+
+  MOTIU: la Fase 2 comparava "taules": cada (subset, split) que trobava la
+  llibreria `datasets`, i fitxer per fitxer els que no hi encaixaven. Per a
+  l'estudi, una taula no vol dir res: el que canvia és el dataset, i les
+  seves dades poden estar repartides en molts fitxers (shards, un fitxer per
+  split, un CSV per any, una carpeta per document). Comptar taules distorsionava
+  els resultats: a run_9, `pulsia/fr-bench-pdf2md` (`pdfs/<categoria>/<document>/
+  tests.jsonl`) es va comparar en 15.066 parells de fitxers i tenia 1.861 dels
+  1.868 canvis de l'execució; `Gowshigan/pick-and-place-so101-150` va passar
+  d'1 fitxer de dades a 7 i sortia com una taula eliminada i una d'afegida.
+  A la reunió es va proposar unir els fitxers amb el mateix patró de nom; la
+  decisió final és més simple: un repositori, un dataset.
+
+  DECISIÓ:
+  - Els fitxers del dataset (`datafiles.dataset_files`) són els fitxers
+    tabulars de la revisió, amb la mateixa regla que l'elegibilitat de la
+    Fase 0: d'un format de `config/formats.toml` (només el primer que hi surt,
+    T-36) i fora de les metadades (`meta/`, `meta_data/`, `.github/` i els
+    JSON de metadades del Hub). Les carpetes de metadades ara les defineix el
+    motor i la Fase 0 les hi agafa: la definició és una sola. Ja no cal la
+    llibreria `datasets` (fora de `requirements.txt`) ni el README de cada
+    revisió.
+  - Es compara una vegada per parell de versions: tots els fitxers s'uneixen
+    en ordre natural (`file_2` abans de `file_10`) en un sol dataset per
+    versió (`load.load_files`). Les columnes són les de tots els fitxers: on
+    un fitxer no en té una, les seves files hi queden buides (els 446
+    `tests.jsonl` de pulsia, a la caché local, tenen 15 conjunts de columnes
+    diferents: són JSON amb camps opcionals). El tipus de cada columna es
+    decideix amb tots els valors.
+  - Si els fitxers són els mateixos i amb el mateix contingut, no es
+    descarrega res (`identical_content`). Si no, es descarreguen tots, també
+    els que no han canviat (queden a la caché de Hugging Face).
+  - Estats: `ok`, `identical_content`, `absent_old`/`absent_new` (una versió
+    sense fitxers de dades), `no_data` (cap de les dues), `download_failed`,
+    `parse_failed`, `too_large`. Desapareix `excluded`.
+  - Sortides de la Fase 2:
+    - `change_classification.csv`: un codi per parell de versions
+      (`dataset_id, version_from, version_to, code, description`); sense
+      `table` ni `file_path`.
+    - `comparison_status.csv`: una fila per parell de versions (`status`,
+      `n_codes`, `format_from`/`format_to`, `n_files_from`/`n_files_to`,
+      `size_bytes`).
+  - Magatzem: fora `dim_table`; el gra de `fact_change` és un codi per parell
+    de versions d'un dataset. A `mart_change_units`, l'estat de la comparació
+    (`comparison_status`) i el grup (`unit_status`: `compared`,
+    `not_compared`, `no_data`, `failed`, `not_run`). Comptar canvis o
+    comparacions afectades ara dona el mateix.
+  - El paràmetre de la mida (T-35) és ara de tot el dataset:
+    `--max-dataset-mb`. L'opció `concat_shards` del motor desapareix: els
+    fitxers d'un dataset sempre s'uneixen.
+  - run_9 va fer la Fase 2 en el format d'abans, i el magatzem ja no el
+    llegeix. La referència passa a ser una Fase 2 nova sobre les mateixes
+    versions (run_10): Fases 0 i 1 de run_9, sense tocar, i Fase 2 nova.
+
+
+DECISIÓ T-38: el format d'una columna numèrica és C323
+Data: novembre 2026
+Responsable: Joan
+Estat: Fet
+
+  MOTIU: la taxonomia revisada després del paper afegeix C323 (Numerical
+  column format). Fins ara, una columna numèrica amb els mateixos valors
+  escrits d'una altra manera (coma decimal en lloc de punt, notació
+  científica) sortia com a C322 `representation`.
+
+  DECISIÓ:
+  - C323 quan els valors són els mateixos a totes les files aparellades i
+    només canvia com s'escriuen: el separador decimal, o la notació
+    científica en més de la meitat dels valors. Subtipus `representation`.
+  - Si els valors també canvien, és C322 amb el subtipus de sempre
+    (`factor`, `log`, `perturbation`, `cell_edits`...), sense C323.
+  - Espais o majúscules en una categòrica continuen sent C312
+    `representation`.
+  - Els codis tabulars passen de 14 a 15: motor (`output.TABULAR_CODES`),
+    seed `taxonomy.csv` del magatzem i interfície. Les execucions anteriors
+    poden tenir algun C322 que ara seria C323 (la sortida no guarda el
+    subtipus).
+
+
+DECISIÓ T-39: buscar les files copiades en temps lineal
+Data: novembre 2026
+Responsable: Joan
+Estat: Fet
+
+  MOTIU: el director va preguntar si aparellar files sense identificador no
+  és quadràtic. L'aparellament no ho és (un hash per fila i una unió per
+  hash), però mesurant-ho va sortir una part que sí: per saber si una fila
+  afegida o eliminada és còpia d'una altra (C421 `duplicate_of_existing`,
+  C422 `duplicate_removed`), `np.isin` sobre text compara cada fila amb
+  totes. Amb 100.000 files eren 10 dels 14 segons de la comparació, i amb
+  1.000.000 no acabava en 10 minuts.
+
+  DECISIÓ: la cerca es fa amb `isin` de pandas, que fa servir una taula de
+  hash. El resultat és el mateix.
+
+  RESULTAT: taules sense identificador (12 columnes; la versió nova elimina
+  el 5% de les files, n'insereix un 5% de noves i edita una cel·la en un 2%):
+
+    files        aparellar files   comparació sencera   memòria màxima
+    10.000       0,5 s             1,9 s                0,3 GB
+    100.000      2,5 s             7,5 s                0,6 GB
+    1.000.000    24 s              71 s                 1,9 GB
+
+  L'aparellament és exacte en els tres casos: amb 1.000.000 de files, 950.000
+  parelles i 50.000 files sense parella a cada versió.
+
+
+DECISIÓ T-40: el llindar de distribució és un paràmetre de l'execució
+Data: novembre 2026
+Responsable: Joan
+Estat: Fet
+
+  MOTIU: Carlos va provar l'eina amb 20 parelles de versions i, per
+  usabilitat, proposa poder canviar el llindar que decideix si ha canviat la
+  distribució d'una columna sense tocar el codi.
+
+  DECISIÓ:
+  - `--min-distribution-distance` a `run_pipeline.py` i a
+    `eligibility_scan.py --classify-versions`, com `--max-dataset-mb`
+    (T-35). Per defecte, 0,1 (`c530_min_distance` de `DEFAULT_CONFIG`). Ha
+    de ser més gran que 0 i com a molt 1: és una distància de
+    Kolmogorov-Smirnov (numèriques) o de variació total (categòriques).
+  - El mateix llindar decideix si una columna reanomenada sobre una altra
+    mostra de files té la mateixa distribució (C223 `same_distribution`):
+    canviar-lo també canvia aquests renoms.
+  - El valor surt al log de la Fase 2. Des de Python ja es podia canviar
+    amb `dataclasses.replace(DEFAULT_CONFIG, c530_min_distance=...)`.
+
+
+DECISIÓ T-41: dues cel·les buides no fan que dues columnes siguin la mateixa
+Data: novembre 2026
+Responsable: Joan
+Estat: Fet (la repetició de files de PDL-Bench es resol a T-44)
+
+  MOTIU: Carlos va revisar a mà l'eina (`develop`, commit cb8e4ce) amb 20
+  parelles de versions i va trobar falsos positius en dues:
+  - P09 (`Poindexter-Labs/PDL-Bench`, v1 → v2.0): C223 `Pz` → `TASK FILES`
+    i `HM` → `task_version`, i C210. Les quatre columnes són buides a les
+    33 files comunes, i en aparellar columnes pel contingut buit contra buit
+    comptava com a coincidència (100%, per sobre de
+    `column_match_min_validity`). El C210 sortia d'aquests renoms falsos.
+  - P20 (`armnet/armnetbench_v01_lerobot_so101`, LeRobot): C410, C422 i C520
+    a gairebé tots els fitxers. `meta/tasks.parquet` feia que la partició es
+    comparés fitxer a fitxer, i en afegir episodis les files passen d'un
+    fitxer al següent.
+
+  DECISIÓ:
+  - En aparellar columnes pel contingut (pas 3c), només compten les files
+    aparellades on alguna de les dues cel·les té valor, i n'hi ha d'haver
+    almenys 10. En comparar els valors de les dues columnes senceres, els
+    buits tampoc compten.
+  - P20 ja no passa des de T-37: `meta/` no forma part del dataset i tots
+    els fitxers s'uneixen en una sola taula. Un test en guarda el cas.
+
+  RESULTAT: P09 reproduït amb dades sintètiques. Abans: C223 (2) i C210.
+  Ara: C222 a les 12 columnes eliminades i C221 a les 4 afegides, com diu
+  Carlos. Tests: `test_34` i `test_35` de
+  `tests/test_diffengine_regressions.py`.
+
+  AMB LES DADES REALS (les revisions de Carlos, el motor de T-37 a T-41 i
+  els valors per defecte):
+  - P09: C222 a les 12 columnes de marques i C221 a les 4 noves, sense C223
+    ni C210. Com que ara es compara el repositori sencer (T-37) i no només
+    `overall`, surten també C312 (PROMPT), C421, C422, C510 i C530.
+    PDL-Bench repeteix cada fila al fitxer de la seva categoria i a
+    `overall`: la unió té 163 files amb 60 ID (v1) i 198 amb 99 (v2.0).
+    D'aquí surt C422 `duplicate_removed` (la versió nova té menys còpies
+    d'algunes files). També fa que ID no sigui única, i per tant no és clau
+    ni identificador, i que PROMPT sembli categòrica (37-49% de valors
+    diferents, per sota de `text_min_distinct_share`): per això totes dues
+    tenien C530 (abans de T-43, a la taula sencera). El C312 `relabel` de
+    PROMPT no ve de la duplicació: surt dels enunciats reescrits, i
+    sortiria igual sense files repetides (comprovat amb dades sintètiques).
+  - P20: C322 (`episode_index`, `renumbered`) i C421, el mateix que va
+    obtenir Carlos comparant la taula sencera; cap C410, C422 ni C520. Els
+    fitxers de dades de les dues versions sumen 99 MB (per sota del límit
+    per defecte, 500 MB). La comparació triga uns 4 minuts, amb la
+    descàrrega, i fa servir 3,8 GB de memòria.
+
+
+DECISIÓ T-42: els formats es poden canviar per a una execució (`--formats`)
+Data: novembre 2026
+Responsable: Joan
+Estat: Fet (revisada a T-44: l'opció diu quins formats compten, i l'ordre ja no prioritza cap format)
+
+  MOTIU: Carlos va provar l'eina amb 20 parelles de versions i, per
+  usabilitat, proposa poder fixar per paràmetre quin format es compara quan
+  un dataset en té més d'un (p.e. CSV abans que JSON, o al revés).
+  `config/formats.toml` (T-36) ja ho permetia sense tocar el codi, però
+  editant un fitxer. Es manté el fitxer com a valor per defecte de l'estudi
+  i s'hi afegeix l'opció.
+
+  DECISIÓ:
+  - `--formats`, a `run_pipeline.py`, `eligibility_scan.py` i
+    `version_extractor.py`: formats separats per comes, en ordre de
+    preferència (p.e. `--formats json,csv`). Es comproven com els del fitxer
+    (`check_formats`): no buida, sense repeticions i només formats que el
+    motor sap llegir.
+  - Substitueix la llista sencera, i llavors el fitxer no es llegeix: només
+    compten com a tabulars els formats que es donen. Per prioritzar un
+    format sense deixar-ne cap fora, s'han de donar tots (p.e.
+    `--formats json,csv,tsv,parquet,jsonl`).
+  - Els mateixos formats per a totes les fases de l'execució: es fixen en
+    començar (`use_formats`) i valen per a la Fase 0 (elegibilitat), la Fase
+    1 (commits tabulars) i la Fase 2 (fitxers del dataset). Si es reprèn un
+    run anterior per una fase (`--input-csv`, `--classify-versions`), cal
+    donar-li els formats que tenia aquell run.
+  - Els formats de l'execució, i d'on surten, queden al log; el format
+    comparat de cada parell de versions, a `comparison_status.csv`
+    (`format_from`, `format_to`).
+  - Sense `--formats`, no canvia res: els formats són els de
+    `config/formats.toml`.
+
+
+DECISIÓ T-43: C5xx, valors de les dades (Data Value), només a les files aparellades
+Data: novembre 2026
+Responsable: Joan
+Estat: Fet (substitueix el punt de C510 de T-20)
+
+  MOTIU: la revisió de la taxonomia posterior al paper canvia la
+  perspectiva C5xx, que passa a dir-se Data Value: C510 Add missing, C520
+  Remove missing i C530 Update value not involving missing. Amb el
+  director vam acordar que els C5xx es calculin sobre les parelles de
+  files, perquè siguin disjunts dels C4xx: afegir o eliminar files ja és
+  C421/C422 i no ha de tornar a sortir com a canvi de valors. Abans (T-20,
+  seguint el paper, §4) els C5xx es reportaven encara que venien de files
+  afegides o eliminades, i C520 eren les correlacions.
+
+  DECISIÓ:
+  - Les files afegides i les eliminades no entren als C5xx. Amb files
+    aparellades, només es miren aquestes.
+  - C510 (Afegir valors absents) i C520 (Eliminar valors absents) es
+    compten per cel·les: una cel·la que passa de tenir valor a estar buida
+    és C510 (`masking`); una que passa de buida a tenir valor, C520
+    (`imputed`, o `imputed_constant:mean/median/mode/value` si s'omplen
+    amb un sol valor). En una mateixa columna poden sortir tots dos. Ja ho
+    calculava el motor (abans, tot era C510) i no costa més. L'opció
+    `missing_by_cell = False` fa servir el percentatge net de buits de les
+    files aparellades (C510 si puja, C520 si baixa, subtipus `rate`).
+  - C530 (Actualitzar valors sense absents) només mira les cel·les que
+    tenen valor a totes dues versions, és a dir, les que no toquen ni C510
+    ni C520. Surt si canvia la distribució de la columna (`distribution`,
+    amb `c530_min_distance`) o la correlació amb una altra columna
+    (`correlation`, columna `a|b`, amb `correlation_min_delta`; abans era
+    el C520). Es mantenen les exclusions: identificadors, text lliure,
+    columnes complexes, columnes que canvien de tipus i columnes que ja
+    explica una fórmula (C322).
+  - Si no hi ha cap fila aparellada (no hi ha clau i cap columna conserva
+    prou valors per fer el hash, o cap fila no coincideix), es mira la
+    taula sencera, com abans: C510 o C520 segons si la proporció de buits
+    puja o baixa (amb la prova de dues proporcions i
+    `missing_min_rate_delta`), i C530 només a les columnes on aquesta
+    proporció no canvia. En aquest cas no són disjunts dels C4xx, perquè
+    totes les files surten com a C421 + C422.
+  - C510/C520 per cel·les només a les columnes que es comparen cel·la a
+    cel·la (mateix tipus, no complexes ni números de fila), com fins ara.
+  - Noms: `CODE_DESCRIPTIONS`, el seed `taxonomy.csv` (perspectiva Data
+    Value, "Valors de les dades") i la paleta de la interfície. Opcions de
+    `config.py` reanomenades: `null_transition_is_c510` → `missing_by_cell`,
+    `c510_min_rate_delta` → `missing_min_rate_delta`, `c520_min_delta` →
+    `correlation_min_delta`, `c520_max_columns` →
+    `correlation_max_columns`.
+
+  PER QUÈ S'ACCEPTEN FALSOS POSITIUS. Abans, els C5xx comparaven dues
+  mostres, totes les files antigues amb totes les noves, i demanaven una
+  diferència mínima (1 punt de buits, distància 0,1) i una prova
+  estadística. Aquest filtre amagava els errors petits, però feia sortir
+  C5xx per files afegides o eliminades (Census D6 i D7, `test_16`,
+  `test_25`), que ara són C4xx. Ara la decisió es pren cel·la a cel·la, a
+  les mateixes files a totes dues versions. Si l'aparellament és correcte,
+  és exacta: sense cap canvi de valor, les distribucions i les correlacions
+  són idèntiques i no hi ha soroll de mostra. Però hereta els errors de
+  l'aparellament, i per a C510/C520 no hi ha llindar: n'hi ha prou amb una
+  parella equivocada.
+  - Parelles equivocades. Sense identificador, les files s'aparellen pel
+    contingut, i s'accepten files que coincideixen en totes les columnes
+    menys una o dues (files editades). Si s'elimina una fila i se n'afegeix
+    una altra que coincideix amb ella a la resta de columnes, el motor les
+    pren per la mateixa fila amb una cel·la editada. Si aquesta cel·la és
+    buida en una de les dues, surt C510 o C520 on de fet hi ha C422 + C421.
+    Cas conegut: Census D7, on 14 files d'`adult.data` amb un `?` tenen els
+    mateixos valors numèrics que 14 files d'`adult.test`. El motor ja no
+    les fa servir per jutjar l'ordre (C410), però sí per als C5xx. A D7 no
+    donen C520 perquè les columnes amb `?` canvien de tipus i no es
+    comparen, però en una columna que no canviés de tipus sortiria (`test_28`
+    en guarda el cas). Una fila amb una cel·la buidada és justament una
+    parella amb un canvi de buit, i amb les dades soles no es pot distingir
+    de dues files diferents que coincideixen en la resta: descartar-les
+    faria impossible el C510/C520 sense identificador. El motor ja en limita
+    el risc: només accepta files editades si les coincidències no poden ser
+    casualitat i coincideixen almenys en la meitat de les columnes.
+  - Una clau que no ho és. Si un comptador irregular fa de clau, les
+    files s'aparellen per posició: les cel·les de files diferents es
+    comparen entre elles i surten C510/C520/C530 que són files afegides i
+    eliminades.
+  - Absents que el motor no reconeix. Si una versió escriu un absent amb un
+    valor que no és a `missing_tokens` (`unknown`, `-1`, `999`), passar
+    d'aquest valor a un absent reconegut, o al revés, surt com a C510 o
+    C520 tot i que la dada continua sense valor.
+  - Fitxers units (T-37). Si un fitxer del dataset guanya una columna que
+    abans no tenia, les cel·les de les seves files passen de buides a tenir
+    valor: C520. És un canvi real de la taula, però ve de com estan
+    organitzats els fitxers. Des de T-44 aquest cas no es compara: els
+    fitxers d'una versió han de tenir totes les mateixes columnes.
+  - C530. Com que les files són les mateixes, només surt si algun valor
+    canvia. Pot ser un fals positiu si el canvi ve de parelles
+    equivocades (els valors de dues files diferents), o si és un canvi de
+    format que el motor no desfà (els reetiquetatges, el format de les
+    categòriques i les fórmules ja es desfan o se suprimeixen). La prova
+    estadística suposa mostres independents i aquí són les mateixes files:
+    el p-valor és aproximat, i el que decideix és la mida de l'efecte, com
+    a la resta del motor.
+
+  FALSOS NEGATIUS:
+  - C530: si s'editen poques cel·les, la distribució es mou per sota del
+    llindar (0,1). Les edicions sí que surten com a C312/C322
+    `cell_edits`.
+  - Files editades en més de dues columnes, sense clau: no s'aparellen, i
+    els seus canvis surten com a C421 + C422, no com a C5xx.
+  - Columnes que canvien de tipus: no es miren les seves cel·les buides.
+
+  COST (pregunta del director): els C5xx fan una passada per columna sobre
+  les parelles, vectoritzada, i les correlacions són les mateixes 435
+  parelles de columnes com a màxim (30 columnes). Taula sintètica de 10
+  columnes, sense clau: amb 200.000 files, 2,9 s abans i 3,2 s ara; amb
+  1.000.000, 14 s abans i 17 s ara (aparellar les files, 21 s; pic de
+  memòria de tot el procés, 1,9 GB).
+
+  EFECTE EN RESULTATS ANTERIORS: les execucions `run_6`…`run_9` i la
+  validació de Census Income (`data/census_income/run_2`) són d'abans de
+  T-43: allà C520 són correlacions i C510/C530 inclouen els canvis de files
+  afegides i eliminades. El seed de la taxonomia és un de sol, així que el
+  magatzem d'una d'aquestes execucions mostraria les correlacions com a
+  "Eliminar valors absents": cal una execució nova. A Census s'espera que
+  el C530 de D6 (equilibrar les classes eliminant files) passi a ser un
+  fals negatiu i que els C510 de D6 i D7 (els `?` desapareixen perquè
+  s'eliminen files) deixin de sortir. La Taula 1 fa servir la taxonomia del
+  paper: és un canvi de taxonomia, no un error del motor. Pendent de
+  tornar a executar `validate_census_income.py`.
+
+  TESTS: `tests/test_diffengine_regressions.py`. Canvien d'expectativa
+  `test_16` (la classe minoritària duplicada és només C421), `test_21`,
+  `test_25` (les files eliminades amb buits són només C422) i `test_28`.
+  Nous: `test_36` a `test_41` (C510 i C520 per cel·les, tots dos a la
+  mateixa columna, per percentatge net, files afegides amb buits, C530
+  només amb cel·les amb valor, correlació d'una columna barrejada i el cas
+  sense files aparellades).
+
+DECISIÓ T-44: repositoris amb diversos fitxers (diagrama del director)
+Data: novembre 2026
+Responsable: Joan (acordat amb el director per correu)
+Estat: Fet (revisa T-36, T-37 i T-42; els documents JSON, revisats a T-45)
+
+  MOTIU: T-37 unia tots els fitxers del format preferit. Amb les dades
+  reals, això falla de dues maneres:
+  - Un fitxer que repeteix els altres. PDL-Bench (P09 de Carlos, T-41) té
+    un fitxer per categoria i `overall`, amb totes les preguntes: la unió
+    té cada fila dues vegades o més (163 files i 60 ID a la v1). L'ID
+    deixa de ser clau, les files s'aparellen pel contingut i surt C422
+    `duplicate_removed` per l'organització dels fitxers.
+  - Taules diferents al mateix repositori. `arc-agi3-cc-glm5.2-ft09`
+    (run_10) té registres, episodis i prediccions sense cap columna en
+    comú; IndustryBench-MIPU, metadades i dos nivells d'imatge. Unir-les
+    dona codis sense sentit (C421 i C221 per cada fitxer nou).
+  El director va proposar un diagrama, determinista i fàcil d'explicar:
+  formats diferents → triar-ne un; mateix format i columnes diferents →
+  no es compara; mateixes columnes i files repetides entre fitxers →
+  ignorar el fitxer més petit; si no, unir-los. Després va afegir que el
+  format no cal triar-lo: tot acaba en un DataFrame.
+
+  DECISIÓ (`load.load_files`, per a cada versió per separat):
+  1. Es llegeixen tots els fitxers de dades dels formats de la llista
+     (`config/formats.toml` o `--formats`). L'ordre de la llista ja no
+     tria cap format; només diu quins compten.
+  2. Un sol fitxer: es compara tal com és.
+  3. Columnes diferents (el conjunt de noms, sense mirar l'ordre, no és el
+     mateix a tots els fitxers): la versió no es compara. La comparació
+     queda amb l'estat `mixed_columns` i sense codis, i compta com a no
+     feta (`not_compared`) al magatzem.
+  4. Mateixes columnes: es fa un hash de cada fila amb els valors
+     normalitzats (`cell_tokens`: el mateix valor dona el mateix hash en
+     CSV i en parquet). Els fitxers es recorren de més files a menys (en
+     cas d'empat, en ordre natural) i es conserva cada fitxer que no
+     comparteix cap fila amb els ja conservats (`files_to_keep`). Fa el
+     mateix que el bucle del diagrama ("ignorar el més petit i tornar a
+     començar"), en una sola passada. Les files repetides dins d'un mateix
+     fitxer no compten: són dades.
+  5. Els fitxers conservats s'uneixen en ordre natural. Si són de formats
+     diferents, cada format es prepara pel seu compte (el CSV decideix el
+     tipus pels valors; parquet i JSON ja el porten) i després s'uneixen;
+     una columna amb tipus diferents segons el format passa a text.
+  - Sortida: `comparison_status.csv` té `n_files_dropped_from` i
+    `n_files_dropped_to` (fitxers que no s'han llegit), i `format_from` /
+    `format_to` tenen tots els formats de la versió (p.e. `csv+parquet`).
+    El magatzem les llegeix també dels runs anteriors, que no les tenen
+    (0). La interfície mostra l'estat nou com "Fitxers amb columnes
+    diferents (no es comparen)".
+
+  DADES (recalculat fora de línia amb la caché local, sense xarxa):
+  - PDL-Bench v1 → v2.0: queda `overall` (60 i 99 files; s'ignoren 9 i 6
+    fitxers de categoria) i no es perd cap fila diferent. A la v1,
+    `overall` té una pregunta (PDS089) que no és a cap categoria i 29
+    preguntes surten en 2-5 categories: una regla "l'agregat és la unió
+    exacta dels altres" no hauria funcionat. Les files s'aparellen per la
+    clau ID (33 parelles, totes les comunes) i desapareix el C422
+    `duplicate_removed`. Surten codis de cel·la que abans quedaven amagats
+    (C312 `cell_edits`, C410, C510, C520).
+  - run_10 (11 comparacions fetes): arc-agi3 (6) i IndustryBench (1)
+    passen a `mixed_columns`; les altres 4 donen els mateixos codis.
+  - Formats barrejats al run_10 (llistat de les 24 revisions, sense
+    descarregar dades): 5 dels 8 datasets tenen un sol format. arc-agi3
+    té JSONL i JSON (manifests i índexs), i ja era `mixed_columns`.
+    `villekuosmanen/agilex_wipe_cherry` afegeix a la sessió 2
+    `candywrapper_plugins/subtask/subtasks.json` al costat dels 20
+    parquet: la comparació 1→2, abans `identical_content`, passa a
+    `mixed_columns` (les 2→3, 3→4 i 4→5 continuen sent
+    `identical_content`). `Travor278/a2r-task-droid-bottle-to-windowsill`
+    té parquet i JSON, però els dos tags són el mateix commit i no es
+    compara. Llegir tots els formats fa perdre, doncs, 1 comparació, que
+    no tenia canvis.
+  - run_9: `pulsia/fr-bench-pdf2md` (12 comparacions) passa a
+    `mixed_columns`. És la mateixa taula amb camps opcionals segons el
+    tipus de test (8-15 conjunts de columnes): és la pèrdua acceptada amb
+    el director. `cambridgeltl/xcopa` ignora 2 fitxers de prova copiats en
+    dues carpetes. La resta, igual.
+
+  DOCUMENTS JSON I TIPUS (run_11): els 10 `parse_failed` del run_11 venien
+  d'un sol `.json` que és un document i no una taula
+  (`candywrapper_plugins/subtask/subtasks.json`, `metadata.json`,
+  `croissant.json`): pandas no el pot llegir i fallava tota la versió.
+  - Un `.json` que no es pot llegir com a taula no és dades: no es llegeix i
+    compta a `n_files_dropped_*`. Si és l'únic fitxer, la versió continua
+    sent `parse_failed`; un CSV, parquet o JSONL que no es pot llegir també,
+    perquè un fitxer de dades malmès no s'ha d'amagar.
+  - Una columna numèrica en un format és numèrica a la taula unida si tots
+    els seus valors, de tots els formats, són números (p.e. `"3"` en un
+    JSON), la mateixa regla que el CSV; si no, passa a text.
+  - Recalculat des de la caché: agilex_push_max_chip (4) passa a `ok`,
+    moldata-opera_km (5) a `mixed_columns` (té dues taules diferents) i la
+    resta dona els mateixos codis.
+
+  ALTERNATIVES DESCARTADES per als camps opcionals:
+  - Comparar el grup de fitxers amb més files (la "taula principal"): a
+    fr-bench el grup canvia en 4 de les 13 versions i sortirien canvis de
+    columnes falsos; a més, només en recull un 40% de les files.
+  - Unir els fitxers que comparteixen un nucli de columnes: a les primeres
+    versions de fr-bench no n'hi ha cap, i IndustryBench, que són taules
+    diferents, en comparteix 7. Caldria un llindar arbitrari.
+  - Agrupar pel nom del fitxer o per la declaració `configs` del README:
+    fr-bench té tres noms (`tests`, `tests_graphics`, `tests_tiny_text`) i
+    el README no declara cap taula.
+
+  RISCOS:
+  - Solapament parcial: si dos fitxers comparteixen només algunes files
+    (p.e. unes quantes de `test` que també són a `train`), s'ignora el més
+    petit sencer i es perden les seves files pròpies. No s'ha vist a les
+    dades; `n_files_dropped_*` ho fa visible.
+  - Còpies en dos formats que no es normalitzen igual (dates escrites
+    d'una altra manera, booleans `true`/`True`): no es reconeixen com a
+    repetides i cada fila surt dues vegades.
+  - Un fitxer d'un altre format que no són dades (p.e. un JSON de
+    configuració que no és a la llista de metadades): abans la prioritat
+    l'ignorava; ara fa que la versió sigui `mixed_columns`.
+
+  COST: només amb més d'un fitxer. Cada fitxer es prepara una vegada per
+  fer-ne el hash (una passada per cel·la) i els fitxers conservats es
+  tornen a preparar junts, perquè el tipus de cada columna depèn de quins
+  fitxers entren (p.e. PROMPT de PDL-Bench semblava categòrica per les
+  repeticions).
+
+  TESTS: `tests/test_diffengine_load.py` (columnes diferents, mateixes
+  columnes en un altre ordre, cas PDL-Bench, dues còpies idèntiques, la
+  mateixa taula en CSV i parquet, repeticions dins d'un fitxer, formats
+  barrejats i tipus incompatibles), `tests/test_diffengine_pairs.py`
+  (`mixed_columns` i fitxers ignorats), `tests/test_diffengine_datafiles.py`
+  (tots els formats) i, a `tests/test_diffengine_regressions.py`, `test_31`
+  (un CSV per any amb una columna nova ja no es compara) i `test_42`
+  (PDL-Bench: clau ID i cap C422 `duplicate_removed`).
+
+
+DECISIÓ T-45: un `.json` només és dades si és una llista de registres
+Data: novembre 2026
+Responsable: Joan
+Estat: Fet (revisa T-44, documents JSON)
+
+  MOTIU: T-44 considerava document un `.json` que pandas no podia llegir.
+  Però `pd.read_json` fa una taula de molts documents: un objecte amb un
+  objecte o llistes a dins es converteix en files i columnes. Al run_12,
+  `sambodhan/misclassified_urgency_dataset` té a cada versió tres parquet
+  (`grievance`, `label`) i `dataset_metadata.json` (nom, tag, data, mida i
+  un objecte `splits`). Pandas en feia 3 files, una per split, i 9
+  columnes, i les 5 comparacions del dataset quedaven `mixed_columns`
+  sense codis, tot i que els parquet canvien a cada versió. Al run_11,
+  `National-Digital/qld-coastal-waves-townsville` (`data.parquet` i
+  `publicdata.json`, amb objectes `publisher`, `licence` i `manifest`)
+  tenia el mateix problema. És el risc que ja apuntava T-44 ("un JSON de
+  configuració que no és a la llista de metadades").
+
+  DECISIÓ (`load._read_json_records`): es decideix per l'estructura, no
+  pel nom ni per si pandas el pot llegir.
+  - Un `.json` és una taula només si és una llista no buida d'objectes
+    (`[{...}, {...}]`): cada objecte és una fila. Es llegeix amb
+    `pd.read_json`, com abans, perquè els tipus no canviïn.
+  - Qualsevol altra cosa (un objecte, una llista de valors, una llista
+    buida o un JSON no vàlid) és un document: no es llegeix i compta a
+    `n_files_dropped_*`. Si és l'únic fitxer, la versió és `parse_failed`.
+  - Els `.jsonl` no canvien: són sempre registres.
+
+  DADES (amb els fitxers reals descarregats del Hub, una revisió de cada
+  dataset): els dos JSON passen a ser documents. A misclassified_urgency,
+  el primer i l'últim tag (amb el parquet `eval`) donen C312 `relabel` i
+  C422. Cal una execució nova de la Fase 2 per tenir els codis de les 5
+  comparacions (run_12 no es modifica).
+
+  ALTERNATIVES DESCARTADES:
+  - Afegir els noms a la llista de metadades (`METADATA_FILES`): arregla
+    aquests dos fitxers però no el següent, amb un altre nom.
+  - Quan hi ha `mixed_columns`, ignorar els JSON amb columnes diferents de
+    les dels altres formats. Als dos casos reals ja n'hi ha prou amb
+    l'estructura, i aquesta regla amagaria un JSON que sí és dades (p.e.
+    un split amb una columna de més): passaria de "no es compara" a
+    comparar una part del dataset sense avisar-ne.
+
+  RISCOS:
+  - Una taula en un `.json` amb una altra forma (per columnes,
+    `{"col": [...]}`, o dins d'una clau, `{"data": [...]}`) es tracta com a
+    document i no es compara. No s'ha vist a les dades i es veu a
+    `n_files_dropped_*`.
+  - Una llista de registres que són metadades (p.e. una llista
+    d'etiquetes) continua sent dades: si no té les columnes dels altres
+    fitxers, la versió és `mixed_columns`.
+  - La Fase 1 reparteix la mida entre dades i metadades pel nom dels
+    fitxers, sense contingut: un document JSON hi compta com a dades.
+
+  COST: cada `.json` es descodifica dues vegades (`json.loads` per mirar
+  l'estructura i `pd.read_json` per llegir-lo). Els fitxers ja són a
+  memòria i tenen el límit de `--max-dataset-mb`.
+
+  TESTS: `tests/test_diffengine_load.py` (cinc formes de document, una
+  llista de registres amb BOM, una llista amb altres columnes continua
+  sent `mixed_columns`) i, a `tests/test_diffengine_regressions.py`,
+  `test_45` (el cas de misclassified_urgency: es comparen els parquet i
+  surt C422).
+
+
+DECISIÓ T-46: el SHA d'un tag és el del seu commit (tags anotats)
+Data: novembre 2026
+Responsable: Joan
+Estat: Fet
+
+  MOTIU: la Fase 1 guardava `target_commit` de `list_repo_refs`. En un tag
+  anotat (un objecte de git amb missatge, `git tag -a`), l'API hi dona el
+  SHA de l'objecte tag, no el del commit. A run_13, 6 dels 13 tags ho són
+  (`dekmATtud/consilia-embeddings` 3 de 3, `adamraudonis/DoorBench` 2 de 2,
+  `TrangBui/RoutingBench-V3` 1 de 2). A consilia, `v0.4` dona `8142e07`, i
+  el commit és `32dfec1` (`git ls-remote`: `refs/tags/v0.4^{}`). El Hub
+  resol el tag en descarregar, i el contingut comparat era el correcte
+  (els arbres són idèntics), però el SHA no era a l'historial del
+  repositori, i dos tags anotats al mateix commit es comparaven entre ells.
+
+  DECISIÓ (`version_extractor._extract_tag_versions`): el SHA és el del
+  primer commit de `list_repo_commits(revision=<tag>)`, la crida que ja es
+  feia per a la data i els autors. Sense crides noves. Si la crida falla,
+  es guarda el del tag.
+
+  TESTS: `tests/test_version_extractor.py`
+  (`test_an_annotated_tag_keeps_the_commit_it_points_to`).
+
+
+DECISIÓ T-47: els JSON es classifiquen pel contingut des de la Fase 0
+Data: desembre 2026
+Responsable: Joan
+Estat: Fet (amplia T-45 a les fases 0 i 1, i a la descàrrega de la Fase 2)
+
+  MOTIU: la Fase 0 decidia pel nom. Un `.json` o `.jsonl` comptava com a
+  fitxer tabular encara que fos un document, i T-45 només el descartava a
+  la Fase 2, després de descarregar-lo.
+  - `dekmATtud/consilia-embeddings` (run_13) era elegible pel Criteri A
+    (3 tags). Els seus fitxers "tabulars" són 4 `chunks.json`, l'índex dels
+    embeddings binaris (`.bin`): un objecte amb uns quants valors i quatre
+    llistes de 19.409 posicions. Les llistes són idèntiques als tres tags;
+    només canvien `data_revision`, `updated` i `updated_chunks`. Les dues
+    comparacions quedaven `parse_failed`.
+  - `adamraudonis/DoorBench` (run_13) passa de 3 a 1.636 fitxers JSON. La
+    Fase 2 en va descarregar un per un durant 16,5 minuts, per acabar
+    `mixed_columns`.
+  - Els commits que només tocaven un document (p.e. `dataset_metadata.json`
+    de `sambodhan/misclassified_urgency_dataset`) comptaven com a commits
+    tabulars per al Criteri A.
+
+  DECISIÓ:
+  - Fase 0 (`eligibility_scan.json_documents`, al pas 2): els `.json` i
+    `.jsonl` de la versió actual s'agrupen pel patró de la ruta, amb els
+    números canviats per `#` (`datafiles.document_pattern`). Del primer
+    fitxer de cada grup se'n llegeixen els primers 4 KB amb una petició HTTP
+    Range, fins a 20 grups per dataset.
+  - La regla és la de T-45, aplicada al principi del fitxer
+    (`datafiles.json_prefix_kind`): un `.json` és una taula si comença per
+    `[` seguit de `{`, i un `.jsonl` si la primera línia és un objecte. La
+    resta són documents.
+  - Els documents no són dades: no compten a `tabular_file_share` ni fan que
+    un commit sigui tabular.
+  - El report en guarda el recompte (`num_json_documents`) i els grups
+    (`json_documents`, units per `;`). La Fase 1 els compta com a metadades
+    a la mida de cada versió (`split_tree`). La Fase 2 no els considera
+    fitxers del dataset i no els descarrega (`report_documents`,
+    `pairs.list_revision`).
+  - Els grups que no es miren, les fallades de la petició i els prefixos
+    que no permeten decidir compten com a taules (fail-open), i el motor els
+    torna a mirar sencers (T-45).
+  - No es crea cap estat nou per a les versions amb només documents: amb el
+    filtre de la Fase 0 gairebé no n'arriben a la Fase 2, i les que hi
+    arribin continuen sent `parse_failed`.
+
+  ALTERNATIVES DESCARTADES:
+  - Una regla estricta (llista d'objectes plans, amb les mateixes claus):
+    descartaria datasets de registres amb camps niats (p.e. converses) o
+    claus opcionals, que el motor ja sap comparar, i les dues fases no
+    coincidirien.
+  - Ampliar la llista de noms de metadades (`METADATA_FILES`): no arriba
+    als noms nous.
+  - Mirar tots els fitxers en lloc d'un per grup: DoorBench en tindria
+    centenars de peticions.
+  - Mirar-los a totes les revisions: multiplicaria les peticions pel nombre
+    de commits revisats (50).
+
+  RISCOS:
+  - Es mira la versió actual. Una ruta que ja no hi és es decideix pel nom,
+    com abans.
+  - Un grup barreja fitxers de forma diferent (p.e. un `#.json` que de
+    vegades és una llista i de vegades un objecte): es decideix pel primer.
+  - Un `.json` que comença per `[{` però té elements que no són objectes
+    passa la Fase 0; el motor el descarta a la Fase 2.
+
+  COST: només per als candidats que passen el pas 1 i tenen JSON (a run_13,
+  26 datasets van arribar al pas 3), amb un màxim de 20 peticions de 4 KB
+  per dataset.
+
+  TESTS: `tests/test_diffengine_datafiles.py` (`json_prefix_kind`, grups,
+  `dataset_files` sense documents), `tests/test_eligibility_scan.py`
+  (`json_documents`: un cop per grup, el límit de 20 grups, una fallada
+  compta com a taula; consilia no és elegible; un commit que només toca
+  `dataset_metadata.json` no compta; la Fase 2 llegeix el report),
+  `tests/test_diffengine_pairs.py` (els documents no es descarreguen) i
+  `tests/test_version_extractor.py` (són metadades a la mida).
 
 
 ================================================================================
@@ -1103,6 +2309,20 @@ Estat: ✅ Tancada
   elegible petita respecte al total), confirmant que no calia
   estratificació.
 
+  Actualització (octubre 2026, criteri tabular): la run_8 actual, la
+  primera amb el criteri tabular, troba 8 elegibles en 2.000 intents
+  (0,40%; interval de confiança del 95%, de Wilson, del 0,20% al 0,79%):
+  250 intents per elegible (entre 127 i 493). Són menys elegibles que amb
+  el criteri anterior (entre el 0,35% i el 0,85% en sis execucions), però
+  6 dels 8 tenen canvis detectats (abans, 3 dels 11 de l'antiga run_8). Els
+  altres 2: `tartuNLP/ifeval_et` té la taula comparada, sense cap canvi de
+  dades, i `the-oligarch/Molab-checkpoints` només té fitxers de mètriques
+  d'entrenament que apareixen o desapareixen sencers. Classificar les 2.000
+  mostres va trigar uns 10 minuts; recórrer la població (1.085.939
+  datasets) és un cost fix, que no depèn de la mida de la mostra. La mida
+  de la mostra per a l'anàlisi final queda pendent de decidir amb el
+  director.
+
 
 DECISIÓ A-02: Abast del pipeline (fase actual)
 Data: juny 2026 — ESTAT ACTUALITZAT (agost 2026)
@@ -1122,7 +2342,7 @@ Estat: Fase 0 i Fase 1 tancades; Fase 2-3 no iniciades
     - Classificació automàtica de canvis per taxonomia (Fase 2) 🔲 —
       el risc tècnic que la bloquejava (R-01) ja està resolt. **Abast
       exacte pendent de tancar amb el director (US-303)**: ESBORRANY de
-      decisió preparat (vegeu T-07 i `docs/taiga/taxonomy.md`) — 3 nivells
+      decisió preparat (vegeu T-07 i `docs/historic/taiga/taxonomy.md`) — 3 nivells
       de detectabilitat (metadada pura / lectura parcial de schema /
       contingut complet), amb el Nivell 3 (8 codis) costant 151.4 GB si
       es baixa sencer sobre els 11 elegibles actuals (`edinburghcstr/ami`
@@ -1138,7 +2358,7 @@ Estat: Fase 0 i Fase 1 tancades; Fase 2-3 no iniciades
     - Classificació automàtica via LLM dels missatges de commit (possible
       extensió futura — el paper de Castaño et al. 2025 en fa un ús
       rigorós amb validació Kappa entre anotadors humans, documentat com a
-      referència metodològica a `docs/paper_techniques_ml_models_change.md`
+      referència metodològica a `docs/historic/paper_techniques_ml_models_change.md`
       si es decideix explorar aquesta via)
     - Descàrrega dels fitxers de dades complets (massa volum, Git-LFS) —
       es manté descartat fins i tot per a la inspecció de fitxers per
@@ -1189,7 +2409,7 @@ Nota descartada explícitament: es va investigar la hipòtesi (suggerida en
 un fòrum de HF) que el rol del token (read vs write) causava els errors
 403; es va descartar amb evidència empírica (100% dels 403 capturats
 coincideixen amb el patró "gated repo... not in authorized list", no amb
-cap missatge de permisos/rol). Detall complet a `notebooks/errors.py`.
+cap missatge de permisos/rol). Detall complet a `src/errors.py`.
 
 
 RISC R-03: Canvis a l'API de HF
@@ -1314,13 +2534,12 @@ US-304/US-305 trencada
     codis" (US-305) per trencar la dependència circular detectada al
     backlog original. Troballa: D8/D9 del ground truth Census Income NO
     són a HF (Zenodo i AIF360 respectivament) — US-304 es limita a D1-D7.
-  - `docs/taiga/taxonomy.md` reescrit: taula de detectabilitat binària
+  - `docs/historic/taiga/taxonomy.md` reescrit: taula de detectabilitat binària
     (7 vs 8 codis) substituïda per 3 nivells (metadada pura / lectura
     parcial / contingut complet), amb anàlisi de cost real (151.4 GB
     sobre els 11 elegibles actuals si Nivell 3 es baixa sencer).
-  - A-02 actualitzada amb l'esborrany de l'abast de Fase 2, pendent de
-    tancament amb el director.
-  - T-08 nova: US-304 implementada (`notebooks/change_diff.py`, motor de
+  - A-02 actualitzada amb l'esborrany de l'abast de Fase 2
+  - T-08 nova: US-304 implementada (`src/change_diff.py`, motor de
     diffing + adquisició D0-D7). Resultats reals: D3/D4 encaixen
     EXACTAMENT amb el total del paper (7/7 els dos); D1/D2/D5 per sota
     (esperat, C100 fora d'abast); D6 clarament per sobre (6 detectats vs
@@ -1328,11 +2547,9 @@ US-304/US-305 trencada
     `ETdanR/adult_income`, sense confirmació del paper, probablement no
     és la correcta); D7 una mica per sobre (6 vs 5). `pyarrow==25.0.1`
     afegit a `requirements.txt` (necessari per llegir el Parquet de D2).
-  - T-09 nova: US-305 implementada (`notebooks/change_classifier.py`,
+  - T-09 nova: US-305 implementada (`src/change_classifier.py`,
     abast provisional de 15 codis). Reutilitza `change_diff.py` sense
-    reimplementar-lo; `is_breaking` és una heurística pròpia de l'estudi
-    (5 codis estructurals -- ordre/eliminar/renom/tipus -- marcats
-    breaking). Decidit (implementació): classificació per regles
+    reimplementar-lo. Decidit (implementació): classificació per regles
     deterministes, no LLM. Executat de nou sobre Census Income D1-D7,
     mateixos totals que T-08. Pendent: córrer sobre la població real.
   - T-10 nova: US-305 integrada DINS de `classify_dataset()` (`classify_
@@ -1369,20 +2586,19 @@ PRÒXIMES DECISIONS PENDENTS
 [ ] Escollir motor de base de dades: PostgreSQL vs DuckDB (US-401)
 [x] Decidir si classificar canvis via regles deterministes o via LLM —
     DECIDIT (implementació, no consulta formal amb director): regles
-    deterministes (`notebooks/change_classifier.py`, T-09), no LLM.
+    deterministes (`src/change_classifier.py`, T-09), no LLM.
     Motiu: els 14 codis tabulars són fets estructurals objectius
     (columna afegida/eliminada, tipus canviat, etc.), no interpretació de
     text lliure -- un LLM no aporta res aquí que un diff estructural no
     doni ja de forma determinista i reproduïble. La via LLM (T-01,
     Castaño et al.) es manté com a alternativa NO explorada si en el
     futur cal classificar text lliure (p.e. missatges de commit).
-[ ] Decidir amb el director l'abast de detecció automàtica de la taxonomia
-    (US-303) — ESBORRANY ja preparat (T-07, `docs/taiga/taxonomy.md`): 3
+[x] Decidir amb el director l'abast de detecció automàtica de la taxonomia
+    (US-303) — ESBORRANY ja preparat (T-07, `docs/historic/taiga/taxonomy.md`): 3
     nivells de detectabilitat, Nivell 3 costa 151.4 GB sobre els 11
     elegibles actuals si es baixa sencer; recomanació de lectura selectiva
     per columna en lloc d'exclusió de datasets (hipòtesi de >500 commits
-    provada i descartada, no correlaciona amb el pes). Falta la conversa
-    real amb el director.
+    provada i descartada, no correlaciona amb el pes).
 [ ] Definir format exacte de la taula KindOfChange alineada amb la
     taxonomia formal de 15 codis (no la informal original)
 [x] Validar l'extractibilitat mecànica del motor de diffing contra el
@@ -1411,7 +2627,7 @@ PRÒXIMES DECISIONS PENDENTS
     què C312 mai es detecta correctament i per què C221/C322 es
     sobre-detecten — vegeu `docs/census_income_alignment_study.md`,
     "Pas pendent (actualitzat)".
-[ ] Confirmació humana final (Joan + director) de la classificació TP/REVIEW
+[x] Confirmació humana final (Joan + director) de la classificació TP/REVIEW
     de US-108 — l'automatització és una heurística, no una validació
     manual tancada
 [ ] Acordar amb director quines preguntes descriptives ha de respondre
@@ -1420,10 +2636,8 @@ PRÒXIMES DECISIONS PENDENTS
     real a l'esquema en estrella (T-04) o a l'anàlisi final (US-403), o
     si es descarten en no aportar-hi res — capturats per cost marginal
     baix, no perquè l'esquema ja els exigeixi
-[x] Feedback del director (reunió): confirmar que els fitxers binaris
-    (àudio/vídeo/tensors) no es classifiquen amb la taxonomia de canvis —
-    JA SATISFET pel disseny existent, no calia cap canvi de codi:
-    `classify_commit_tabular_changes` (`eligibility_scan.py`) ja filtra a
+[x] Els fitxers binaris (àudio/vídeo/tensors) no es classifiquen amb la taxonomia de canvis —
+    `classify_commit_tabular_changes` (`eligibility_scan.py`) filtra a
     `change_diff.is_tabular_path` (`.parquet`/`.csv`/`.tsv`) ABANS de
     classificar; els binaris només compten per a l'elegibilitat
     (`is_substantive_path`), mai per a la classificació. Reforçat amb un
@@ -1431,16 +2645,5 @@ PRÒXIMES DECISIONS PENDENTS
     només es verificava amb `is_tabular_path` monkeypatched), vegeu
     `tests/test_eligibility_scan.py::TestClassifyCommitTabularChanges::
     test_real_binary_extensions_never_reach_download_or_classification`.
-[ ] Feedback del director (reunió): un repositori pot tenir més d'un
-    fitxer tabular -- estudiar-los per separat? Investigació feta amb
-    dades reals (`docs/multi_file_repos_investigation.md`,
-    `data/extension_report_1.csv`): dels 14 elegibles, 5 tenen >2 fitxers
-    tabulars; 4 segueixen el patró de "chunking" LeRobot
-    (`chunk-XXX/episode_XXXXXX.parquet`, un sol dataset partit, NO
-    diversos), 1 (`HanyueShen/YunXiaoHe-RISA-Avalon-Eval`) sembla taules
-    genuïnament diferents (leaderboard/ablació/puntuacions). PENDENT: cap
-    canvi de codi implementat -- decisió final amb el director sobre si
-    val la pena afegir un camp `path` a `ChangeLabel` per al cas de
-    taules genuïnes (només 1/14 casos actualment).
 
 ================================================================================

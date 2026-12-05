@@ -19,7 +19,7 @@ El projecte construeix un **pipeline automàtic** que:
 
 ---
 
-## 2. Conceptes previs (fora del projecte)
+## 2. Conceptes previs
 
 ### 2.1 Un "dataset" de Hugging Face és un repositori Git
 
@@ -35,8 +35,63 @@ la documentació i metadades. Com qualsevol repositori Git, té:
 
 Un mateix repositori pot contenir molts fitxers de dades (particions
 `train`/`test`, un dataset gran partit en trossos, subconjunts per idioma...).
+La secció següent explica com s'organitzen.
 
-### 2.2 Git LFS i el "clon bare" sense contingut
+### 2.2 Subsets, splits i shards: com es reparteix un dataset en fitxers
+
+Les dades d'un dataset del Hub s'organitzen en tres nivells:
+
+- **Subset** (o *config*): una part del dataset amb les seves pròpies
+  columnes, p.e. un subset per idioma (`ca`, `es`...). La majoria de
+  datasets en tenen un de sol, que es diu `default`.
+- **Split** (partició): la divisió per a l'aprenentatge automàtic, com
+  `train`, `validation` o `test`. Totes les files d'un split tenen les
+  mateixes columnes.
+- **Shard** (tros): **un fitxer que només conté una part de les files d'un
+  split**. Quan un split és massa gran per a un sol fitxer, es parteix en
+  diversos fitxers amb les mateixes columnes, i cadascun guarda un bloc de
+  files consecutives. Unint els shards en ordre es recupera el split sencer.
+
+Exemple: un split `train` de 3 milions de files partit en 3 shards, i un
+split `test` petit, en un sol fitxer.
+
+```
+data/train-00000-of-00003.parquet   files 1 a 1.000.000
+data/train-00001-of-00003.parquet   files 1.000.001 a 2.000.000
+data/train-00002-of-00003.parquet   files 2.000.001 a 3.000.000
+data/test-00000-of-00001.parquet    tot el split test
+```
+
+`00001-of-00003` vol dir "shard número 1 (es compta des de 0) d'un total
+de 3". És el format de la llibreria `datasets` i de la conversió automàtica
+a parquet del Hub.
+
+**Per al projecte, un repositori és un dataset**. Subsets,
+splits i shards són maneres de repartir-lo en fitxers, com ho poden ser un
+CSV per any o un fitxer per document. A la Fase 2, tots els fitxers de dades
+del repositori, de qualsevol dels formats de la llista, s'uneixen en ordre i
+es comparen com un sol dataset: si la versió nova reparteix les mateixes
+files en més o menys fitxers, no surt cap canvi. Per a cada versió:
+
+- **Documents JSON.** Un `.json` només és dades si és una llista de
+  registres (`[{...}, {...}]`). Qualsevol altre (p.e. `croissant.json` o
+  `dataset_metadata.json`) és un document: no compta per a l'elegibilitat ni
+  es descarrega (secció 7.3), i si arriba al motor, no es llegeix i compta
+  com a fitxer ignorat (secció 9.2).
+- **Columnes diferents.** Si els fitxers no tenen tots el mateix conjunt de
+  columnes (taules diferents, o camps opcionals), la versió no es compara:
+  la comparació queda amb l'estat `mixed_columns`.
+- **Files repetides entre fitxers.** Si un fitxer repeteix files d'un altre
+  més gran (p.e. un `overall` amb les files de tots els fitxers per
+  categoria), s'ignora el més petit. Els fitxers es recorren de més files a
+  menys i es conserva cada fitxer que no comparteix cap fila amb els ja
+  conservats. Les repeticions dins d'un mateix fitxer són dades.
+- **Formats diferents.** Cada format es prepara pel seu compte (el CSV
+  decideix el tipus pels valors; parquet i JSON ja el porten) i després
+  s'uneixen. Una columna numèrica en un format és numèrica a la taula unida
+  si tots els seus valors, de tots els formats, són números; si no, text.
+
+### 2.3 Git LFS i el "clon bare" sense contingut
 
 Els fitxers grans es guarden amb **Git LFS** (Large File Storage): el
 repositori Git només conté un **punter** de text de ~130 bytes per
@@ -45,22 +100,18 @@ fitxer, i el contingut real viu en un magatzem a part.
 Això ens permet una tècnica clau del projecte:
 
 ```
-git clone --bare --filter=blob:none https://huggingface.co/datasets/<id>
+git clone --bare --filter=blob:none --depth=51 https://huggingface.co/datasets/<id>
 ```
 
 - `--bare`: no crea còpia de treball (no hi ha fitxers desplegats).
-- `--filter=blob:none`: no baixa el contingut dels fitxers.
-
-Resultat: tenim **tot l'historial** (quins commits hi ha i quins fitxers
-toca cadascun) **sense descarregar cap byte de dades**. Després, `git
-show --name-status <commit>` sobre aquest clon local diu quins fitxers
-ha modificat un commit, sense cap crida de xarxa. L'API de HF no exposa
-aquesta informació, i per això cal clonar (històries d'usuari US-301 i US-302,
-consultar `docs/taiga/taiga_user_stories.md`). 
+- `--filter=blob:none`: no baixa el contingut de cap fitxer, només els
+  commits i els arbres (la llista de fitxers de cada commit).
+- `--depth=51`: només els últims 50 commits, que són els que es revisen,
+  més el pare del més vell, que cal per saber què va canviar.
 
 Requereix `git` instal·lat al sistema.
 
-### 2.3 L'API de Hugging Face (`huggingface_hub`)
+### 2.4 L'API de Hugging Face (`huggingface_hub`)
 
 Llibreria Python oficial. Les crides que fem servir:
 
@@ -68,8 +119,8 @@ Llibreria Python oficial. Les crides que fem servir:
 |---|---|---|
 | `HfApi.list_datasets` | Recórrer tota la població de datasets | Fase 0 |
 | `list_repo_refs` | Tags i branques d'un repositori | Fases 0, 1, 2 |
-| `list_repo_commits` | Historial de commits (branca per defecte) | Fases 0, 1, 2 |
-| `list_repo_tree` | Fitxers d'una revisió, amb la mida real (LFS resolt) | Fase 1, `extension_report.py` |
+| `list_repo_commits` | Historial de commits (branca per defecte) | Fase 0, i Fase 1 per a les dates dels tags |
+| `list_repo_tree` | Fitxers d'una revisió, amb la mida real (LFS resolt) | Fases 1 i 2 |
 | `hf_hub_download` | Descarregar un fitxer concret a una revisió concreta | Fase 2, validació |
 
 Totes necessiten un **token** de HF (rol "Read" és suficient), que es
@@ -77,9 +128,9 @@ llegeix de la variable d'entorn `HF_TOKEN` (fitxer `.env`).
 
 Detall que sorprèn: `list_repo_tree` retorna un **generador**; la
 petició HTTP es fa en iterar-lo, no en cridar-lo. Per això el codi el
-consumeix sencer (`list(...)`) dins de la funció de reintent (vegeu 2.4).
+consumeix sencer (`list(...)`) dins de la funció de reintent (vegeu 2.5).
 
-### 2.4 Límits de l'API: errors 429 i 403
+### 2.5 Límits de l'API: errors 429 i 403
 
 - **429 Too Many Requests**: HF limita les peticions per segon. Sense
   reintents, una execució de 1000 datasets va perdre el 59% de la mostra.
@@ -89,10 +140,10 @@ consumeix sencer (`list(...)`) dins de la funció de reintent (vegeu 2.4).
   web) o privat. És permanent: no es reintenta. Aquests datasets
   s'exclouen dels càlculs de proporcions però es compten a part.
 
-Tota la lògica és a `notebooks/errors.py`; la justificació completa, a
+Tota la lògica és a `src/errors.py`; la justificació completa, a
 `docs/decisions_tfg.txt` (T-02).
 
-### 2.5 La taxonomia de canvis
+### 2.6 La taxonomia de canvis
 
 El director amb un equip d'investigació (Abelló et al.)
 va definir una taxonomia de **15 tipus de canvi** elementals
@@ -110,27 +161,24 @@ Cada tipus té un codi:
 | C312 | Valors d'una columna categòrica | Característiques d'una columna |
 | C321 | Tipus d'una columna numèrica | Característiques d'una columna |
 | C322 | Valors d'una columna numèrica | Característiques d'una columna |
+| C323 | Format d'una columna numèrica (coma decimal, notació científica) | Característiques d'una columna |
 | C410 | Ordre de files | Conjunt de files |
 | C421 | Afegir fila | Conjunt de files |
 | C422 | Eliminar fila | Conjunt de files |
-| C510 | Valors absents (missings) | Característiques estadístiques |
-| C520 | Correlacions | Característiques estadístiques |
-| C530 | Distribució de les dades | Característiques estadístiques |
+| C510 | Afegir valors absents (*Add missing*) | Valors de les dades |
+| C520 | Eliminar valors absents (*Remove missing*) | Valors de les dades |
+| C530 | Actualitzar valors sense absents (*Update value not involving missing*) | Valors de les dades |
+
 
 Decisions d'abast: **C100 no es classifica** (el director va indicar que
-no interessa), així que el projecte treballa amb els altres 14 codis. I
+no interessa), així que el projecte treballa amb els altres 15 codis. I
 la taxonomia només té sentit sobre **fitxers tabulars** (files i
 columnes): àudio, vídeo, imatges o tensors queden fora de la
 classificació. La taxonomia classifica el *dataset*, no l'ús que se'n
 fa: no sap quina columna és el "target" d'un model.
 
-**Canvi trencador (`is_breaking`)**: heurística pròpia del projecte.
-Un canvi és trencador si probablement fa **fallar l'execució** d'un 
-pipeline que llegeix les dades per nom, posició o tipus: C210, C222,
-C223, C311, C321 i C410. Els altres codis poden degradar un model sense
-fer fallar res, i es marquen com a no trencadors. Detall a `docs/taxonomy.md`.
 
-### 2.6 Census Income: el cas de referència
+### 2.7 Census Income: el cas de referència
 
 Per saber si el nostre detector encerta, ens cal un cas on algú ja hagi
 etiquetat els canvis a mà. El paper del director ho fa amb el dataset
@@ -149,27 +197,28 @@ Termes que defineix aquest codi:
 
 | Terme | Què vol dir | On es defineix |
 |---|---|---|
-| **Fitxer substantiu** | Fitxer amb dades reals, no metadades ni documentació. Es decideix per la ruta i l'extensió (secció 7.3). | inevstigat a la funció `is_substantive_path` |
-| **Commit substantiu** | Commit que modifica almenys un fitxer substantiu. Si no s'ha pogut clonar, es dedueix del títol del commit. | investigat a la funció `determine_commit_substantive_with_paths` |
-| **Sessió de treball** | Grup de commits substantius propers en el temps: ordenats per data, en comença una de nova quan dos consecutius estan separats per **més de 6 hores**. Evita comptar com a versions diferents els 5 commits que una eina de pujada fa en 10 minuts. Hi ha una sola implementació, compartida per totes les fases. | agrupat en la funció `cluster_commit_times` |
+| **Fitxer substantiu** | Fitxer amb dades reals, no metadades ni documentació. Es decideix per la ruta i l'extensió (secció 7.3). | funció `is_substantive_path` |
+| **Fitxer de dades tabular** | Fitxer substantiu i tabular (d'un dels formats de `config/formats.toml`). És el que fa elegible un dataset i el que compara el motor. | funció `is_tabular_data_path` |
+| **Commit tabular** | Commit que modifica almenys un fitxer de dades tabular. Cal el clon per saber-ho: sense clon, no compta. | funció `is_tabular_commit` |
+| **Candidat** | Dataset de la mostra amb ≥2 tags o ≥2 branques: l'únic al qual es mira la llista de fitxers i, si té dades tabulars, els commits (secció 7.2). | funció `classify_dataset` |
+| **Sessió de treball** | Grup de commits tabulars propers en el temps: ordenats per data, en comença una de nova quan dos consecutius estan separats per **més de 6 hores**. Evita comptar com a versions diferents els 5 commits que una eina de pujada fa en 10 minuts. Hi ha una sola implementació, compartida per totes les fases. | agrupat en la funció `cluster_commit_times` |
 | **Dataset elegible** | Dataset amb ≥2 versions reals, i per tant estudiable. Criteri A o B (secció 7.2). | definit a la funció `classify_dataset` |
-| **Criteri A** | ≥2 tags i ≥2 commits substantius. |
-| **Criteri B** | ≥2 branques i commits substantius repartits en ≥2 sessions. | investigació de 2 sessions a la funció `has_time_dispersed_substantive_commits` |
+| **Criteri A** | ≥2 tags i ≥2 commits tabulars. | funció `eligibility_criterion` |
+| **Criteri B** | ≥2 branques i commits tabulars repartits en ≥2 sessions. | funció `eligibility_criterion` (sessions: `has_time_dispersed_substantive_commits`) |
 | **Versió** | Criteri A: cada tag. Criteri B: cada sessió (representada pel seu commit més recent). | extracció a `version_extractor.extract_versions_for_dataset` |
-| **Unitat de canvi** | Què es compara a la Fase 2. Criteri A: cada commit substantiu contra el commit anterior. Criteri B: el final de cada sessió contra el final de l'anterior. | classificat després de`classify_dataset` |
-| **Fitxer tabular** | `.parquet`, `.csv` o `.tsv`. L'únic tipus que es descarrega i es compara. | es defineix a la funció `change_diff.is_tabular_path` |
-| **Embut (funnel)** | Recompte de la Fase 0: mostra → elegibles / no elegibles / inaccessibles / errors. | contat a la funció `compute_funnel_stats` |
+| **Unitat de canvi** | Què es compara a la Fase 2: cada versió contra la següent. Criteri A: cada tag contra el tag següent. Criteri B: el final de cada sessió contra el final de la sessió següent. | funció `version_pairs` |
+| **Fitxer tabular** | D'un dels formats de l'execució (els de `config/formats.toml`, per defecte `.csv`, `.tsv`, `.parquet`, `.jsonl` i `.json`, o els de `--formats`) i fora de les carpetes de metadades (`meta/`...). L'únic tipus que es descarrega i es compara. Si una versió en té de més d'un format, tots formen el dataset (decisions T-36, T-42 i T-44). | es defineix a la funció `diffengine.datafiles.is_tabular_path` |
+| **Shard** | Fitxer amb només una part de les files d'un split. |  |
+| **Dataset** | Un repositori del Hub. A la Fase 2, tots els seus fitxers tabulars s'uneixen en ordre i es comparen com un de sol, si tenen les mateixes columnes (secció 2.2, decisions T-37 i T-44). | funció `diffengine.datafiles.dataset_files` |
 
->Un fitxer *substantiu* compta per a l'**elegibilitat** (inclou vídeo, àudio, tensors...), però només els *tabulars* entren a la **classificació**.
 
 ### Identificadors que es troben al codi i als documents
 
 - **Fase 0 / 1 / 2 / 3**: les etapes del pipeline (secció 6).
   Els missatges de log "FASE 1/2/3" dins de `run_sampling` són passos
   interns de la Fase 0 (mostreig, classificació, escriptura).
-- **US-xxx**: històries d'usuari de la planificació a Taiga
-  (`docs/taiga/taiga_user_stories.md`). P.e. US-302 = detecció real de
-  fitxers modificats.
+- **US-xxx**: històries d'usuari de la planificació a Taiga. P.e. US-302 =
+  detecció real de fitxers modificats.
 - **M-xx, T-xx, A-xx**: decisions metodològiques, tècniques i d'abast,
   a `docs/decisions_tfg.txt`.
 
@@ -184,14 +233,14 @@ python3 -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
 echo "HF_TOKEN=hf_..." > .env          # token de HF amb rol "Read"
 
-python notebooks/run_pipeline.py --sample-size 50 --threads 4 --seed 42 --max-scanned 5000  # prova ràpida
-python notebooks/run_pipeline.py --sample-size 2000 --threads 4 --seed 42                    # execució real
-
-pytest                                 # tests (no fan cap crida de xarxa)
-ruff check notebooks tests             # lint
+python src/run_pipeline.py --sample-size 50 --threads 4 --seed 42 --max-scanned 5000  # prova ràpida
+python src/run_pipeline.py --sample-size 2000 --threads 4 --seed 42                    # execució real
+python src/build_warehouse.py --run-dir data/run_9                                      # només el magatzem (Fase 3)
 ```
 
 - Cal `git` al sistema (la imatge Docker ja l'inclou).
+- La Fase 3 fa servir el `dbt` del mateix entorn (`requirements.txt`) i
+  s'executa des de l'arrel del repositori (secció 10).
 - Sense arguments, els scripts mostren l'ajuda i surten, perquè una
   crida accidental no engegui una execució de diverses hores.
 - Una execució real de 2000 datasets recorre tota la població de HF:
@@ -202,35 +251,64 @@ ruff check notebooks tests             # lint
 ## 5. Estructura del repositori
 
 ```
-notebooks/      Codi del pipeline (scripts Python, no és un paquet)
-tests/          Tests pytest, un fitxer per mòdul; l'API sempre simulada
-data/           Resultats de les execucions (vegeu secció 10)
-docs/           Documentació (vegeu secció 15)
-Dockerfile, docker-compose.yml, requirements.txt, ruff.toml
-.github/workflows/  CI: lint + tests + build de la imatge
+src/                Codi del pipeline: un script per fase i el motor de detecció de canvis
+config/             formats.toml: els formats tabulars (T-36, T-44)
+  diffengine/       El motor, com a paquet de Python (s'explica a docs/validacio_census_income.md, secció 1)
+warehouse/          Magatzem de la Fase 3: projecte dbt sobre DuckDB (secció 10)
+ui/                 Interfície de consulta (Streamlit): un visualitzador de l'execució, de només lectura sobre el magatzem
+tests/              Tests automàtics (pytest), sense xarxa; fixtures/run_sample/ és una execució sintètica
+data/               Resultats de les execucions (secció 11)
+docs/               Documentació (ordre de lectura: docs/README.md)
 ```
 
-Mòduls de `notebooks/`:
+### 5.1 Fitxers del pipeline (`src/`)
 
 | Fitxer | Què fa |
 |---|---|---|
-| `run_pipeline.py` | **Orquestrador**: executa Fase 0 → 1 → 2 i desa tot en una carpeta per execució 
-| `eligibility_scan.py` | Fase 0 (mostreig i elegibilitat) i Fase 2 (classificació de canvis) |
-| `version_extractor.py` | Fase 1 (extreu les metadades de la seqüència de versions) |
-| `change_diff.py` | Motor que compara dues versions d'un fitxer i en treu els codis |
-| `errors.py` | Reintents, classificació d'errors, registre de fallades |
-| `extension_report.py` | Recompte d'extensions de fitxer dels elegibles, no cridat per l'orquestrador |
-| `validate_census_income.py` | Valida el motor contra Census Income, també executable aÏllat de l'orquestrador |
+| `run_pipeline.py` | **Orquestrador.** Crea una carpeta nova per a l'execució i encadena les Fases 0, 1, 2 i 3. |
+| `eligibility_scan.py` | Fase 0 (mostra aleatòria i elegibilitat) i Fase 2 (classificació de canvis dels elegibles). Conté també el clon de git i el criteri de quins fitxers compten. |
+| `version_extractor.py` | Fase 1: la llista ordenada de versions de cada elegible, amb data, autors i mida. |
+| `errors.py` | Reintents davant els límits de l'API, classificació dels errors i registre de fallades a `failures.csv`. És una llibreria que es fa servir totes les fases. |
+| `timing.py` | La durada de cada fase (`PhaseClock`, `format_duration`). |
+| `validate_census_income.py` | Valida el motor amb la Taula 1 del paper (Census Income). |
+| `build_warehouse.py` | Fase 3: `dbt build` sobre una carpeta d'execució; el magatzem va a `data/warehouse/run_<id>.duckdb`. |
+| `figures/` | Figures de la memòria: un mòdul per figura, que llegeix un mart; `make_all.py` les fa totes a `docs/figures/`|
+| carpeta /diffengine |Compara dues versions d'un dataset en 5 passos. `engine.py` n'és l'índex. |
 
-Puntualitzacions:
 
-- **La Fase 2 viu a `eligibility_scan.py`, no a `change_diff.py`.**
-  `change_diff.py` només sap comparar dues taules ja carregades. Qui
-  decideix *quines* revisions i *quins* fitxers comparar és
-  `classify_dataset`, que ja recorre els commits per decidir
-  l'elegibilitat (decisió T-08).
-- **`eligibility_scan.py` surt amb error en importar-lo si no troba
-  `HF_TOKEN`.** Per això la CI defineix un token fictici per als tests.
+### 5.2 Tests (`tests/`)
+
+Un fitxer per mòdul. L'API de Hugging Face sempre se simula: cap test necessita
+xarxa ni token. `conftest.py` afegeix `src/` al camí d'importació.
+
+| Fitxer | Comprova |
+|---|---|
+| `test_eligibility_scan.py` | Mostreig, criteri de fitxers, elegibilitat, embut i Fase 2 |
+| `test_version_extractor.py` | Versions per tags i per sessions |
+| `test_run_pipeline.py` | L'orquestrador i la carpeta de cada execució |
+| `test_errors.py` | Reintents i classificació d'errors |
+| `test_validate_census_income.py`, `test_census_income_labels.py` | Puntuació contra el paper i transcripció de la Taula 1 (`fixtures/`) |
+| `test_diffengine_regressions.py` | El motor amb casos reals i coneguts, un test per cas |
+| `test_diffengine_datafiles.py`, `test_diffengine_pairs.py`, `test_diffengine_load.py` | Passos 1 i 2 del motor |
+
+### 5.4 Infraestructura
+
+| Fitxer | Per a què |
+|---|---|
+| `requirements.txt` | Dependències amb versió fixada |
+| `ruff.toml` | Regles de lint |
+| `config/formats.toml` | Els formats tabulars (decisions T-36 i T-44). `docker-compose.yml` el munta a sobre del de la imatge, de manera que es pot canviar sense reconstruir-la. Per a una execució, `--formats` el substitueix (decisió T-42) |
+| `Dockerfile`, `docker-compose.yml` | Imatge per executar el pipeline sense instal·lar res; `docker-compose` hi defineix un servei per script (`run-pipeline`, `eligibility-scan`, `version-extractor`, `warehouse`) |
+| `.github/workflows/ci.yml` | A cada push: lint, tests i construcció de la imatge |
+| `.github/workflows/docker-publish.yml` | Publica la imatge |
+
+**Detalls a tenir en compte:**
+
+- **La Fase 2 viu a `eligibility_scan.py`, no a `diffengine/`.** El motor
+  sap comparar dues revisions; *quines* es comparen ho diuen les versions
+  de la Fase 1
+- **`eligibility_scan.py` surt amb error si no troba `HF_TOKEN`.** Per això 
+  la CI defineix un token fictici per als tests.
 
 ---
 
@@ -241,35 +319,55 @@ Puntualitzacions:
         │
         ▼
  FASE 0  Mostreig i elegibilitat          eligibility_scan.run_sampling
-        │  mostra aleatòria de N (2000 p.e.) → quins tenen ≥2 versions reals amb canvis substantius
-        │  sortida: eligibility_report_*.csv  (~0.5% elegibles)
+        │  mostra aleatòria de N (2000 p.e.) → quins tenen ≥2 versions amb canvis a dades tabulars
+        │  sortida: eligibility_report.csv, funnel_summary.json
         ▼
  FASE 1  Extracció de versions            version_extractor.run_extraction
         │  per a cada elegible: llista ordenada de versions amb data,
-        │  autors i mida.  sortida: versions_*.csv
+        │  autors i mida.  sortida: versions.csv
         ▼
  FASE 2  Classificació de canvis          eligibility_scan.run_classification
-        │  per a cada elegible: compara versions consecutives dels
-        │  fitxers tabulars → codis de la taxonomia
-        │  sortida: change_classification_*.csv
+        │  per a cada elegible: compara cada versió de versions.csv amb
+        │  la següent, el dataset sencer → codis de la taxonomia
+        │  sortida: change_classification.csv, comparison_status.csv
         ▼
- FASE 3  Esquema de dades               (pendent)
+ FASE 3  Magatzem de dades                build_warehouse.build_warehouse
+           dbt build sobre la carpeta: staging → esquema en estrella → marts
+           sortida: data/warehouse/run_<id>.duckdb (fora de la carpeta)
 ```
 
-Les Fases 1 i 2 només treballen amb els elegibles: ~11 datasets de
-2000, no tota la mostra. És el que fa viable descarregar contingut.
+Les Fases 1 i 2 només treballen amb els elegibles (aproximadament una desena de 2.000), no
+amb tota la mostra. És el que fa viable descarregar contingut.
+
+Opcions útils: `--input-csv <report>` salta la Fase 0 i fa servir un report
+existent; `--skip-version-extraction` omet la Fase 1 i, per tant, la 2 (que
+compara les versions de la Fase 1); `--skip-classification` omet la Fase 2;
+`--skip-warehouse` omet la Fase 3; `--max-scanned` limita el recorregut (només
+per a proves, perquè esbiaixa la mostra). La Fase 3 només es fa si la carpeta
+té tots els fitxers de les Fases 0-2: amb `--input-csv` o amb alguna fase
+saltada, no hi és. Si falla dbt, les Fases 0-2 ja són a la carpeta i
+l'execució acaba igualment.
+
+**Temps.** Cada fase es cronometra (`timing.PhaseClock`): en acabar-ne una,
+el log diu quant ha durat i l'acumulat, i el resum final té una taula amb
+totes les fases (les saltades hi surten com a «saltada»). Les durades, en
+segons, queden també a `funnel_summary.json`: `duration_sampling_s` i
+`duration_eligibility_s` (Fase 0, també quan `eligibility_scan.py`
+s'executa sol), `duration_versions_s` (Fase 1b), `duration_classification_s`
+(Fase 2) i `duration_total_s` (Fases 0 a 2). La Fase 3 només surt al log,
+perquè llegeix aquest fitxer.
 
 ---
 
 ## 7. Fase 0 — Mostreig i elegibilitat
 
 Codi: `eligibility_scan.py` (`run_sampling`). Objectiu: estimar quina
-proporció de datasets de HF té més d'una versió real, i obtenir-ne la
-llista dins de la mostra.
+proporció de datasets de HF té més d'una versió real **de dades tabulars**,
+i obtenir-ne la llista dins de la mostra.
 
 ### 7.1 Mostreig per reservori
 
-No es poden processar ~1M datasets (límits de l'API, secció 2.4), i
+No es poden processar ~1M datasets (límits de l'API, secció 2.5), i
 agafar els més populars esbiaixaria el resultat. Per això es pren una
 **mostra aleatòria uniforme** amb l'algorisme de reservori (algorisme R
 de Vitter, `reservoir_sample_dataset_ids`):
@@ -298,34 +396,59 @@ Amb 2000, el marge és ±0.51 punts.
 
 ### 7.2 Decidir l'elegibilitat (`classify_dataset`)
 
-Per a cada dataset de la mostra:
+Cada dataset de la mostra passa per tres filtres, del més barat al més
+car. Si no en passa un, no és elegible, el motiu queda al report
+(`eligibility_reason`) i no es fa cap pas més.
 
-1. `list_repo_refs` → nombre de tags i de branques. Si té menys de 2 de
-   cadascun, és no elegible i s'acaba aquí (el cas majoritari: una sola
-   crida).
-2. Si no: `list_repo_commits` i clon bare (2.2).
-3. Es recorren fins a 50 commits, del més nou al més vell, i per a
-   cadascun es decideix si és substantiu (7.3).
-4. Elegible si es compleix:
-   - **Criteri A**: ≥2 tags i ≥2 commits substantius; o
-   - **Criteri B**: ≥2 branques i els commits substantius formen ≥2
-     sessions (separades per >6h).
-5. Sense classificació de canvis, retorna tan bon punt és elegible.
+1. **Té marques de versió?** `list_repo_refs` (una crida a l'API) dona el
+   nombre de tags i de branques. Cal tenir-ne ≥2 de les unes o de les
+   altres. És el filtre que més en descarta: a `run_8`, només 29 dels
+   2.000 el van passar.
+2. **La versió actual té dades tabulars?** `read_current_version` (una
+   crida a l'API, uns 0,2 s, sense clonar) dona la llista de fitxers. Dels
+   `.json` i `.jsonl` se'n mira el principi, per saber si són taules o
+   documents (`json_documents`, secció 7.3): els documents no són dades.
+   `tabular_file_share` compta els fitxers de dades (sense metadades ni
+   documentació, secció 7.3) i quina proporció són tabulars. Si no hi ha
+   cap fitxer de dades tabular, el dataset no és elegible i no es llisten
+   els commits ni es clona. Aquestes dues xifres queden al report
+   (`num_data_files`, `tabular_file_share`); només es tenen per als
+   candidats. Les metadades del dataset (`created_at`, `license` i
+   `downloads` dels últims 30 dies) surten del mateix llistat del mostreig
+   (`listing_metadata`, la llicència de les etiquetes `license:*`), sense cap
+   crida més: es tenen per a tota la mostra, també per als restringits.
+3. **Els commits toquen dades tabulars prou vegades?**
+   `list_repo_commits` dona els commits, del més nou al més vell, i se'n
+   revisen els 50 més recents. `bare_clone` fa el clon sense contingut
+   (secció 2.3) i, per a cada commit, `get_changed_files` mira en local
+   quins fitxers toca (`git show`). Un commit compta si toca algun fitxer
+   de dades tabular (`is_tabular_commit`, secció 7.3); un commit que només
+   toca documents JSON no compta. Elegible si es compleix:
+   - **Criteri A**: ≥2 tags i ≥2 commits tabulars; o
+   - **Criteri B**: ≥2 branques i els commits tabulars formen ≥2 sessions
+     (separades per més de 6 hores).
 
-Observacions:
-- Els commits que s'analitzen són els de la branca per defecte. El
-  nombre de branques del Criteri B només fa de filtre d'entrada.
-- `--tags-only` només permet el Criteri A.
-- Per què el Criteri B exigeix sessions separades: la primera versió del
-  criteri comptava commits, i una validació manual de 13 elegibles va
-  donar només un 38.5% de precisió. Les eines de pujada generen molts
-  commits seguits que no són versions diferents (decisió M-02,
-  `docs/us108_validation_report.md`). Amb sessions, la mateixa revisió
-  va donar 11/11.
+   Els commits tabulars dels elegibles no s'escriuen: `run_sampling` els
+   retorna en memòria i `run_pipeline.py` els passa a la Fase 1.
 
-### 7.3 Què és un fitxer substantiu (`is_substantive_path`)
 
-Es decideix en aquest ordre:
+### 7.3 Quins fitxers compten (`is_tabular_data_path`)
+
+Un commit compta si toca un **fitxer de dades tabular**. Això són dues
+condicions:
+
+- **És dades, no metadades** (`is_substantive_path`, a sota).
+- **És tabular** (`diffengine.datafiles.is_tabular_path`): d'un dels formats de
+  `config/formats.toml` (per defecte, `.csv`, `.tsv`, `.parquet`, `.jsonl` i
+  `.json`), excepte els JSON de metadades del Hub i de LeRobot. És la mateixa
+  definició que fa servir el motor de la Fase 2, de manera que tot dataset
+  elegible té alguna cosa que el motor pot comparar. Per deixar un format
+  fora de l'estudi, es treu de la llista (decisió T-36). Per a una sola
+  execució, `--formats` (p.e. `--formats json,csv`) substitueix la llista, i
+  llavors el fitxer no es llegeix: els mateixos formats valen per a totes les
+  fases (`use_formats`, decisió T-42).
+
+`is_substantive_path` decideix si un fitxer és dades, en aquest ordre:
 
 1. Ruta que comença per `meta/`, `meta_data/` o `.github/` → **no**,
    sigui quina sigui l'extensió (un `.parquet` dins `meta/` és metadada).
@@ -341,19 +464,99 @@ Es va provar de distingir per mida del fitxer i es va descartar: en
 repositoris reals hi ha metadades més grans que les dades. El prefix de
 la ruta va ser l'únic senyal consistent (decisió M-04).
 
-Si el clon falla, es recorre al títol del commit
-(`is_substantive_commit`): no substantiu si conté paraules com "readme",
-"license", "typo". És menys precís.
+#### Els JSON: taula o document (`json_documents`)
+
+Un `.json` pot ser una taula o un document (metadades, un índex, una
+configuració), i el nom no ho diu. Per això la Fase 0 en mira el contingut, i
+no només l'extensió (decisió T-47):
+
+1. Es prenen els `.json` i `.jsonl` de la versió actual que són tabulars pel
+   nom i s'agrupen pel patró de la ruta, amb els números canviats per `#`
+   (`document_pattern`). Els shards (`train-00000-of-00003.json` →
+   `train-#-of-#.json`) o un fitxer per element (`audits/17.json` →
+   `audits/#.json`) formen un sol grup.
+2. De cada grup es llegeixen els primers 4 KB del primer fitxer, amb una
+   petició HTTP Range (`read_prefix`): no es descarrega el fitxer sencer,
+   tampoc si és de LFS. Es miren com a màxim 20 grups per dataset.
+3. `datafiles.json_prefix_kind` aplica la mateixa regla que el motor (secció
+   9.2): només és una taula una llista d'objectes.
+
+| Principi del fitxer | Exemple | Què és |
+|---|---|---|
+| `.json` que comença per `[` seguit de `{` | `[{"id": 1, "text": "a"}, …` | Taula |
+| `.json` que comença per `{` | `{"model": "bge-m3", "dims": 1024, …` | Document |
+| `.json` amb una llista de valors, buida o un valor solt | `["train", "test"]`, `[]` | Document |
+| `.jsonl` amb la primera línia que comença per `{` | `{"id": 1}` ↵ `{"id": 2}` | Taula |
+| `.jsonl` amb una altra cosa | `[1, 2]` | Document |
+
+Què passa amb un grup que és document:
+
+- **Fase 0:** no compta com a fitxer de dades (`tabular_file_share`), i un
+  commit que només toca documents no és tabular. Un repositori amb només
+  documents JSON no és elegible. Per exemple, `dekmATtud/consilia-embeddings`
+  (run_13) té un `chunks.json` per model, que és l'índex dels embeddings
+  binaris.
+- **Report:** `num_json_documents` (quants fitxers de la versió actual són
+  documents) i `json_documents` (els grups, units per `;`).
+- **Fase 1:** a la mida de cada versió, els documents compten com a metadades
+  (`split_tree`).
+- **Fase 2:** no són fitxers del dataset i no es descarreguen
+  (`report_documents` els llegeix del report de la mateixa carpeta).
+
+Els grups que no es miren (més de 20), els que no es poden llegir i els que
+no es poden decidir (un fitxer buit o tallat just després de `[`) compten com
+a taules. El motor els tornarà a mirar sencers a la Fase 2.
+
+**Limitacions:**
+
+- Es mira la versió actual. Una ruta que ja no hi és es decideix pel nom,
+  com abans.
+- Un `.json` que comença per `[{` però té elements que no són objectes passa
+  la Fase 0; el motor el descarta a la Fase 2.
+- Una taula en un `.json` amb una altra forma (per columnes, o dins d'una
+  clau `data`) es tracta com a document, igual que al motor.
+
+**Sense clon no es pot saber quins fitxers toca un commit**, i llavors no
+compta. Abans es mirava el títol del commit ("readme", "typo"...), però un
+títol no diu si el fitxer tocat és tabular.
+
 
 ### 7.4 Sortida i mètriques
 
 `write_results` escriu el report per dataset i un resum de l'embut:
 
+- `eligible`: nombre d'elegibles. Amb `ineligible`, `access_restricted`
+  (403) i `errors` suma la mida de la mostra.
+- `eligible_Criteri_A`, `eligible_Criteri_B`: desglossament per criteri
+  (sumen `eligible`).
 - `eligible_proportion` = elegibles / (elegibles + no elegibles). Els
   inaccessibles (403) i els errors **no** compten al denominador: no
   sabem si ho serien.
-- `eligible_proportion_of_attempts` = elegibles / tots els intents.
-- `estimated_eligible_in_population`: extrapolació a tota la població.
+- `eligible_proportion_of_attempts` = elegibles / tots els intents
+  (elegibles, no elegibles, inaccessibles i errors).
+- `estimated_eligible_in_scanned_population` = `eligible_proportion_of_attempts`
+  × `population_scanned`: quants elegibles hi hauria a tota la població
+  recorreguda
+- `attempts_per_eligible` = tots els intents / elegibles: quants datasets
+  cal provar per obtenir-ne un d'elegible. **Serveix per fixar la mostra**:
+  per tenir N datasets elegibles, i per tant amb dades tabulars per
+  comparar, cal una mostra d'unes N × `attempts_per_eligible`.
+
+Un possible exemple d'execució és el següent:
+
+```
+eligible                                     8
+eligible_proportion                     0.0042   (8/1890)       elegibles / classificats sense error
+eligible_proportion_of_attempts         0.0040   (8/2000)       elegibles / tots els intents
+estimated_eligible_in_scanned_population  4344   (0.0040 × 1.085.939)
+attempts_per_eligible                    250.0   (2000/8)       per a 50 elegibles, ~12.500 intents
+```
+
+Amb tan pocs elegibles, l'estimació té un marge ampli: l'interval de
+confiança del 95% de la proporció (Wilson) va del 0,20% al 0,79%, és a dir,
+entre 127 i 493 intents per elegible. Amb el criteri anterior, que no
+exigia dades tabulars, `run_6` en tenia 11 (181,8 intents per elegible),
+però només 3 tenien algun canvi detectat; a `run_8` en tenen 6 dels 8.
 
 ---
 
@@ -364,12 +567,22 @@ elegible, la llista ordenada de versions amb data, autors i mida.
 
 El concepte de versió depèn del criteri d'elegibilitat (decisió T-06):
 
-- **Criteri A**: cada tag és una versió. El commit ve del tag; la data i
-  els autors, d'una crida `list_repo_commits` per tag.
+- **Criteri A**: cada tag és una versió. La crida `list_repo_commits` del
+  tag en dona el commit (el primer de la llista), la data i els autors. El
+  SHA no es pren de `list_repo_refs`: en un **tag anotat** (un objecte de git
+  propi, amb missatge) l'API hi dona el SHA de l'objecte tag, que no és cap
+  commit de l'historial (`git ls-remote` el mostra com a `refs/tags/v0.4`, i
+  el commit com a `refs/tags/v0.4^{}`). Si la crida falla, es guarda el del
+  tag, que el Hub també sap resoldre en descarregar (decisió T-46).
 - **Criteri B** (la majoria: ~70% dels elegibles no tenen cap tag):
   cada sessió és una versió, representada pel seu commit més recent
   (`build_sessions_from_commits`, mateixa funció de sessions que la
-  Fase 0).
+  Fase 0). Les sessions es fan amb els commits tabulars que va trobar la
+  Fase 0, que `run_pipeline.py` passa en memòria: no es tornen a llistar ni
+  es clona res. Si la Fase 1 s'executa sola (`version_extractor.py
+  --input`), es tornen a buscar per a cada elegible (`tabular_commits_of`).
+
+Aquestes versions són les que compara la Fase 2 (secció 9.1).
 
 Cada fila porta `version_source` (`tag` o `commit_session`) perquè la
 confiança no és la mateixa: un tag és una marca deliberada del
@@ -378,115 +591,268 @@ mantenidor; una sessió és una inferència.
 Altres detalls:
 - `approx_size_bytes`: suma de la mida de tots els fitxers de la
   revisió (`list_repo_tree`, una crida per versió; `--skip-size` l'omet).
+  La mateixa crida la reparteix (`split_tree`): `data_size_bytes` i
+  `n_data_files` són els fitxers del dataset (els que compara la Fase 2), i
+  `metadata_size_bytes` i `n_metadata_files`, la resta (README, metadades,
+  imatges...).
 - `authors`: l'API no distingeix autor de *committer*; és l'únic camp
   disponible.
 - Errors parcials (la data d'un tag, la mida d'una versió) no fan perdre
   el dataset: queden al camp `status` (`commit_error`, `size_error`).
 
-### 8.1 `extension_report.py`: quins fitxers tenen els elegibles
-
-Script aïllat. Respon: quin percentatge dels fitxers dels elegibles és
-tabular, i quants elegibles tenen algun fitxer tabular (és a dir, sobre
-quants s'aplicarà de veritat la Fase 2). Mira només la revisió actual
-de cada repositori (`fetch_tree_paths`), no l'historial.
-
 ---
 
 ## 9. Fase 2 — Classificació de canvis
 
-Codi: `eligibility_scan.run_classification` → `classify_dataset(...,
-classify_changes=True)`, i el motor `change_diff.py`. És l'única fase que
-**descarrega contingut real**, i per això només s'aplica als elegibles
-(la classificació de tota la mostra baixaria centenars de GB).
+Codi: `eligibility_scan.run_classification` (llegeix `versions.csv`, en
+forma les parelles i les compara) i el motor
+`src/diffengine/` (**`docs/validacio_census_income.md`**, secció 1). És l'única fase que **descarrega contingut real**,
+i per això només s'aplica als elegibles (la classificació de tota la
+mostra baixaria centenars de GB).
 
 ### 9.1 Què es compara
 
-1. Es tornen a recórrer els commits (fins a 50) i es guarden els
-   substantius amb els fitxers que toquen.
-2. Es formen les **unitats de canvi** (decisió T-13):
-   - Criteri A: cada commit substantiu contra el commit anterior de
-     l'historial.
+1. `run_classification` llegeix `versions.csv` (Fase 1) i, per a cada
+   dataset, `version_pairs` forma les **unitats de canvi**: cada versió
+   contra la següent, per `version_order` (decisió T-23):
+   - Criteri A: cada tag contra el tag següent.
    - Criteri B: el commit més recent de cada sessió contra el de la
-     sessió anterior, sobre tots els fitxers tocats a la sessió nova.
-     Els commits dins d'una mateixa sessió no es comparen entre ells.
-3. Per a cada unitat, dels fitxers modificats es queden els **tabulars**,
-   fins a 5 (`MAX_TABULAR_FILES_PER_COMMIT`; alguns datasets parteixen
-   les dades en desenes de fitxers i sense límit trigaven hores).
-4. Cada fitxer es descarrega a les dues revisions i es carrega sencer
-   amb pandas (`download_tabular_file_at_revision`; per què pandas:
-   decisió T-15).
-5. `classify_file_change` hi aplica el motor:
-   - fitxer que no existia abans → C421 (afegir files);
-   - fitxer que ja no existeix → C422 (eliminar files);
-   - si existeix a totes dues → `compute_all_diffs` + `classify_diffs`.
+     sessió següent. Els commits dins d'una mateixa sessió no es
+     comparen entre ells.
 
-### 9.2 El motor de diffing (`change_diff.py`)
+   Les versions sense commit no es comparen, ni dues versions seguides
+   amb el mateix commit (dos tags al mateix commit).
+2. `compare_change_units` crida el motor amb les dues revisions de cada
+   unitat (`pairs.compare_revisions`). El motor:
+   - de cada revisió en treu els **fitxers del dataset**
+     (`datafiles.dataset_files`): els fitxers tabulars, amb la mateixa
+     regla que l'elegibilitat de la Fase 0 (secció 7.3), de tots els
+     formats de la llista (`config/formats.toml` o `--formats`). Els
+     documents JSON que va trobar la Fase 0 no en formen part, i no es
+     descarreguen;
+   - si els fitxers són els mateixos i tenen el mateix contingut, no es
+     descarrega res;
+   - si no, es descarreguen tots i es llegeixen com un sol dataset per
+     revisió (secció 9.2, "Com es llegeix el dataset"), i es comparen.
+3. Cada comparació acaba amb un **estat** (`ok`, `identical_content`,
+   `absent_old`/`absent_new` si una de les versions no té cap fitxer de
+   dades, `no_data` si no en té cap de les dues, `download_failed`,
+   `parse_failed`, `too_large` o `mixed_columns` si els fitxers d'alguna
+   versió no tenen totes les mateixes columnes). Una fallada de descàrrega no es
+   converteix mai en codis. L'estat, amb quants codis té, queda a
+   `comparison_status.csv`, també el de les comparacions sense cap codi:
+   així es distingeix "sense canvis" de "no s'ha pogut comparar".
+4. Les files de cada dataset s'afegeixen a `change_classification.csv` i a
+   `comparison_status.csv` en acabar-lo, i el log diu per quina parella va
+   (`parella i/n`): si l'execució s'atura a mitges, es conserva el que ja
+   s'havia classificat (decisió T-24).
 
-`compute_all_diffs(before, after)` rep dos `DataFrame` i crida 9
-funcions pures independents. Cadascuna retorna fets ("la columna X ha
-desaparegut"), i `compute_all_diffs` els converteix en un booleà per
-codi. `classify_diffs` crea un `ChangeLabel` per a cada codi detectat.
+### 9.2 El motor (`diffengine/`)
 
-| Funció | Codis | Com detecta el canvi |
+Compara dues versions d'un dataset en 5 passos. `engine.py` n'és l'índex.
+
+| Pas | Què fa | Mòduls |
 |---|---|---|
-| `diff_columns` | C210, C221, C222, C223 | Diferència entre els conjunts de noms de columna. És un renom si una columna eliminada i una d'afegida tenen el mateix nom normalitzat (minúscules, sense `-_. `) i tipus de la mateixa família (decisió T-12). L'ordre es mira sobre les columnes comunes. |
-| `diff_column_types` | C311, C321 | El `dtype` d'una columna comuna ha canviat. |
-| `diff_categorical_values` | C312 | Columnes no numèriques: han aparegut o desaparegut categories. |
-| `diff_numeric_values` | C322 | Columnes numèriques: `mean`, `std`, `min` o `max` canvien més d'un 5% (decisió T-16). |
-| `diff_row_count` | C421, C422 | El nombre de files creix o decreix. |
-| `diff_row_order` | C410 | Es calcula un hash per fila; si el conjunt de hashes és el mateix però en un altre ordre, és una reordenació (decisió T-11). |
-| `diff_missingness` | C510 | La proporció de nuls d'una columna ha canviat. |
-| `diff_correlation` | C520 | La matriu de correlació (Pearson) de les columnes numèriques varia més de 0.05. |
-| `diff_distribution` | C530 | Quartils (numèriques, tolerància 5%) o freqüència de cada categoria (variació > 0.05). |
+| 1 | Trobar els fitxers del dataset a cada revisió i decidir si cal comparar-los | `datafiles.py`, `pairs.py` |
+| 2 | Llegir el dataset (tots els seus fitxers) i saber el tipus de cada columna | `load.py` |
+| 3 | Aparellar columnes i files (3a columnes pel nom, 3b files, 3c columnes pel contingut) | `columns.py`, `rows.py`, `transforms.py` |
+| 4 | Detectar els canvis, amb un fitxer per perspectiva de la taxonomia: `columns_set.py` (C2xx), `column_kind.py` (C3xx), `rows_set.py` (C4xx), `data.py` (C5xx); `common.py` és el que comparteixen | `detectors/` |
+| 5 | Escriure el resultat | `output.py` |
 
-### 9.3 Limitacions conegudes
+`config.py` té tots els llindars, agrupats pels mateixos passos.
 
-Convé tenir-les presents abans d'interpretar resultats:
+#### Com es llegeix el dataset (pas 2, `load.load_files`)
 
-- **Columnes comunes = mateix nom.** Totes les funcions menys
-  `diff_columns` comparen només columnes amb el mateix nom a les dues
-  versions. Si una columna es reanomena, el seu contingut no es compara.
-- **Renoms semàntics** (`sex` → `is_male`) no es detecten com a renom:
-  surten com una columna eliminada més una d'afegida (C222 + C221).
-- **C410 només detecta reordenació pura**: si, a més, hi ha qualsevol
-  altre canvi de contingut, no es detecta.
-- **C421/C422 són aproximats**: sense un identificador estable de fila
-  només se sap si el nombre de files creix o decreix, no quines files.
-  Un fitxer que no s'ha pogut descarregar es tracta igual que un fitxer
-  inexistent.
-- **Columnes no hashables** (àudio o imatge llegits com a diccionaris)
-  s'exclouen de valors, distribució i ordre.
-- **El CSV de sortida no diu de quin fitxer ve cada etiqueta.** Si
-  canvien diversos fitxers entre les mateixes dues versions, el mateix
-  codi surt repetit (`docs/multi_file_repos_investigation.md`).
+Un repositori pot tenir diversos fitxers de dades, de formats diferents, i
+també fitxers que tenen un format de dades però no ho són. `load_files` en fa
+una sola taula per revisió seguint aquest arbre (decisions T-44 i T-45),
+cada revisió pel seu compte:
+
+```
+fitxers del dataset (pas 1)
+  │
+  ├─ 1. llegir cada fitxer en un DataFrame
+  │      ├─ .csv/.tsv/.parquet/.jsonl que no es pot llegir → parse_failed (tota la versió)
+  │      └─ .json que no és una llista de registres       → document: s'ignora
+  │                                                         (si és l'únic fitxer → parse_failed)
+  ├─ 2. un sol fitxer llegit → és el dataset
+  ├─ 3. columnes diferents entre fitxers (el conjunt de noms) → mixed_columns, no es compara
+  ├─ 4. mateixes columnes: s'ignora cada fitxer que repeteix files d'un altre més gran
+  └─ 5. s'uneixen en ordre; si hi ha formats diferents, cada format es prepara
+        pel seu compte i després s'uneixen (el format ja no importa)
+```
+
+**Quan un `.json` és dades (pas 1).** El JSON serveix tant per a dades com
+per a metadades, i l'extensió no ho diu. Es decideix per l'estructura del
+fitxer, sense mirar-ne el nom (`_read_json_records`). La Fase 0 ja aplica la
+mateixa regla amb el principi de cada fitxer (secció 7.3), i els documents
+que hi troba ja no arriben aquí. El motor la torna a aplicar amb el fitxer
+sencer, per als que la Fase 0 no ha pogut mirar:
+
+| Contingut del `.json` | Exemple | Què és |
+|---|---|---|
+| Una llista d'objectes | `[{"id": 1, "text": "a"}, {"id": 2, "text": "b"}]` | **Dades**: cada objecte és una fila |
+| Un objecte, tingui el que tingui a dins | `{"version": "v1", "splits": {"train": 6740, "test": 843}}` | Document |
+| Una llista de valors, o buida | `["train", "test"]`, `[]` | Document |
+| No és JSON vàlid | | Document |
+
+- Un document no es llegeix: es compta a `n_files_dropped_*` de
+  `comparison_status.csv`, i la resta de fitxers es comparen sense ell. Si
+  és l'únic fitxer de la versió, la comparació queda `parse_failed`.
+- Els `.jsonl` (una línia per registre) són sempre dades.
+- No n'hi ha prou que pandas el pugui llegir: `pd.read_json` converteix en
+  taula un objecte amb objectes o llistes a dins. Per exemple,
+  `dataset_metadata.json` de `sambodhan/misclassified_urgency_dataset`
+  (run_12) té valors i un objecte `splits`, i pandas en feia 3 files (una per
+  split) i 9 columnes. Com que no tenien les columnes dels parquet, les 5
+  comparacions del dataset quedaven `mixed_columns`. Passava el mateix amb
+  `publicdata.json` de `qld-coastal-waves-townsville` (run_11).
+- Una llista de registres que no té les columnes de la resta de fitxers (p.e.
+  una llista d'etiquetes al costat dels parquet) sí que és dades, i la versió
+  queda `mixed_columns` (pas 3): no es pot saber pel contingut si és una taula
+  auxiliar o una part del dataset.
+- **Limitació:** una taula en un `.json` amb una altra forma (per columnes,
+  `{"id": [1, 2], "text": ["a", "b"]}`, o dins d'una clau,
+  `{"data": [...]}`) es tracta com a document. Es veu a `n_files_dropped_*`.
+- **La Fase 1:** el repartiment de la mida entre dades i metadades de
+  `versions.csv` (`split_tree`) fa servir els documents de la Fase 0. Un
+  document que la Fase 0 no ha pogut mirar hi compta com a dades.
+
+**Columnes diferents (pas 3).** Si els fitxers llegits no tenen tots el
+mateix conjunt de columnes (taules diferents al mateix repositori, o la
+mateixa taula amb camps opcionals), la versió no es compara: l'estat és
+`mixed_columns`.
+
+**Files repetides entre fitxers (pas 4).** Es fa un hash de cada fila amb
+els valors normalitzats, que és el mateix en qualsevol format. Els fitxers es
+recorren de més files a menys i es conserva cada fitxer que no comparteix
+cap fila amb els ja conservats (`files_to_keep`): així un fitxer que agrega
+els altres (p.e. `overall`) no duplica les files. Les repeticions dins d'un
+mateix fitxer són dades.
+
+**Formats diferents (pas 5).** El CSV decideix el tipus de cada columna pels
+valors; parquet i JSON ja el porten. Una columna numèrica en un format és
+numèrica a la taula unida si tots els seus valors, de tots els formats, són
+números (p.e. `"3"` en un JSON); si no, passa a text.
 
 ---
 
-## 10. Fitxers que es generen
+## 10. Fase 3 — Magatzem de dades
+
+Un fitxer DuckDB construït amb dbt a partir d'una carpeta `data/run_<id>/`.
+La interfície i les figures només llegeixen la capa gold.
+
+```
+bronze  data/run_<id>/*.csv, funnel_summary.json        el que escriu el pipeline (no es toca mai)
+  │     warehouse/models/staging/_sources.yml           es llegeix com a text
+  ▼
+silver  warehouse/models/staging/stg_*.sql              vistes: tipus, noms en snake_case, cap filtre
+  ▼     warehouse/models/intermediate/                  mesures per versió i per dataset, intervals k-means
+gold    warehouse/models/marts/core/                    les dues estrelles: versions i datasets (taules)
+        warehouse/models/marts/analysis/                marts de consulta (taules)
+```
+
+### 10.1 Com es regenera
+
+Des de l'arrel del repositori (les vistes de staging llegeixen els CSV amb
+rutes relatives a l'arrel; les taules gold porten les dades a dins):
+
+```bash
+python src/build_warehouse.py --run-dir data/<run_id>           # data/warehouse/<run_id>.duckdb
+dbt build --project-dir warehouse --profiles-dir warehouse      # fixture sintètica (la de la CI)
+```
+
+- `build_warehouse.py` fa `dbt build --full-refresh` (models i tests) amb la
+  carpeta com a variable `run_dir`, i desa el `.duckdb` fora de la carpeta,
+  que és immutable. El crida `run_pipeline.py` després de la Fase 2.
+- Variables dbt: `run_dir` (per defecte, `tests/fixtures/run_sample/`) i
+  `census_dir` (la validació de Census Income, `data/census_income/run_2/`).
+  Variable d'entorn `WAREHOUSE_PATH`: on es desa el `.duckdb` (fora de git).
+- Les columnes que els runs antics no tenen (p.e. `n_files_dropped_*`, les
+  durades, la mida de dades i de metadades o les files i columnes de cada
+  versió) surten buides o a 0: el magatzem es construeix igual, però les
+  mesures noves només les té una execució nova.
+
+### 10.2 Capes
+
+- **Silver (staging):** una vista per fitxer de bronze (`stg_eligibility_report`,
+  `stg_funnel_summary`, `stg_versions`, `stg_change_classification`,
+  `stg_comparison_status`, `stg_failures`, `stg_census_validation`). Hi
+  posa el tipus de cada columna; les dates amb zona passen a UTC.
+- **Intermediate:** `int_version_measures` (una fila per versió, amb les
+  mesures i les diferències amb l'anterior), `int_dataset_measures` (una per
+  dataset de la mostra) i `int_dataset_bands`, un model Python que
+  discretitza les mesures dels datasets amb k-means (scikit-learn, 3
+  clústers sobre `log1p` del valor, etiquetats per l'ordre del centre):
+  `Few/Medium/Many` per a les descàrregues, sobre tota la mostra, i
+  `Low/Medium/High` per a la resta, sobre els elegibles.
+- **Gold, dues estrelles** (Star_Versions i Star_Dataset, validades pel
+  director). Les claus subrogades són l'md5 de la clau natural (macro
+  `surrogate_key`).
+
+| Model | Gra | Mesures i claus |
+|---|---|---|
+| `fact_version` | una versió d'un dataset elegible | `lifespan_days` (fins a la següent), `conception_days` (des de l'anterior), `data_size_bytes`, `metadata_size_bytes`, `n_data_files`, `n_metadata_files`, `session_commit_count`, `n_rows`, `n_columns`; claus `dataset_key`, `differences_key`, `commit_time_key`, `version_kind_key`, `version_order_key` |
+| `fact_dataset` | un dataset de la mostra | `num_tags`, `num_branches`, `num_tabular_commits`, `n_versions`, mida i fitxers inicials i finals, columnes i files inicials (les de les versions, només dels elegibles); claus `dataset_key`, `owner_key`, `creation_time_key`, `eligibility_key`, `license_key`, `downloads_band_key` |
+
+| Dimensió | Què és |
+|---|---|
+| `dim_dataset` | Tota la mostra: autor, creació, elegibilitat (`Si`, `Restringit`, `NoElegible`), criteri, llicència, descàrregues i els intervals k-means (descàrregues, mida, files i columnes inicials, versions, commits tabulars). |
+| `dim_differences` | *Junk dimension*: les diferències d'una versió amb l'anterior. Una fila per combinació de codis (`C221+C421`) més `first_version`, `no_changes` i `not_compared`, amb un indicador per nivell de la taxonomia: perspectiva (`has_c2`), grup (`has_c22`) i codi (`has_c221`). |
+| `dim_time` | Hores amb alguna versió o creació: hora, dia, mes, trimestre i any. Rols: el commit i la creació. |
+| `dim_version_kind`, `dim_version_order` | `tag`/`commit`; `First`/`Intermediate`/`Last`. |
+| `dim_owner`, `dim_eligibility`, `dim_license`, `dim_downloads_band` | Les dimensions de l'estrella dels datasets. |
+| `dim_kind_of_change` | Els 15 codis, amb el nom i els nivells (seed `warehouse/seeds/taxonomy.csv`). |
+
+- **Gold, marts:** una taula per pregunta (`mart_funnel`, `mart_change_units`,
+  `mart_code_frequency`, `mart_change_share`, `mart_changes_by_quarter`,
+  `mart_criterion_comparison`, `mart_dataset_profile`,
+  `mart_census_validation`), i `mart_version_codes` (una fila per versió i
+  codi, la base de les consultes amb filtres de la interfície). Cada model té la pregunta i les columnes
+  descrites al seu `_analysis.yml`. `mart_change_units` (una fila per
+  comparació, amb l'estat) és la base de les proporcions: només compten les
+  comparacions fetes (`is_compared`).
+
+### 10.3 Tests i limitacions
+
+- `dbt build` passa els tests genèrics (claus, relacions i valors admesos) i
+  els de `warehouse/tests/`: conciliació amb el que va escriure el pipeline
+  (`reconcile_*.sql`) i coherència dels marts (`assert_*.sql`).
+- `tests/test_warehouse_seed.py` comprova que el seed diu el mateix que el
+  motor; `tests/test_warehouse_bands.py`, els intervals k-means; i
+  `tests/test_run_sample_fixture.py`, que la fixture és el que escriu el
+  pipeline.
+
+---
+
+## 11. Fitxers que es generen
 
 Cada execució de `run_pipeline.py` crea **`data/run_<id>/`** (número
 incremental, mai sobreescriu) i hi desa tot:
 
 | Fitxer | Fase | Contingut |
 |---|---|---|
-| `eligibility_report_<N>_<k>.csv` | 0 | Una fila per dataset de la mostra: `dataset_id, num_tags, num_branches, num_commits_substantive, eligible, eligibility_reason, status, error_category, error`. `status` = `classified`, `access_restricted` (403) o `error`. |
-| `funnel_summary_<N>_<k>.json` | 0 | Resum de l'embut (secció 7.4): població recorreguda, elegibles per criteri, inaccessibles, errors, proporcions. |
-| `versions_<k>.csv` | 1 | Una fila per versió: `dataset_id, version_label, version_order, version_source, commit_sha, commit_date, authors, approx_size_bytes, session_commit_count, status`. |
-| `change_classification_<k>.csv` | 2 | Una fila per codi detectat en un fitxer d'una unitat de canvi: `dataset_id, version_from, version_to, code, description, is_breaking`. `version_from`/`version_to` són SHA de commit. |
+| `eligibility_report.csv` | 0 | Una fila per dataset de la mostra: `dataset_id, num_tags, num_branches, num_tabular_commits, eligible, eligibility_reason, status, error_category, error, num_data_files, tabular_file_share, created_at, license, downloads, num_json_documents, json_documents`. `eligibility_reason` diu el criteri que es compleix o el filtre on s'ha aturat. `status` = `classified`, `access_restricted` (403) o `error`. `num_data_files` i `tabular_file_share` només es tenen per als candidats; `created_at`, `license` i `downloads` (els dels últims 30 dies, el dia de l'execució), per a tota la mostra (secció 7.2). `num_json_documents` i `json_documents`: quants fitxers de la versió actual són documents JSON i els seus grups de rutes, units per `;` (secció 7.3); les fases 1 i 2 els llegeixen d'aquí. |
+| `funnel_summary.json` | 0 | Resum de l'embut (secció 7.4): població recorreguda, quants passen cada filtre, elegibles per criteri, inaccessibles, errors, proporcions; i la durada de cada fase (`duration_*_s`, secció 6). |
+| `versions.csv` | 1 | Una fila per versió: `dataset_id, version_label, version_order, version_source, commit_sha, commit_date, authors, approx_size_bytes, session_commit_count, status, data_size_bytes, metadata_size_bytes, n_data_files, n_metadata_files`. |
+| `change_classification.csv` | 2 | Una fila per parell de versions i codi: `dataset_id, version_from, version_to, code, description`. `version_from`/`version_to` són SHA de commit (els `commit_sha` de `versions.csv`). |
+| `comparison_status.csv` | 2 | Una fila per parell de versions, també sense cap codi: `dataset_id, version_from, version_to, status, n_codes, format_from, format_to, n_files_from, n_files_to, n_files_dropped_from, n_files_dropped_to, n_rows_from, n_rows_to, n_columns_from, n_columns_to, size_bytes`. `status` és l'estat de la comparació (secció 9.1); `n_codes`, quants codis diferents té, que són les seves files a `change_classification.csv`. `format_*` i `n_files_*`: els formats (p.e. `csv+parquet`) i quants fitxers té el dataset a cada versió; `n_files_dropped_*`, quants no s'han llegit perquè no són taules o repetien files d'un altre; `n_rows_*` i `n_columns_*`, la mida del dataset llegit a cada versió (buides si la comparació no l'ha llegit). `size_bytes`: la mida de les dues versions, sumades, que és la que es compara amb `--max-dataset-mb`. |
 | `failures.csv` | totes | Només si hi ha fallades: `timestamp, source, dataset_id, error_category, error_message, retries_attempted`. `source` indica la fase. |
 
-`N` = `--sample-size`; `<k>` = número que posa cada fase. Amb
-`--input-csv` no hi ha Fase 0 i el CSV d'entrada no es copia a la
-carpeta.
+**Magatzem (Fase 3).** No va dins de la carpeta, que és immutable, sinó a
+`data/warehouse/run_<id>.duckdb` (un fitxer DuckDB, fora de git). El
+construeix `build_warehouse.py` amb dbt (secció 10).
 
-Els scripts aïllats escriuen directament a `data/`:
-`extension_report_<k>.csv`/`.json` i `census_income_*_<k>.csv`. Els
-resultats de referència de Census Income estan arxivats a
-`data/census_income/`.
+L'únic número és el de la carpeta: a dins, els noms són fixos. Els scripts
+executats sols (`eligibility_scan.py`, `version_extractor.py`) també creen
+la seva carpeta. Amb `--input-csv` no hi ha Fase 0 i el CSV d'entrada no es
+copia a la carpeta.
+
+La validació de Census Income escriu a `data/census_income/run_<id>/`.
 
 ---
 
-## 11. Gestió d'errors de l'API Hugging Face (`errors.py`)
+## 12. Gestió d'errors de l'API Hugging Face (`errors.py`)
 
 - `with_retry(fn, ...)` embolcalla **totes** les crides a HF. Reintenta
   només els 429 i els errors de xarxa, fins a 5 intents, amb espera. Qualsevol altre error es propaga a la primera. Configurable amb `--retry-*`.
@@ -499,12 +865,13 @@ resultats de referència de Census Income estan arxivats a
     queda marcat i se'n continua amb el següent.
   - **Parcial** (una descàrrega, la mida d'una versió): es conserva la
     resta i es marca la fila afectada.
-- Si el clon falla, no s'atura res: es fa servir l'heurística de títol.
-  Si `git` no està instal·lat, s'avisa un sol cop per execució.
+- Si el clon falla, no s'atura res, però sense clon no es pot saber quins
+  fitxers toca cada commit i el dataset no pot ser elegible. Si `git` no
+  està instal·lat, s'avisa un sol cop per execució.
 
 ---
 
-## 12. Cost (Ordre - O(cost)) i complexitat
+## 13. Cost (Ordre - O(cost)) i complexitat
 
 El cost no el posa el càlcul local, sinó **les crides a l'API i els
 bytes descarregats**. Per això les decisions limiten *quantes* crides i
@@ -514,66 +881,85 @@ descàrregues es fan.
 - Recórrer la població: una passada paginada (~1M ids), temps O(total),
   memòria O(N).
 - `classify_dataset` per dataset: 1 crida `list_repo_refs`; en la
-  majoria s'acaba aquí. Si no: 1 `list_repo_commits` + 1 clon (només
-  historial) + fins a 50 `git show` locals, sense xarxa.
+  majoria s'acaba aquí. Per als candidats: 1 `dataset_info` (llista de fitxers).
+  Si tenen dades tabulars: 1 `list_repo_commits` + 1 clon (51 commits, sense contingut,
+  ~1 s) + fins a 50 `git show` locals, sense xarxa.
 
 **Fase 1** (només elegibles):
 - Criteri A: 1 `list_repo_refs` + per tag, 1 `list_repo_commits` i 1
   `list_repo_tree`.
-- Criteri B: 1 `list_repo_commits` + 1 clon + per sessió, 1
-  `list_repo_tree`.
+- Criteri B: cap crida per trobar les sessions (fa servir els commits
+  de la Fase 0, en memòria; executada sola, 1 `list_repo_commits` + 1 clon
+  per elegible) + per sessió, 1 `list_repo_tree`.
 
 **Fase 2** (només elegibles, l'única que baixa dades):
-- Per unitat de canvi: fins a 5 fitxers × 2 descàrregues completes
-  (queden a la caché local de HF). Baixar el contingut complet de totes
-  les versions de 11 elegibles es va estimar en 151 GB (un sol dataset en
-  pesava 78): per això el límit de fitxers i el filtre d'elegibles.
-- `compute_all_diffs` sobre un fitxer de `r` files i `c` columnes,
-  amb les dues taules a memòria: majoritàriament O(r·c); l'ordre de
-  files hi afegeix O(r log r) per ordenar hashes; la correlació és
-  O(r·c²). Tot vectoritzat amb pandas, sense bucles per fila.
+- Per unitat de canvi: 2 `list_repo_tree` i, si algun fitxer del dataset
+  ha canviat, la descàrrega de tots els fitxers de les dues versions
+  (queden a la caché local de HF, i els que no han canviat no es tornen a
+  baixar). Baixar el contingut complet de totes les versions de 11
+  elegibles es va estimar en 151 GB (un sol dataset en pesava 78): per
+  això el salt per hash, la mida màxima del dataset (`max_dataset_bytes`,
+  un paràmetre de l'execució: `--max-dataset-mb`, 500 MB per defecte) i
+  el filtre d'elegibles.
+- Comparar un dataset de `r` files i `c` columnes: majoritàriament O(r·c)
+  per passada, vectoritzat. Aparellar files sense identificador no és
+  quadràtic: cada fila es resumeix en un hash i les dues versions s'uneixen
+  per aquest hash. Buscar si una fila afegida o eliminada és còpia d'una
+  altra també fa servir un hash sense identificador, 1.000.000 de
+  files es comparen en uns 70 s amb 1,9 GB.
 
-Límits fixos: 50 commits per dataset (`MAX_COMMITS`), 5 fitxers per
-unitat de canvi, 30 s per clonar, 10 s per `git show`.
+Límits fixos: 50 commits per dataset (`MAX_COMMITS` a la Fase 0), 30 s per clonar,
+10 s per `git show`. La mida màxima del dataset és un paràmetre de l'execució
+(`--max-dataset-mb` a `run_pipeline.py` i a `eligibility_scan.py --classify-versions`;
+500 MB per defecte, decisió T-35). El llindar de distribució (C530) també:
+`--min-distribution-distance`, als mateixos dos scripts (0,1 per defecte, decisió T-40).
+I els formats tabulars: `--formats`, a `run_pipeline.py`, `eligibility_scan.py` i
+`version_extractor.py`, en lloc dels de `config/formats.toml` (decisió T-42).
 
 ---
 
-## 13. Validació i resultats
+## 14. Validació i resultats
 
-### 13.1 Tests
+### 14.1 Tests
 
-`tests/` té un fitxer per mòdul (224 tests). L'API de HF sempre se
-simula amb `monkeypatch`: els tests no necessiten xarxa ni token real.
-`tests/conftest.py` afegeix `notebooks/` al `sys.path`.
+210 tests (secció 5.4). Cap necessita xarxa ni token: l'API de Hugging Face
+se simula amb `monkeypatch`.
 
-### 13.2 Validació del motor amb Census Income
+### 14.2 Validació del motor amb Census Income
 
-`validate_census_income.py` compara D1-D7 amb D0 (secció 2.6) amb el
+`validate_census_income.py` compara D1-D7 amb D0 (secció 2.7) amb el
 mateix motor de la Fase 2 i contrasta el resultat amb la Taula 1 del
 paper, codi per codi, sense C100 (decisió T-14). Per a cada versió i
 codi: vertader positiu (TP) si el paper i el motor el marquen, fals
 negatiu (FN) si només el paper, fals positiu (FP) si només el motor.
 
-Resultat actual (`data/census_income/census_income_paper_comparison_by_code_5.csv`):
-***precisió 76.9%** (20/26)
+Cada versió es compara amb `adult.data` de la UCI (D0), a una revisió
+fixada; com es va determinar, a `docs/validacio_census_income.md`.
+
+Resultat actual (`data/census_income/run_2/paper_comparison_by_code.csv`):
+**precisió 70,3%, recall 100%, F1 82,5%**. El motor anterior, amb les
+mateixes dades: 64,5% / 76,9% / 70,2% (20 dels 26 codis; `docs/validacio_census_income.md`, secció 1.2).
 
 | Codi | TP | FN | FP | Lectura |
 |---|---|---|---|---|
-| C210, C421, C422 | 2, 1, 3 | 0 | 0 | Encert total |
-| C223 | 5 | 2 | 0 | Perd els renoms semàntics (9.3) |
-| C410 | 3 | 1 | 0 | Perd la reordenació barrejada amb altres canvis |
-| C221 | 1 | 0 | 4 | Sobredetecció: en part, renoms semàntics comptats com a eliminar + afegir |
-| C222 | 2 | 0 | 2 | Mateixa causa |
-| C312 | 0 | 3 | 1 | Mai encertat. Hipòtesi no verificada: els valors canvien en columnes que també es reanomenen, i aquestes no es comparen (9.3) |
-| C322 | 0 | 0 | 2 | Els 2 FP que queden són diferències reals per sobre del 5% |
-| C311, C530 | 2, 1 | 0 | 1 | Un FP cadascun |
+| C210, C221, C223, C312, C530 | 2, 1, 7, 3, 1 | 0 | 0 | Encert total |
+| C421 | 1 | 0 | 3 | D3, D4 i D6 tenen files d'`adult.test`; el paper compta files i no les veu |
+| C410 | 4 | 0 | 2 | D4 i D6, ordre aleatori real (a D3, mateixes files que D4, el paper sí el marca) |
+| C222, C311, C422, C510 | 2, 2, 3, 0 | 0 | 2, 1, 1, 2 | Columnes eliminades que la targeta no esmenta, el C311 de D7 (a D3/D4 el paper el marca), files amb `?` eliminades a D7, i els `?` que desapareixen a D6 i D7 |
 
-D6 té una ambigüitat: el repositori té tres fitxers candidats i el paper
-no diu quin va fer servir; probablement n'hem triat un altre.
+El motor troba tots els codis del paper, i cap dels 11 falsos positius és un
+error del motor. Cadascun, explicat amb les dades, a
+`docs/validacio_census_income.md`.
+
+Aquest resultat és d'abans de T-43. Amb els C5xx a les files aparellades,
+s'espera que el C530 de D6 (l'equilibri de classes, que elimina files) passi a
+ser un fals negatiu i que els C510 de D6 i D7 (els `?` desapareixen perquè
+s'eliminen files) deixin de sortir: la Taula 1 fa servir la taxonomia del
+paper. Cal tornar a executar `validate_census_income.py` per confirmar-ho.
 
 ---
 
-## 14. Convencions i on trobar més informació
+## 15. Convencions i on trobar més informació
 
 ### Convencions
 - **Git Flow** (`docs/GIT_FLOW.md`): branques `main` i `develop`
@@ -584,18 +970,10 @@ no diu quin va fer servir; probablement n'hem triat un altre.
   i build de la imatge Docker.
 - **Docstrings** en català, format Sphinx (`:param:`, `:return:`), curts:
   què fa la funció; el perquè de les decisions va a `decisions_tfg.txt`.
-- **Execucions numerades**: cap resultat es sobreescriu mai.
+- **Una carpeta numerada per execució**: cap resultat es sobreescriu mai.
 - **Resultats i errors separats**: cada fase té el seu CSV, i les
   fallades van sempre a `failures.csv`.
 
 ### Documents
-| Document | Què hi trobaràs |
-|---|---|
-| `README.md` | Instal·lació, token, Docker, ordres |
-| `docs/decisions_tfg.txt` | Totes les decisions amb el seu perquè |
-| `docs/taxonomy.md` | La taxonomia completa i concepte `is_breaking` explicat|
-| `docs/taiga/taiga_user_stories.md` | Històries d'usuari (US-xxx) |
-| `docs/us108_validation_report.md` | Validació manual del criteri d'elegibilitat |
-| `docs/multi_file_repos_investigation.md` | Notes sobre repositoris amb diversos fitxers tabulars |
-| `docs/paper_techniques_ml_models_change.md` | Notes sobre l'estudi de referència de canvis en models |
-| `docs/GIT_FLOW.md` | Model de branques |
+
+Índex amb l'ordre de lectura recomanat: `docs/README.md`.
