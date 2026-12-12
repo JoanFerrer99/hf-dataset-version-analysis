@@ -5,6 +5,7 @@ pregunta respon i de quin mart surt.
 """
 
 import inspect
+import os
 
 import pytest
 from PIL import Image
@@ -43,7 +44,7 @@ def test_figure_names_are_unique():
 def test_make_all_writes_every_figure(warehouse, tmp_path):
     paths = make_all.make(warehouse=warehouse, out_dir=str(tmp_path))
 
-    assert sorted(p.split("/")[-1] for p in paths) == sorted(f"{m.NAME}.png" for m in make_all.FIGURES)
+    assert sorted(os.path.basename(p) for p in paths) == sorted(f"{m.NAME}.png" for m in make_all.FIGURES)
 
 
 def test_make_all_refuses_unknown_names_and_a_missing_warehouse(warehouse, tmp_path):

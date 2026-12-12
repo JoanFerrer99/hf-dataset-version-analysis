@@ -1,8 +1,8 @@
 """
 Els codis de metadades (T-48) venen d'una altra font, i poden sortir a una
 versió que no s'ha pogut comparar. El magatzem els ha d'ensenyar, i no
-els ha de comptar com a comparació feta. D'on surten
-(change_evidence.csv) també hi és.
+els ha de comptar com a comparació feta. D'on surten (change_evidence.csv) es
+veu a l'Explorer.
 """
 
 import json
@@ -13,6 +13,7 @@ import subprocess
 import duckdb
 import pandas as pd
 import pytest
+import streamlit as st
 
 import build_warehouse as bw
 
@@ -53,6 +54,19 @@ def gold(gold_path):
         yield connection
 
 
+@pytest.fixture
+def data(gold_path, monkeypatch):
+    """`ui/data.py`, apuntant a aquest magatzem."""
+    monkeypatch.setenv("WAREHOUSE_PATH", gold_path)
+    monkeypatch.syspath_prepend(os.path.join(bw.REPO_ROOT, "ui"))
+    st.cache_resource.clear()
+    st.cache_data.clear()
+    import data
+    yield data
+    st.cache_resource.clear()
+    st.cache_data.clear()
+
+
 def test_the_code_is_shown_even_if_the_tables_were_not_compared(gold):
     row = gold.sql("select differences from fact_version inner join dim_differences using (differences_key) "
                    "where dataset_id = 'org/tags-c' and version_label = 'v2'").fetchone()
@@ -70,3 +84,12 @@ def test_every_change_found_by_the_tool_is_kept_with_whether_it_counts(gold):
     rows = gold.sql("select label_to, code, counts from mart_change_evidence order by code").fetchall()
 
     assert rows == [("v2", "C000/C100", False), ("v2", "C100", True)]
+
+
+def test_the_explorer_shows_where_a_metadata_code_comes_from(data):
+    changes = data.dataset_changes("org/tags-c")
+    evidence = data.dataset_evidence("org/tags-c")
+
+    assert changes.loc[changes["code"] == "C100", "evidence"].tolist() == ["license: mit -> apache-2.0"]
+    assert evidence["counts"].tolist() == [False, True]
+    assert data.dataset_evidence("org/tags-a").empty

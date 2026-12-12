@@ -1,7 +1,7 @@
 """
 El que comparteixen les figures: la connexió de només lectura al magatzem,
-l'estil (la mateixa paleta i el mateix format de números que la interfície,
-`ui/palette.py` i `ui/fmt.py`) i com es desen (PNG a 300 ppp).
+l'estil (la mateixa paleta que la interfície, `ui/palette.py`) i com es desen
+(PNG a 300 ppp).
 """
 
 import os
@@ -23,8 +23,9 @@ DEFAULT_WAREHOUSE = os.path.join("data", "warehouse", "run_9.duckdb")
 DPI = 300
 
 sys.path.insert(0, os.path.join(REPO_ROOT, "ui"))
-import fmt  # noqa: E402
 import palette as palettes  # noqa: E402
+
+from figures import fmt  # noqa: E402
 
 COLORS = palettes.LIGHT
 PERSPECTIVES = palettes.PERSPECTIVES
