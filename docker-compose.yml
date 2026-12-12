@@ -18,11 +18,12 @@
 #   # d'un run previ sense tornar a mostrejar (mateix servei eligibility-scan, flag diferent):
 #   docker compose run --rm eligibility-scan --classify-versions data/run_<id>/versions.csv
 #
-#   # warehouse -- Fase 3, el magatzem (dbt build) d'una carpeta, a data/warehouse/run_<id>.duckdb:
+#   # warehouse -- Fase 3, afegeix una carpeta al magatzem, data/warehouse/hf_changes.duckdb
+#   # (--rebuild el torna a fer amb totes):
 #   docker compose run --rm warehouse --run-dir data/run_<id>
 #
 #   # ui -- la interfície a http://localhost:8501, amb el magatzem muntat de només lectura
-#   # (per defecte data/warehouse/run_9.duckdb; un altre amb WAREHOUSE_FILE=...):
+#   # (per defecte, les dades publicades, web/data/; un altre amb WAREHOUSE_FILE=...):
 #   docker compose up ui
 #
 # Requereix un fitxer .env a l'arrel amb HF_TOKEN=hf_xxx (vegeu README.md).
@@ -77,4 +78,4 @@ services:
     ports:
       - "8501:8501"
     volumes:
-      - ${WAREHOUSE_FILE:-./data/warehouse/run_9.duckdb}:/app/warehouse.duckdb:ro
+      - ${WAREHOUSE_FILE:-./web/data/hf_star_schema.duckdb}:/app/warehouse.duckdb:ro
