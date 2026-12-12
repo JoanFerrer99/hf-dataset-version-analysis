@@ -15,6 +15,7 @@ from __future__ import annotations
 import csv
 import logging
 import random as random_module
+import threading
 import time
 from datetime import datetime, timezone
 from enum import Enum
@@ -169,6 +170,10 @@ FAILURE_LOG_FIELDS = [
 ]
 
 
+# La Fase 0 corre en diversos threads, i tots escriuen al mateix fitxer.
+_FAILURES_LOCK = threading.Lock()
+
+
 def append_failure_row(
     path: str | Path,
     dataset_id: str,
@@ -180,7 +185,8 @@ def append_failure_row(
     """
     Afegeix una fila al CSV de fallades (el crea amb capçalera si no
     existeix). Guarda el missatge complet (fins a 500 caràcters), a
-    diferència del camp `error` truncat del report principal.
+    diferència del camp `error` truncat del report principal. Només escriu un
+    thread alhora.
 
     :param path: ruta del CSV de fallades.
     :param dataset_id: dataset que ha fallat.
@@ -190,20 +196,21 @@ def append_failure_row(
     :param source: fase d'origen (p.e. `"sampling"`, `"version_extraction"`).
     """
     path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    file_exists = path.exists()
+    with _FAILURES_LOCK:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        file_exists = path.exists()
 
-    with path.open("a", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=FAILURE_LOG_FIELDS)
-        if not file_exists:
-            writer.writeheader()
-        writer.writerow(
-            {
-                "timestamp": datetime.now(timezone.utc).isoformat(),
-                "source": source,
-                "dataset_id": dataset_id,
-                "error_category": category.value,
-                "error_message": message[:500],
-                "retries_attempted": retries_attempted,
-            }
-        )
+        with path.open("a", newline="", encoding="utf-8") as f:
+            writer = csv.DictWriter(f, fieldnames=FAILURE_LOG_FIELDS)
+            if not file_exists:
+                writer.writeheader()
+            writer.writerow(
+                {
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                    "source": source,
+                    "dataset_id": dataset_id,
+                    "error_category": category.value,
+                    "error_message": message[:500],
+                    "retries_attempted": retries_attempted,
+                }
+            )
