@@ -218,12 +218,20 @@ def tabular_formats() -> tuple[str, ...]:
 
 load_dotenv()
 HF_TOKEN = os.getenv("HF_TOKEN")
-if not HF_TOKEN:
-    log.error("Cap token HF detectat. Crea un fitxer .env amb HF_TOKEN=hf_xxx")
-    sys.exit(1)
-
 api = HfApi(token=HF_TOKEN)
-log.info("Token HF carregat correctament.")
+
+
+def require_token() -> None:
+    """
+    Atura el programa si no hi ha token. La criden les CLI abans de connectar-se:
+    importar el mòdul no el demana, i així les seves funcions es poden fer servir sense xarxa.
+
+    :raises SystemExit: si `HF_TOKEN` no és a l'entorn ni a `.env`.
+    """
+    if not HF_TOKEN:
+        log.error("Cap token HF detectat. Crea un fitxer .env amb HF_TOKEN=hf_xxx")
+        sys.exit(1)
+    log.info("Token HF carregat correctament.")
 
 
 LISTING_FIELDS = ["disabled", "createdAt", "downloads", "tags"]
@@ -794,19 +802,19 @@ def compare_change_units(
 
 
 def has_time_dispersed_substantive_commits(
-    commit_times: list[datetime | None], min_gap_hours: float = MIN_SUBSTANTIVE_GAP_HOURS
+    commit_times: list[datetime | None], min_gap_hours: float | None = None
 ) -> bool:
     """
     Condició temporal del Criteri B: les dates formen >=2 sessions.
 
     :param commit_times: dates dels commits substantius (`None` s'ignoren).
-    :param min_gap_hours: buit mínim entre sessions.
+    :param min_gap_hours: buit mínim entre sessions; per defecte, `MIN_SUBSTANTIVE_GAP_HOURS`.
     """
     return len(cluster_commit_times(commit_times, gap_hours=min_gap_hours)) >= 2
 
 
 def cluster_commit_times(
-    commit_times: list[datetime | None], gap_hours: float = MIN_SUBSTANTIVE_GAP_HOURS
+    commit_times: list[datetime | None], gap_hours: float | None = None
 ) -> list[list[datetime]]:
     """
     Agrupa dates en sessions: ordenades, una sessió nova comença quan dos
@@ -814,8 +822,11 @@ def cluster_commit_times(
     definició de sessió del pipeline (la fan servir les Fases 0, 1 i 2).
 
     :param commit_times: dates en qualsevol ordre; `None` s'ignoren.
+    :param gap_hours: buit mínim entre sessions; per defecte, `MIN_SUBSTANTIVE_GAP_HOURS`, que es llegeix
+        a cada crida (es pot canviar després d'importar el mòdul).
     :return: sessions en ordre cronològic.
     """
+    gap_hours = MIN_SUBSTANTIVE_GAP_HOURS if gap_hours is None else gap_hours
     valid_times = sorted(t for t in commit_times if t is not None)
     if not valid_times:
         return []
@@ -1286,6 +1297,7 @@ def parse_args() -> argparse.Namespace:
 if __name__ == "__main__":
 
     args = parse_args()
+    require_token()
 
     if args.seed is not None:
         random.seed(args.seed)

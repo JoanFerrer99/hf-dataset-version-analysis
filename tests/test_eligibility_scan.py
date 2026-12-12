@@ -393,6 +393,13 @@ class TestEligibilityCriterion:
         assert es.eligibility_criterion(0, 2, one_session) is None
         assert es.eligibility_criterion(0, 2, two_sessions, tags_only=True) is None
 
+    def test_the_gap_between_sessions_is_read_on_every_call(self, monkeypatch):
+        base = datetime(2026, 1, 1, 12, 0, 0)
+        commits = [_FakeCommit("a", created_at=base), _FakeCommit("b", created_at=base - timedelta(hours=12))]
+        assert es.eligibility_criterion(0, 2, commits) == "B"
+        monkeypatch.setattr(es, "MIN_SUBSTANTIVE_GAP_HOURS", 24.0)
+        assert es.eligibility_criterion(0, 2, commits) is None
+
 
 class TestFormatsFile:
     """`config/formats.toml`: quins formats són tabulars, i en quin ordre (decisió T-36)."""

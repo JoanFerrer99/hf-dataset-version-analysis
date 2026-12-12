@@ -289,6 +289,7 @@ def parse_args() -> argparse.Namespace:
 
 if __name__ == "__main__":
     args = parse_args()
+    es.require_token()
 
     if args.seed is not None:
         random.seed(args.seed)
