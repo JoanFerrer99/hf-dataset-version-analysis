@@ -2,7 +2,7 @@ version: 2
 
 models:
   - name: dim_kind_of_change
-    description: Els 15 tipus de canvi de la taxonomia (de la seed `taxonomy`). Dona els noms i els nivells.
+    description: Els tipus de canvi de la taxonomia (de la seed `taxonomy`). Dona els noms i els nivells.
     columns:
       - name: kind_key
         description: Clau subrogada (md5 del codi).

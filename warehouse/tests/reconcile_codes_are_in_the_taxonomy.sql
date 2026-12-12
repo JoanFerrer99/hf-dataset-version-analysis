@@ -1,4 +1,4 @@
--- Conciliació 4: cap codi fora dels 15 de la taxonomia, ni a change_classification.csv
+-- Conciliació 4: cap codi fora de la taxonomia, ni a change_classification.csv
 -- ni a dim_differences. Retorna els codis desconeguts i on surten.
 
 with taxonomy as (

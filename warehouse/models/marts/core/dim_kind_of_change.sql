@@ -1,4 +1,5 @@
--- Dimensió dels tipus de canvi: els 15 codis de la taxonomia (seed), un per fila.
+-- Dimensió dels tipus de canvi: els codis de la taxonomia (seed), un per fila.
+-- `perspective`, `name_en` i `level_2_en` són els noms en anglès, els de la interfície.
 
 with taxonomy as (
     select
@@ -7,7 +8,9 @@ with taxonomy as (
         perspective,
         level_1,
         level_2,
-        level_3
+        level_3,
+        name_en,
+        level_2_en
     from {{ ref('taxonomy') }}
 )
 
@@ -18,5 +21,7 @@ select
     perspective,
     level_1,
     level_2,
-    level_3
+    level_3,
+    name_en,
+    level_2_en
 from taxonomy

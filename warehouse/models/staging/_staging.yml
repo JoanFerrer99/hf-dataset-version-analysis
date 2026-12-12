@@ -104,9 +104,10 @@ models:
         description: Codi de la taxonomia.
         data_tests:
           - not_null
-          - accepted_values:
+          - relationships:
               arguments:
-                values: ["C210", "C221", "C222", "C223", "C311", "C312", "C321", "C322", "C323", "C410", "C421", "C422", "C510", "C520", "C530"]
+                to: ref('taxonomy')
+                field: code
 
   - name: stg_comparison_status
     description: Fase 2, l'estat de la comparació de cada parell de versions d'un dataset (comparison_status.csv).

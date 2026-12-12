@@ -4,7 +4,8 @@
 --   differences  els codis units amb `+` (p.e. C221+C421), o un estat:
 --                `first_version`, `no_changes` (comparada, sense codis o amb el
 --                mateix contingut) o `not_compared` (massa gran, il·legible,
---                columnes diferents, o sense estat).
+--                columnes diferents, o sense estat). Un parell amb codis (p.e. de
+--                metadades) els mostra sigui quin sigui l'estat de la comparació.
 -- Les files i columnes surten de la comparació que llegeix la versió (com a
 -- nova o com a antiga). Si la comparació va ser `identical_content`, no es va
 -- llegir: la versió hereta les de l'anterior.
@@ -63,6 +64,9 @@ joined as (
             when ordered.version_order = 1 then 'first_version'
             when incoming.status in ('ok', 'identical_content') and codes.codes is null then 'no_changes'
             when incoming.status = 'ok' then codes.codes
+            -- els codis de metadades (C000, C100, C6xx, C7xx) no depenen de la comparació tabular: també
+            -- surten als parells identical_content, absent_*, too_large o no comparats
+            when codes.codes is not null then codes.codes
             else 'not_compared'
         end as differences,
         -- cada versió que no és `identical_content` comença un grup; dins del grup s'hereten files i columnes

@@ -15,13 +15,15 @@ NAME = "fig_code_frequency"
 def draw(con) -> plt.Figure:
     """
     Una barra horitzontal per codi (canvis, un per taula), en l'ordre de la
-    taxonomia i del color de la seva perspectiva.
+    taxonomia i del color de la seva perspectiva. Els codis de metadades i
+    emmagatzematge, que no detecta el motor, només hi surten si en tenen algun.
 
     :param con: connexió al magatzem.
     """
     df = common.query(con, """
         select code, name, perspective, n_changes
         from mart_code_frequency
+        where n_changes > 0 or perspective not in ('Related Information', 'Storage')
         order by code
     """)
     colors = dict(zip(common.PERSPECTIVES, common.COLORS["series"]))

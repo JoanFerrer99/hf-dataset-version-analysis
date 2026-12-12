@@ -20,7 +20,10 @@ perspectives as (
 ),
 
 version_codes as (
-    select versions.version_key, versions.dataset_key, unnest(string_split(differences.differences, '+')) as code
+    select versions.version_key, versions.dataset_key, unnest(string_split(differences.differences, '+')) as code,
+        -- els codis de metadades també surten en unitats no comparades: la proporció sobre les
+        -- comparacions fetes només compta les unitats comparades (ok, identical_content)
+        coalesce(versions.comparison_status in ('ok', 'identical_content'), false) as is_compared
     from {{ ref('fact_version') }} as versions
     inner join {{ ref('dim_differences') }} as differences
         on differences.differences_key = versions.differences_key
@@ -32,7 +35,8 @@ changes as (
         datasets.eligibility_criterion as criterion,
         kinds.perspective,
         count(*) as n_changes,
-        count(distinct version_codes.version_key) as n_units
+        count(distinct version_codes.version_key) as n_units,
+        count(distinct version_codes.version_key) filter (where version_codes.is_compared) as n_compared_units_with_perspective
     from version_codes
     inner join {{ ref('dim_dataset') }} as datasets
         on datasets.dataset_key = version_codes.dataset_key
@@ -49,7 +53,8 @@ grid as (
         units.n_datasets,
         units.n_compared_units,
         coalesce(changes.n_changes, 0) as n_changes,
-        coalesce(changes.n_units, 0) as n_units_with_perspective
+        coalesce(changes.n_units, 0) as n_units_with_perspective,
+        coalesce(changes.n_compared_units_with_perspective, 0) as n_compared_units_with_perspective
     from units
     cross join perspectives
     left join changes
@@ -65,7 +70,7 @@ select
     n_compared_units,
     n_changes,
     n_units_with_perspective,
-    case when n_compared_units > 0 then n_units_with_perspective / n_compared_units end as share_of_compared_units,
+    case when n_compared_units > 0 then n_compared_units_with_perspective / n_compared_units end as share_of_compared_units,
     case when sum(n_changes) over (partition by criterion) > 0
         then n_changes / sum(n_changes) over (partition by criterion) end as share_of_criterion_changes
 from grid
