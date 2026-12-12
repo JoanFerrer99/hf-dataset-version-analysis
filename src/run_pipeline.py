@@ -4,9 +4,10 @@ Fase 1 (`version_extractor.run_extraction`), Fase 2
 (`eligibility_scan.run_classification`) i Fase 3 (`build_warehouse`) en una
 sola execució. La Fase 1 llegeix els elegibles del CSV d'elegibilitat, la
 Fase 2 compara les versions consecutives que ha escrit la Fase 1
-(`versions.csv`), i la Fase 3 construeix el magatzem amb tots els fitxers
-de la carpeta: sense Fase 1, no hi ha Fase 2, i sense les Fases 0-2 a la
-carpeta, no hi ha Fase 3.
+(`versions.csv`), i la Fase 3 afegeix la carpeta al magatzem compartit
+(`build_warehouse.load_run`): sense Fase 1, no hi ha Fase 2, i sense les Fases
+0-2 a la carpeta, no hi ha Fase 3. Una prova amb `--max-scanned` no és una
+mostra de tota la població: va a un magatzem a part.
 
 Ús:
   python run_pipeline.py --sample-size 50 --threads 4 --seed 42 --max-scanned 5000  # prova ràpida
@@ -24,7 +25,8 @@ Output: tot dins d'una carpeta nova, `data/run_<id>/` (mai sobreescriu):
   versions.csv (Fase 1)
   change_classification.csv, comparison_status.csv (Fase 2)
   failures.csv (si hi ha fallades)
-I el magatzem, fora de la carpeta (que és immutable): data/warehouse/run_<id>.duckdb (Fase 3).
+I el magatzem, fora de la carpeta (que és immutable): data/warehouse/hf_changes.duckdb, o
+data/warehouse/run_<id>.duckdb si és una prova amb --max-scanned (Fase 3).
 Al final s'imprimeix la llista de fitxers generats per fase.
 """
 
@@ -186,7 +188,8 @@ def run_full_pipeline(
     else:
         with clock.phase(PHASES["warehouse"]):
             try:
-                outputs["warehouse_path"] = bw.build_warehouse(run_dir)
+                warehouse = bw.WAREHOUSE if max_scanned is None else bw.warehouse_path(run_dir)
+                outputs["warehouse_path"] = bw.load_run(run_dir, warehouse=warehouse)
                 generated_files[PHASES["warehouse"]].append(outputs["warehouse_path"])
             except subprocess.CalledProcessError:
                 log.error("FASE 3: ha fallat dbt build (vegeu-ne la sortida a dalt). "

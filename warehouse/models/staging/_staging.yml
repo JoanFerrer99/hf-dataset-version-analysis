@@ -161,6 +161,17 @@ models:
               arguments:
                 values: ["sampling", "version_extraction", "classification"]
 
+  - name: stg_change_evidence
+    description: >
+      Opcional (T-48): la procedència dels codis de metadades, una fila per canvi
+      que ha trobat l'eina de MLEvol (change_evidence.csv). Buit si la carpeta no
+      en té.
+    columns:
+      - name: counts
+        description: Si el canvi compta, que és quan el seu interès comença per «sí».
+      - name: code
+        description: Codi de la taxonomia, o dos de separats per `/` si no s'ha decidit.
+
   - name: stg_census_validation
     description: Census Income, encerts i errors del motor per codi contra la Taula 1 del paper (paper_comparison_by_code.csv).
     columns:

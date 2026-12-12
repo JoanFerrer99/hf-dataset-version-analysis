@@ -5,32 +5,42 @@ sources:
     description: >
       Els fitxers d'una carpeta `data/run_<id>/` (variable `run_dir`), tal com
       els escriu el pipeline (docs/architecture.md, secció 10). Es llegeixen
-      com a text; els tipus es posen a staging.
+      com a text; els tipus es posen a staging. Les execucions antigues posen
+      la mida i l'id al nom del report i del resum (`eligibility_report_2000_1.csv`):
+      per això es busquen amb un patró. Amb la variable `phases` a `false`
+      (execucions amb el motor antic, que només aporten la mostra), els
+      fitxers de les Fases 1 i 2 són els buits de `warehouse/empty_phases/`.
     tables:
       - name: eligibility_report
         description: Fase 0, una fila per dataset de la mostra.
         meta:
-          external_location: "read_csv('{{ var('run_dir') }}/eligibility_report.csv', header = true, all_varchar = true)"
+          external_location: "read_csv('{{ var('run_dir') }}/eligibility_report*.csv', header = true, all_varchar = true)"
       - name: funnel_summary
         description: Fase 0, resum de l'embut (un sol objecte JSON).
         meta:
-          external_location: "read_json('{{ var('run_dir') }}/funnel_summary.json')"
+          external_location: "read_json('{{ var('run_dir') }}/funnel_summary*.json')"
       - name: versions
         description: Fase 1, una fila per versió de cada elegible.
         meta:
-          external_location: "read_csv('{{ var('run_dir') }}/versions.csv', header = true, all_varchar = true)"
+          external_location: "read_csv('{{ var('run_dir') if var('phases', true) else 'warehouse/empty_phases' }}/versions.csv', header = true, all_varchar = true)"
       - name: change_classification
-        description: Fase 2, una fila per taula, parell de versions i codi.
+        description: Fase 2, una fila per parell de versions i codi.
         meta:
-          external_location: "read_csv('{{ var('run_dir') }}/change_classification.csv', header = true, all_varchar = true)"
+          external_location: "read_csv('{{ var('run_dir') if var('phases', true) else 'warehouse/empty_phases' }}/change_classification.csv', header = true, all_varchar = true)"
       - name: comparison_status
-        description: Fase 2, una fila per taula i parell de versions, també sense codis.
+        description: Fase 2, una fila per parell de versions, també sense codis.
         meta:
-          external_location: "read_csv('{{ var('run_dir') }}/comparison_status.csv', header = true, all_varchar = true)"
+          external_location: "read_csv('{{ var('run_dir') if var('phases', true) else 'warehouse/empty_phases' }}/comparison_status.csv', header = true, all_varchar = true)"
       - name: failures
         description: Totes les fases, una fila per fallada. Només existeix si n'hi ha hagut.
         meta:
           external_location: "read_csv('{{ var('run_dir') }}/failures.csv', header = true, all_varchar = true)"
+      - name: change_evidence
+        description: >
+          Opcional: la procedència de cada codi de metadades (C000, C100, C6xx,
+          C7xx), que escriu l'eina de MLEvol a les seves carpetes (T-48).
+        meta:
+          external_location: "read_csv('{{ var('run_dir') }}/change_evidence.csv', header = true, all_varchar = true)"
 
   - name: census
     description: >

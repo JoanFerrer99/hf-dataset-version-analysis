@@ -4,7 +4,7 @@
 
 with classification as (
     select dataset_id, version_to as commit_sha, code
-    from {{ ref('stg_change_classification') }}
+    from {{ ref('int_change_classification') }}
 ),
 
 facts as (

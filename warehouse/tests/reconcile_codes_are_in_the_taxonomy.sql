@@ -7,7 +7,7 @@ with taxonomy as (
 
 used as (
     select 'change_classification.csv' as source, code
-    from {{ ref('stg_change_classification') }}
+    from {{ ref('int_change_classification') }}
     union
     select 'dim_differences', unnest(string_split(differences, '+'))
     from {{ ref('dim_differences') }}

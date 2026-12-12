@@ -20,7 +20,7 @@ with versions as (
         commit_date,
         lag(commit_sha) over (partition by dataset_id order by version_order) as previous_sha,
         lag(version_label) over (partition by dataset_id order by version_order) as previous_label
-    from {{ ref('stg_versions') }}
+    from {{ ref('int_versions') }}
     where commit_sha is not null and commit_sha <> ''
 ),
 
@@ -50,12 +50,12 @@ comparisons as (
         n_files_dropped_from,
         n_files_dropped_to,
         size_bytes
-    from {{ ref('stg_comparison_status') }}
+    from {{ ref('int_comparison_status') }}
 ),
 
 failed_datasets as (
     select distinct dataset_id
-    from {{ ref('stg_failures') }}
+    from {{ ref('int_failures') }}
     where phase = 'classification'
 ),
 

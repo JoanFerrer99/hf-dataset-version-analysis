@@ -1,6 +1,8 @@
 # Magatzem de la Fase 3: DuckDB + dbt (docs/architecture.md, secció 10).
 # Bronze = una carpeta data/run_<id>/ (variable run_dir); silver = staging;
-# intermediate = les mesures de cada versió i dataset, i els intervals k-means;
+# history = les files de totes les execucions carregades, incremental (T-49);
+# intermediate = la mostra actual (una execució per dataset), les mesures de
+# cada versió i dataset, i els intervals k-means;
 # gold = les dues estrelles (marts/core) i els marts de consulta (marts/analysis).
 # S'executa des de l'arrel del repositori:
 #   dbt build --project-dir warehouse --profiles-dir warehouse --vars '{run_dir: data/run_9}'
@@ -23,6 +25,9 @@ vars:
   # Carpeta de l'execució que es llegeix, relativa a l'arrel del repositori.
   # Per defecte, la fixture sintètica de la CI.
   run_dir: tests/fixtures/run_sample
+  # Si es llegeixen les Fases 1 i 2 de run_dir. A false per a les execucions del
+  # motor antic, que només aporten la mostra (build_warehouse.py ho decideix).
+  phases: true
   # Validació de Census Income (validate_census_income.py), també relativa a l'arrel.
   census_dir: data/census_income/run_2
 
@@ -30,7 +35,22 @@ models:
   hf_changes:
     staging:
       +materialized: view
+    history:
+      # Cada build hi afegeix l'execució de run_dir, o en substitueix les files.
+      +materialized: incremental
+      +incremental_strategy: delete+insert
+      +unique_key: run_id
+      +on_schema_change: append_new_columns
+      # Ni amb --full-refresh: s'hi perdrien les altres execucions. Per tornar-lo
+      # a fer: build_warehouse.py --rebuild.
+      +full_refresh: false
     intermediate:
       +materialized: table
     marts:
       +materialized: table
+
+seeds:
+  hf_changes:
+    # La taxonomia es torna a crear a cada build: si el magatzem ja existia, pot
+    # tenir les columnes d'una versió anterior.
+    +full_refresh: true

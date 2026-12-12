@@ -3,8 +3,8 @@ Accés al magatzem per a la interfície. Una sola connexió DuckDB de només
 lectura, compartida entre sessions, i una funció per consulta: cap pàgina no
 escriu SQL, i només es llegeix de la capa gold (estrella i marts).
 
-El fitxer surt de `WAREHOUSE_PATH` (per defecte, `warehouse/hf_changes.duckdb`;
-una ruta relativa ho és a l'arrel del repositori).
+El fitxer surt de `WAREHOUSE_PATH` (per defecte, `data/warehouse/hf_changes.duckdb`,
+totes les execucions carregades; una ruta relativa ho és a l'arrel del repositori).
 """
 
 import os
@@ -14,7 +14,7 @@ import pandas as pd
 import streamlit as st
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-DEFAULT_WAREHOUSE = os.path.join("warehouse", "hf_changes.duckdb")
+DEFAULT_WAREHOUSE = os.path.join("data", "warehouse", "hf_changes.duckdb")
 
 
 def warehouse_path() -> str:

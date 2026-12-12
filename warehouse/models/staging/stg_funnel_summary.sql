@@ -8,7 +8,9 @@ with optional_columns as (
         null::double as duration_eligibility_s,
         null::double as duration_versions_s,
         null::double as duration_classification_s,
-        null::double as duration_total_s
+        null::double as duration_total_s,
+        null::bigint as estimated_eligible_in_scanned_population,
+        null::double as attempts_per_eligible
     where false
 ),
 

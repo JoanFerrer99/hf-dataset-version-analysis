@@ -22,8 +22,9 @@ with versions as (
         max(data_size_bytes) as data_size_bytes,
         max(metadata_size_bytes) as metadata_size_bytes,
         max(n_data_files) as n_data_files,
-        max(n_metadata_files) as n_metadata_files
-    from {{ ref('stg_versions') }}
+        max(n_metadata_files) as n_metadata_files,
+        any_value(run_id) as run_id
+    from {{ ref('int_versions') }}
     where commit_sha is not null and commit_sha <> ''
     group by dataset_id, commit_sha
 ),
@@ -40,17 +41,17 @@ ordered as (
 
 incoming as (
     select dataset_id, version_to as commit_sha, status, n_rows_to as n_rows, n_columns_to as n_columns
-    from {{ ref('stg_comparison_status') }}
+    from {{ ref('int_comparison_status') }}
 ),
 
 outgoing as (
     select dataset_id, version_from as commit_sha, n_rows_from as n_rows, n_columns_from as n_columns
-    from {{ ref('stg_comparison_status') }}
+    from {{ ref('int_comparison_status') }}
 ),
 
 codes as (
     select dataset_id, version_to as commit_sha, string_agg(code, '+' order by code) as codes
-    from {{ ref('stg_change_classification') }}
+    from {{ ref('int_change_classification') }}
     group by dataset_id, version_to
 ),
 
@@ -87,6 +88,7 @@ joined as (
 select
     dataset_id,
     commit_sha,
+    run_id,
     version_label,
     version_order,
     n_versions,

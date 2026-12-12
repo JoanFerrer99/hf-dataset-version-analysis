@@ -1,7 +1,10 @@
 -- Fase 0: una fila per dataset de la mostra, amb tipus. `eligibility_outcome`
 -- és el motiu del report com a codi estable: el criteri (A, B) o el filtre on
 -- s'atura el dataset. Les execucions d'abans de T-25 no tenen les cinc últimes
--- columnes: surten buides.
+-- columnes: surten buides. Les d'abans de T-21 (run_1–run_8) tenen uns altres
+-- motius de rebuig, que no diuen on s'atura el dataset: es dedueix de les
+-- marques de versió, i el seu recompte de commits (que no és de commits
+-- tabulars) no es llegeix.
 {%- set present = bronze_columns(source('bronze', 'eligibility_report')) %}
 
 with report as (
@@ -13,7 +16,7 @@ typed as (
         dataset_id,
         cast(num_tags as integer) as num_tags,
         cast(num_branches as integer) as num_branches,
-        cast(num_tabular_commits as integer) as num_tabular_commits,
+        {{ optional_column(present, 'num_tabular_commits', 'cast(num_tabular_commits as integer)', 'integer') }} as num_tabular_commits,
         cast(eligible as boolean) as is_eligible,
         eligibility_reason,
         case
@@ -22,6 +25,9 @@ typed as (
             when eligibility_reason like 'no elegible: menys de 2 tags%' then 'no_version_marks'
             when eligibility_reason like 'no elegible: cap fitxer de dades tabular%' then 'no_tabular_files'
             when eligibility_reason like 'no elegible: no hi ha prou commits%' then 'no_tabular_commits'
+            when status = 'classified' and cast(num_tags as integer) < 2 and cast(num_branches as integer) < 2
+                then 'no_version_marks'
+            when status = 'classified' then 'no_tabular_commits'
         end as eligibility_outcome,
         status,
         error_category,
