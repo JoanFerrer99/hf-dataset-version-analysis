@@ -105,6 +105,12 @@ Detecta els 14 codis tabulars (C100 és fora d'abast), i cada canvi porta
 el subtipus, l'evidència i una confiança. Les decisions d'etiquetatge són
 a `docs/decisions_tfg.txt` (T-20).
 
+Els canvis de la fitxa, la llicència i l'emmagatzematge els detecta l'eina
+de MLEvol, amb set codis de la v0.1: C000 i C100 (*Related Information*) i
+C610, C621, C622, C710 i C720 (*Storage*). Arriben al magatzem pel mateix
+`change_classification.csv`, i d'on surt cada un, per `change_evidence.csv`
+(decisió T-48; llista completa a `warehouse/seeds/taxonomy.csv`).
+
 Límits que encara té:
 
 - **Renoms semàntics sense relació de contingut.** Un renom es detecta pel

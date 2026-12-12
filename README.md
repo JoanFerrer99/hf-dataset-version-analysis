@@ -8,7 +8,8 @@ Aquest treball té com a objectiu analitzar com canvien els datasets allotjats a
 |---|---|
 | `src/` | El pipeline: `run_pipeline.py` (orquestrador), les fases, el motor de detecció de canvis (`src/diffengine/`) i les figures de la memòria (`src/figures/`) |
 | `warehouse/` | El magatzem de la Fase 3: projecte dbt sobre DuckDB (`docs/architecture.md`, secció 10) |
-| `ui/` | La interfície de consulta (Streamlit), de només lectura sobre el magatzem |
+| `ui/` | La interfície de consulta (Streamlit, en anglès), de només lectura sobre el magatzem |
+| `web/` | La pàgina publicada a Vercel: la mateixa interfície al navegador (stlite) i les dades per descarregar (`web/data/`) |
 | `tests/` | Tests (`pytest`), sense xarxa; `tests/fixtures/run_sample/` és una execució sintètica |
 | `data/` | Resultats: una carpeta per execució (`data/run_<id>/`) i les de la validació de Census Income (`data/census_income/run_<id>/`) |
 | `docs/` | Documentació. **Ordre de lectura: `docs/README.md`** |
@@ -123,19 +124,27 @@ script individual):
 
 ## Esquema, interfície i figures (Fase 3)
 
-`run_pipeline.py` construeix el magatzem al final de cada execució
-(`--skip-warehouse` ho omet). Per a una execució ja feta, com la de
-referència (run_9):
+El magatzem és un sol fitxer, `data/warehouse/hf_changes.duckdb`, amb totes
+les execucions. `run_pipeline.py` hi afegeix cada execució nova al final
+(`--skip-warehouse` ho omet); les anteriors no es tornen a llegir.
 
 ```bash
-python src/build_warehouse.py --run-dir data/<run_id>                       # data/warehouse/run_9.duckdb (dbt build: models i tests)
-WAREHOUSE_PATH=data/warehouse/<run_id>.duckdb streamlit run ui/app.py       # interfície a http://localhost:8501
-python src/figures/make_all.py                                           # figures a docs/figures/
+python src/build_warehouse.py --run-dir data/<run_id>    # afegeix una execució ja feta (dbt build: models i tests)
+python src/build_warehouse.py --rebuild                  # el torna a fer amb totes les de data/
+streamlit run ui/app.py                                  # interfície a http://localhost:8501
+python src/export_star.py                                # la capa gold a web/data/, el que es publica
+python src/figures/make_all.py                           # figures a docs/figures/
 ```
 
 Amb Docker: `docker compose run --rm warehouse --run-dir data/<run_id>` i
-`docker compose up ui` (per defecte, munta `data/warehouse/<run_id>.duckdb` de
-només lectura; un altre fitxer amb `WAREHOUSE_FILE=...`).
+`docker compose up ui` (per defecte, munta les dades publicades,
+`web/data/hf_star_schema.duckdb`, de només lectura; un altre fitxer amb
+`WAREHOUSE_FILE=...`).
+
+**Pàgina publicada.** Vercel (`vercel.json`) executa `node web/build.mjs` i
+serveix `dist/`: la interfície s'executa al navegador amb stlite, sobre
+`web/data/hf_star_schema.duckdb`. Per publicar dades noves, n'hi ha prou amb
+`export_star.py` i fer commit de `web/data/` (`docs/architecture.md`, secció 10.4).
 
 La navegació, la capçalera i les targetes de la interfície són components HTML
 amb Tailwind (`ui/components/`, decisió T-33). El CSS ja és compilat a

@@ -2273,6 +2273,137 @@ Estat: Fet (amplia T-45 a les fases 0 i 1, i a la descàrrega de la Fase 2)
   `tests/test_version_extractor.py` (són metadades a la mida).
 
 
+DECISIÓ T-48: els codis de metadades i emmagatzematge venen de MLEvol
+Data: desembre 2026
+Responsable: Joan
+Estat: Fet (el nom de C100 és pendent del director)
+
+  MOTIU: l'eina de MLEvol (Carlos) detecta els canvis dels fitxers que no
+  són taules: la fitxa (README), la llicència, on es guarden les dades i en
+  quin format. El motor només compara taules (C2xx-C5xx). La proposta de
+  Carlos (MLEvol/DSDifferences, `docs/propuesta_joan_interfaz`) és que els
+  seus codis arribin al magatzem pel mateix `change_classification.csv`.
+
+  DECISIÓ:
+  - La seed `warehouse/seeds/taxonomy.csv` té els 7 codis de la v0.1:
+    C000 i C100 (perspectiva Related Information) i C610, C621, C622, C710 i
+    C720 (Storage). És l'única llista de codis del magatzem; els models la
+    llegeixen (macro `taxonomy_codes`) en lloc de tenir-la escrita.
+  - Un test `relationships` comprova que tot codi de la classificació és a
+    la seed.
+  - Un codi de metadades pot sortir en una comparació que no s'ha fet
+    (p.e. `too_large`): el magatzem l'ensenya a la versió, però la proporció
+    sobre les comparacions fetes només compta les unitats `ok` i
+    `identical_content`.
+  - Opcional de la proposta, fet: `change_evidence.csv` (una fila per canvi
+    que troba l'eina, compti o no) es llegeix si la carpeta el té
+    (`stg_change_evidence`, `mart_change_evidence`). L'Explorer mostra
+    l'evidència de cada codi, i una taula amb tots els canvis i per què
+    compten o no. Un canvi compta quan el seu interès comença per «sí»; un
+    codi com «C000/C100» encara no està decidit i no entra a la seed.
+
+  ALTERNATIVES DESCARTADES: una taula de codis a part per als de MLEvol.
+  Les consultes i les estrelles haurien de tenir dues fonts de codis.
+
+  RISCOS: la carpeta real de Carlos (188 parells) no és al repositori, i
+  les seves dades són d'abans de T-46 i T-47.
+
+  TESTS: `tests/test_warehouse_metadata_codes.py` (un C100 en una
+  comparació massa gran, l'evidència a l'Explorer) i
+  `tests/test_warehouse_seed.py`.
+
+
+DECISIÓ T-49: el magatzem s'omple execució a execució
+Data: desembre 2026
+Responsable: Joan
+Estat: Fet
+
+  MOTIU: cada execució tenia el seu magatzem (`run_<id>.duckdb`), i la
+  interfície només en veia una. Per veure-les totes, calia ajuntar-les en
+  una carpeta nova i tornar a llegir-les totes a cada execució nova.
+
+  DECISIÓ:
+  - Un sol magatzem, `data/warehouse/hf_changes.duckdb`. La capa
+    `models/history/` (`hist_*`) és incremental: un `dbt build` hi afegeix
+    les files de l'execució de `run_dir`, amb el seu `run_id`, o les
+    substitueix si ja hi eren (delete+insert per `run_id`). Ni un
+    `--full-refresh` no la buida.
+  - La mostra actual (`int_eligibility_report`) té una fila per dataset, la
+    de l'execució que en sap més: primer les classificades i, entre
+    aquestes, la més recent. Les versions, els codis i els estats d'un
+    dataset surten de la mateixa execució (`int_versions`,
+    `int_change_classification`, `int_comparison_status`...). Tota la resta
+    del magatzem llegeix aquests models.
+  - De les execucions del motor antic (fins a run_9: sense
+    `comparison_status.csv` o amb comparacions per taula) només es llegeix
+    la mostra (variable `phases`). Els seus elegibles no tenen versions
+    comparables: queden fora fins que `reprocess_runs.py` els torna a
+    passar per les Fases 0-2 en una carpeta nova (run_14).
+  - Els reports antics tenen uns altres noms de fitxer i uns altres motius
+    de rebuig. El filtre on s'atura cada dataset es dedueix de les marques
+    de versió.
+  - Si una execució s'atura a la Fase 2, `reprocess_runs.py --unfinished`
+    torna a mirar els datasets que no va acabar (run_15).
+  - `build_warehouse.py --run-dir` afegeix una execució;
+    `--rebuild` el torna a fer amb totes, i substitueix l'anterior en
+    acabar. `run_pipeline.py` hi afegeix cada execució nova, menys les
+    proves amb `--max-scanned`, que no són una mostra de tota la població.
+
+  ALTERNATIVES DESCARTADES:
+  - Ajuntar totes les carpetes en una de nova (`accumulate_runs.py`): cada
+    execució nova obligava a tornar a llegir-les totes, i la carpeta
+    ajuntada era una còpia de les dades.
+  - Un snapshot de dbt: guarda els canvis d'una mateixa font al llarg del
+    temps, i aquí cada execució és una font diferent.
+
+  RISCOS:
+  - Un dataset que surt en dues execucions es compta un cop: la mostra és
+    la unió de les mostres aleatòries, no una mostra de 2.000.
+  - `downloads` és el del dia de l'execució d'on surt cada dataset
+    (`snapshot_date`).
+
+  TESTS: `tests/test_warehouse_history.py` (amb dbt: guanya la més
+  recent, una classificada guanya un error, els elegibles antics queden
+  fora, els motius antics, les versions segueixen l'execució triada,
+  tornar a carregar no canvia res) i `tests/test_run_pipeline.py`.
+
+
+DECISIÓ T-50: la interfície, en anglès, en quatre pàgines i publicada
+Data: desembre 2026
+Responsable: Joan
+Estat: Fet
+
+  MOTIU: el director i els assessors han de poder consultar les dades sense
+  instal·lar res, i la interfície tenia massa pàgines.
+
+  DECISIÓ:
+  - Quatre pàgines, en anglès: Home (només les xifres clau), Versions
+    (l'estrella de les versions), Datasets (la dels datasets) i Explorer.
+    Versions i Datasets es construeixen a partir d'un model de l'estrella
+    (`ui/star.py`): un filtre per dimensió (els atributs es combinen amb
+    AND), gràfics en el temps (x = data de creació o del commit), barres
+    per qualsevol atribut i la taula de fets, amb mitjanes per a les
+    mesures grans i sumes per a les additives.
+  - L'Explorer cerca al magatzem i pagina: no carrega mai la llista
+    sencera.
+  - Es publica només la capa gold (`src/export_star.py`): un DuckDB de 10 MB
+    i un zip amb un CSV per taula, que es poden descarregar.
+  - La pàgina publicada (`web/`, Vercel) executa la mateixa interfície al
+    navegador amb stlite (Streamlit sobre Pyodide), sense servidor. Les
+    adreces de cada pàgina (`/versions`...) porten a la mateixa pàgina.
+
+  ALTERNATIVES DESCARTADES: un servidor de Streamlit, que Vercel no pot
+  tenir encès (només serveix fitxers i funcions curtes); i reescriure la
+  interfície en JavaScript, que serien dues interfícies a mantenir.
+
+  RISCOS: la primera càrrega baixa Pyodide (uns 15 s). Les files i
+  columnes de cada versió només les tenen les execucions de run_12 en
+  endavant, i la data de creació no es té per a tots els datasets.
+
+  TESTS: `tests/test_ui.py` (les quatre pàgines amb `AppTest`) i
+  `tests/test_export_star.py`.
+
+
 ================================================================================
 BLOC 4 — DECISIONS D'ABAST
 ================================================================================
