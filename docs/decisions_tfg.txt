@@ -2427,6 +2427,64 @@ Estat: Fet
   TESTS: `tests/test_figures.py`.
 
 
+DECISIÓ T-52: el Criteri B no demana branques
+Data: desembre 2026
+Responsable: Joan + Director (el director va preguntar si calien)
+Estat: Fet al codi; pendent d'una execució nova
+
+  MOTIU: el requisit de ≥2 branques venia de la definició inicial (ME2,
+  "a partir de les etiquetes i les branques") i feia de primer filtre
+  barat, però no forma part de la definició de versió: les versions del
+  Criteri B són les sessions dels commits de la branca principal, i la
+  segona branca no es mira mai. Estudi de desembre de 2026 (només
+  lectura a l'API, fora de `data/`):
+  - Mostra aleatòria (llavor 42) de 600 datasets aturats al filtre 1 a
+    run_10–run_13; 596 vàlids. Amb els passos 2 i 3 tal com són, el 68%
+    té dades tabulars a la versió actual, i el 10,1% (60; IC 95% Wilson
+    7,9–12,7%) té commits tabulars en ≥2 sessions de 6 h. Amb 24 h, el
+    8,4% (50). Fins ara, els elegibles eren el 0,42% dels classificats.
+  - Comparant amb el motor les dues últimes sessions de 17 d'aquests
+    datasets (24 h): 7 parells comparats, 6 amb canvis (C421/C422, C221,
+    C322, C410, C530...); la resta, `mixed_columns` (10) o `too_large`
+    (3). Són versions reals, no pujades repetides.
+  - La segona branca dels 49 elegibles B de les 14 execucions gairebé
+    mai és una versió del dataset: 24 són datasets de LeRobot amb la
+    branca de còpia que deixa la conversió de format (`v1.4`, `v1.6`,
+    `v2.0`, `v2.1`), 4 tenen la branca `script` del Hub, 4 una branca per
+    configuració d'experiment, i la resta, branques de PR, `raw` o
+    `backup`. Només 5 en tenen una amb nom de versió (`v1`, `v2.0`,
+    `original-v1`). El requisit esbiaixava el Criteri B cap a la
+    robòtica: entre els 60 nous, només 3 ho són.
+
+  DECISIÓ: `eligibility_criterion` ja no rep les branques, i el pas 1 de
+  `classify_dataset` (`list_repo_refs`) ja no filtra: compta els tags per
+  al Criteri A i les branques per al report. Només `--tags-only` atura
+  al pas 1 els datasets amb menys de 2 tags (motiu `no_tags`). El motiu
+  `no_version_marks` es manté per a les execucions anteriors.
+
+  EFECTES:
+  - La Fase 0 és molt més cara: gairebé tota la mostra demana la llista
+    de fitxers, i dos terços es clonen. Cal mesurar-ho a la primera
+    execució nova (`duration_eligibility_s`).
+  - Les execucions fins a run_15 van aturar 22.310 datasets al filtre 1:
+    amb el criteri nou, d'aquests no se sap si són elegibles. Barrejar-les
+    amb les noves al magatzem compartit (T-49) dona una proporció
+    d'elegibles que no és la de cap dels dos criteris. Pendent de
+    decidir: reprocessar la Fase 0 d'aquells datasets, o separar les
+    execucions per criteri al magatzem.
+  - `bare_clone` no reintenta: amb molts fils, el límit de l'API fa
+    fallar els clons, i un clon fallit no compta cap commit (el report no
+    ho distingeix de "no hi ha prou commits"). A l'estudi, amb 8 fils, va
+    passar a partir del dataset 150.
+
+  ALTERNATIVES DESCARTADES: mantenir el filtre pel cost. Era barat, però
+  deixava fora uns 9 de cada 10 datasets amb versions reals, i els que
+  hi entraven no eren representatius.
+
+  TESTS: `tests/test_eligibility_scan.py` (`TestEligibilityCriterion`,
+  `TestClassifyDatasetFilters`).
+
+
 ================================================================================
 BLOC 4 — DECISIONS D'ABAST
 ================================================================================
@@ -2764,6 +2822,10 @@ PRÒXIMES DECISIONS PENDENTS
     els passos són al `README.md`, secció «Per a MLEvol».
 [ ] Tornar a executar `validate_census_income.py` després de T-43 per
     confirmar l'efecte als C5xx (`docs/architecture.md`, secció 14.2).
+[ ] Llindar de les sessions a 24 h (decisió del director, el que fa
+    servir MLEvol): el codi encara té `MIN_SUBSTANTIVE_GAP_HOURS = 6.0`.
+[ ] Execució nova amb T-52, i decidir com conviu amb les anteriors al
+    magatzem (reprocessar la Fase 0 o separar-les per criteri).
 [x] Validar l'extractibilitat mecànica del motor de diffing contra el
     ground truth del Census Income (US-304, redefinida) — FET sobre D1-D7
     (D8/D9 fora d'abast, no HF, vegeu T-07): D3/D4 encaixen EXACTAMENT amb

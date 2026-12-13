@@ -10,19 +10,22 @@ treballa sobre una mostra.
    sencera a memòria. Del mateix llistat surten les metadades de cada dataset
    de la mostra (`listing_metadata`: data de creació, llicència i
    descàrregues), que queden al report.
-2. **Elegibilitat** (`classify_dataset`), en tres filtres, del més barat al
-   més car; un dataset que no passa un filtre ja no arriba al següent:
-   1. Té >=2 tags o >=2 branques? Una crida a l'API (`list_repo_refs`).
-   2. La versió actual té algun fitxer de dades tabular? Una crida a l'API
+2. **Elegibilitat** (`classify_dataset`), en dos filtres, del més barat al
+   més car; un dataset que no passa un filtre ja no arriba al següent. Abans,
+   una crida a l'API (`list_repo_refs`) compta els tags, que fan falta per al
+   Criteri A, i les branques, que queden al report; no filtra (decisió T-52).
+   1. La versió actual té algun fitxer de dades tabular? Una crida a l'API
       (`read_current_version`) que dona la llista de fitxers, sense clonar
       res. Dels `.json` i `.jsonl` se'n llegeix el principi
       (`json_documents`): els que són documents, i no taules, no són dades.
       D'aquí surten també quina part dels fitxers de dades són tabulars
       (`tabular_file_share`).
-   3. Els commits toquen dades tabulars prou vegades?
+   2. Els commits toquen dades tabulars prou vegades?
       - Criteri A: >=2 tags i >=2 commits que toquen dades tabulars; o
-      - Criteri B: >=2 branques i commits que toquen dades tabulars
-        repartits en >=2 sessions de treball (separades per més de 6 hores).
+      - Criteri B: commits que toquen dades tabulars repartits en >=2
+        sessions de treball (separades per més de 6 hores), a la branca
+        principal. No cal cap branca més: les versions surten de les
+        sessions de `main`.
       Per saber quins fitxers toca cada commit es fa un clon de git sense
       contingut i limitat als últims commits (`bare_clone`), i `git show`
       en local, sense crides a l'API.
@@ -133,7 +136,9 @@ DEFAULT_MIN_DISTRIBUTION_DISTANCE = DEFAULT_CONFIG.c530_min_distance
 ELIGIBILITY_REASONS = {
     "A": "Criteri A: tags>=2 i >=2 commits amb dades tabulars",
     "B": f"Criteri B: commits amb dades tabulars en >=2 sessions (separades >{MIN_SUBSTANTIVE_GAP_HOURS}h)",
+    # El filtre de les marques de versió fins a T-52: ja no s'escriu, però és el de les execucions anteriors.
     "no_version_marks": "no elegible: menys de 2 tags i menys de 2 branques",
+    "no_tags": "no elegible: menys de 2 tags (--tags-only, només el Criteri A)",
     "no_tabular_files": "no elegible: cap fitxer de dades tabular a la versió actual",
     "no_tabular_commits": "no elegible: no hi ha prou commits amb dades tabulars",
 }
@@ -350,7 +355,8 @@ def classify_dataset(dataset_id: str, tags_only: bool = False, metadata: dict | 
 
     Passos, del més barat al més car (si un falla, el dataset no és elegible i
     no es fa cap pas més):
-      1. `list_repo_refs`: ha de tenir >=2 tags o >=2 branques.
+      1. `list_repo_refs`: quants tags i branques té. No filtra: els tags fan falta per al Criteri A,
+         i les branques només queden al report. Amb `tags_only`, sense 2 tags s'atura aquí.
       2. `read_current_version`: la versió actual ha de tenir algun fitxer de
          dades tabular (`tabular_file_share` > 0). Abans, `json_documents`
          mira el principi dels JSON: els documents no són dades, ni aquí ni
@@ -400,9 +406,9 @@ def classify_dataset(dataset_id: str, tags_only: bool = False, metadata: dict | 
         n_tags, n_branches = len(refs.tags or []), len(refs.branches or [])
         result["num_tags"], result["num_branches"] = n_tags, n_branches
 
-        # Pas 1: sense 2 marques de versió (tags o branques), no hi ha res a comparar.
-        if n_tags < 2 and (tags_only or n_branches < 2):
-            result["eligibility_reason"] = ELIGIBILITY_REASONS["no_version_marks"]
+        # Pas 1: les branques no filtren (T-52). Només amb `tags_only` cal tenir 2 tags.
+        if tags_only and n_tags < 2:
+            result["eligibility_reason"] = ELIGIBILITY_REASONS["no_tags"]
             return result
 
         # Pas 2: quins fitxers té la versió actual i quina part de les dades és tabular, més les
@@ -426,7 +432,7 @@ def classify_dataset(dataset_id: str, tags_only: bool = False, metadata: dict | 
         with bare_clone(dataset_id) as clone_dir:
             tabular = find_tabular_commits(commits, clone_dir, documents)
         result["num_tabular_commits"] = len(tabular)
-        criterion = eligibility_criterion(n_tags, n_branches, tabular, tags_only)
+        criterion = eligibility_criterion(n_tags, tabular, tags_only)
         if criterion is None:
             result["eligibility_reason"] = ELIGIBILITY_REASONS["no_tabular_commits"]
             return result
@@ -737,19 +743,20 @@ def find_tabular_commits(commits: list, clone_dir: str | None, documents: frozen
     return [commit for commit in commits if is_tabular_commit(commit, clone_dir, documents)]
 
 
-def eligibility_criterion(n_tags: int, n_branches: int, tabular_commits: list, tags_only: bool = False) -> str | None:
+def eligibility_criterion(n_tags: int, tabular_commits: list, tags_only: bool = False) -> str | None:
     """
-    Aplica els dos criteris d'elegibilitat, per ordre.
+    Aplica els dos criteris d'elegibilitat, per ordre. El Criteri B no demana
+    branques (decisió T-52): les seves versions són les sessions de la branca
+    principal.
 
     :param n_tags: nombre de tags del repositori.
-    :param n_branches: nombre de branques.
     :param tabular_commits: commits que toquen dades tabulars.
     :param tags_only: només permet el Criteri A.
     :return: `"A"`, `"B"` o `None` (no elegible).
     """
     if n_tags >= 2 and len(tabular_commits) >= 2:
         return "A"
-    if not tags_only and n_branches >= 2 and has_time_dispersed_substantive_commits(
+    if not tags_only and has_time_dispersed_substantive_commits(
         [getattr(c, "created_at", None) for c in tabular_commits]
     ):
         return "B"
@@ -1234,7 +1241,8 @@ def parse_args() -> argparse.Namespace:
         "--tags-only", action="store_true",
         help=(
             "Nomes permet elegibilitat via Criteri A (tags); el Criteri B mai "
-            "s'avalua. Segueix verificant els commits substantius del Criteri A."
+            "s'avalua. Els datasets amb menys de 2 tags s'aturen al primer pas. "
+            "Segueix verificant els commits substantius del Criteri A."
         ),
     )
     parser.add_argument(

@@ -213,11 +213,11 @@ Termes que defineix aquest codi:
 | **Fitxer substantiu** | Fitxer amb dades reals, no metadades ni documentació. Es decideix per la ruta i l'extensió (secció 7.3). | funció `is_substantive_path` |
 | **Fitxer de dades tabular** | Fitxer substantiu i tabular (d'un dels formats de `config/formats.toml`). És el que fa elegible un dataset i el que compara el motor. | funció `is_tabular_data_path` |
 | **Commit tabular** | Commit que modifica almenys un fitxer de dades tabular. Cal el clon per saber-ho: sense clon, no compta. | funció `is_tabular_commit` |
-| **Candidat** | Dataset de la mostra amb ≥2 tags o ≥2 branques: l'únic al qual es mira la llista de fitxers i, si té dades tabulars, els commits (secció 7.2). | funció `classify_dataset` |
+| **Candidat** | Dataset de la mostra amb algun fitxer de dades tabular a la versió actual: l'únic al qual es llisten els commits i es clona (secció 7.2). Fins a la decisió T-52, calia també tenir ≥2 tags o ≥2 branques. | funció `classify_dataset` |
 | **Sessió de treball** | Grup de commits tabulars propers en el temps: ordenats per data, en comença una de nova quan dos consecutius estan separats per **més de 6 hores**. Evita comptar com a versions diferents els 5 commits que una eina de pujada fa en 10 minuts. Hi ha una sola implementació, compartida per totes les fases. | agrupat en la funció `cluster_commit_times` |
 | **Dataset elegible** | Dataset amb ≥2 versions reals, i per tant estudiable. Criteri A o B (secció 7.2). | definit a la funció `classify_dataset` |
 | **Criteri A** | ≥2 tags i ≥2 commits tabulars. | funció `eligibility_criterion` |
-| **Criteri B** | ≥2 branques i commits tabulars repartits en ≥2 sessions. | funció `eligibility_criterion` (sessions: `has_time_dispersed_substantive_commits`) |
+| **Criteri B** | Commits tabulars de la branca principal repartits en ≥2 sessions. Fins a la decisió T-52, calien també ≥2 branques. | funció `eligibility_criterion` (sessions: `has_time_dispersed_substantive_commits`) |
 | **Versió** | Criteri A: cada tag. Criteri B: cada sessió (representada pel seu commit més recent). | extracció a `version_extractor.extract_versions_for_dataset` |
 | **Unitat de canvi** | Què es compara a la Fase 2: cada versió contra la següent. Criteri A: cada tag contra el tag següent. Criteri B: el final de cada sessió contra el final de la sessió següent. | funció `version_pairs` |
 | **Fitxer tabular** | D'un dels formats de l'execució (els de `config/formats.toml`, per defecte `.csv`, `.tsv`, `.parquet`, `.jsonl` i `.json`, o els de `--formats`) i fora de les carpetes de metadades (`meta/`...). L'únic tipus que es descarrega i es compara. Si una versió en té de més d'un format, tots formen el dataset (decisions T-36, T-42 i T-44). | es defineix a la funció `diffengine.datafiles.is_tabular_path` |
@@ -419,14 +419,17 @@ Amb 2000, el marge és ±0.51 punts.
 
 ### 7.2 Decidir l'elegibilitat (`classify_dataset`)
 
-Cada dataset de la mostra passa per tres filtres, del més barat al més
+Cada dataset de la mostra passa per tres passos, del més barat al més
 car. Si no en passa un, no és elegible, el motiu queda al report
 (`eligibility_reason`) i no es fa cap pas més.
 
-1. **Té marques de versió?** `list_repo_refs` (una crida a l'API) dona el
-   nombre de tags i de branques. Cal tenir-ne ≥2 de les unes o de les
-   altres. És el filtre que més en descarta: a `run_8`, només 29 dels
-   2.000 el van passar.
+1. **Quantes marques de versió té?** `list_repo_refs` (una crida a l'API)
+   dona el nombre de tags i de branques, que queden al report. No filtra
+   (decisió T-52): els tags fan falta per al Criteri A, i les branques no
+   intervenen en cap criteri. Només amb `--tags-only` s'atura aquí el
+   dataset que no té ≥2 tags. Fins a T-52 calia tenir ≥2 tags o ≥2
+   branques, i era el filtre que més en descartava: en les 14 execucions,
+   el 98,6% dels classificats.
 2. **La versió actual té dades tabulars?** `read_current_version` (una
    crida a l'API, uns 0,2 s, sense clonar) dona la llista de fitxers. Dels
    `.json` i `.jsonl` se'n mira el principi, per saber si són taules o
@@ -448,11 +451,21 @@ car. Si no en passa un, no és elegible, el motiu queda al report
    de dades tabular (`is_tabular_commit`, secció 7.3); un commit que només
    toca documents JSON no compta. Elegible si es compleix:
    - **Criteri A**: ≥2 tags i ≥2 commits tabulars; o
-   - **Criteri B**: ≥2 branques i els commits tabulars formen ≥2 sessions
-     (separades per més de 6 hores).
+   - **Criteri B**: els commits tabulars formen ≥2 sessions (separades
+     per més de 6 hores). Els commits són els de la branca principal, i
+     d'aquí surten també les versions de la Fase 1: per això no cal cap
+     branca més (T-52).
 
    Els commits tabulars dels elegibles no s'escriuen: `run_sampling` els
    retorna en memòria i `run_pipeline.py` els passa a la Fase 1.
+
+   **Cost.** Sense el filtre de les branques, gairebé tota la mostra demana
+   la llista de fitxers, i els que tenen dades tabulars (un 68% en l'estudi
+   de T-52) es clonen. La Fase 0 triga, doncs, molt més que abans (uns 10
+   minuts per a 2.000 datasets fins a `run_13`); la xifra nova la donarà la
+   primera execució (`duration_eligibility_s` a `funnel_summary.json`).
+   Amb molts fils alhora, el límit de l'API fa fallar els clons, i un clon
+   fallit no compta cap commit (`bare_clone` no reintenta).
 
 
 ### 7.3 Quins fitxers compten (`is_tabular_data_path`)

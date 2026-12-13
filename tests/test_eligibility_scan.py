@@ -20,6 +20,8 @@ import pytest
 
 import eligibility_scan as es
 
+REAL_BARE_CLONE = es.bare_clone
+
 
 class _FakeSibling:
     def __init__(self, rfilename):
@@ -66,6 +68,14 @@ def _json_prefixes(monkeypatch, prefixes: dict[str, bytes]):
     calls = []
     monkeypatch.setattr(es, "read_prefix", lambda ds, path: calls.append(path) or prefixes[path])
     return calls
+
+
+@pytest.fixture(autouse=True)
+def _no_commit_listing(monkeypatch):
+    # Sense el filtre de les branques (T-52), gairebé tots els datasets arriben al pas 3: cap test no
+    # llista commits ni clona de debò. Els que en necessiten els substitueixen.
+    monkeypatch.setattr(es, "list_repo_commits", lambda **kw: iter([]))
+    monkeypatch.setattr(es, "bare_clone", _no_git_clone)
 
 
 @pytest.fixture(autouse=True)
@@ -381,24 +391,31 @@ class TestFindTabularCommits:
 
 class TestEligibilityCriterion:
     def test_criterion_a_needs_two_tags_and_two_tabular_commits(self):
-        assert es.eligibility_criterion(2, 1, [_FakeCommit("a"), _FakeCommit("b")]) == "A"
-        assert es.eligibility_criterion(2, 1, [_FakeCommit("a")]) is None
+        assert es.eligibility_criterion(2, [_FakeCommit("a"), _FakeCommit("b")]) == "A"
+        assert es.eligibility_criterion(2, [_FakeCommit("a")]) is None
 
     def test_criterion_b_needs_two_sessions(self):
         base = datetime(2026, 1, 1, 12, 0, 0)
         gap = timedelta(hours=es.MIN_SUBSTANTIVE_GAP_HOURS + 1)
         two_sessions = [_FakeCommit("a", created_at=base), _FakeCommit("b", created_at=base - gap)]
         one_session = [_FakeCommit("a", created_at=base), _FakeCommit("b", created_at=base - timedelta(minutes=5))]
-        assert es.eligibility_criterion(0, 2, two_sessions) == "B"
-        assert es.eligibility_criterion(0, 2, one_session) is None
-        assert es.eligibility_criterion(0, 2, two_sessions, tags_only=True) is None
+        assert es.eligibility_criterion(0, two_sessions) == "B"
+        assert es.eligibility_criterion(0, one_session) is None
+        assert es.eligibility_criterion(0, two_sessions, tags_only=True) is None
+
+    def test_one_tag_and_two_sessions_is_criterion_b(self):
+        # Un sol tag no fa el Criteri A, però les sessions sí que fan el B (T-52).
+        base = datetime(2026, 1, 1, 12, 0, 0)
+        gap = timedelta(hours=es.MIN_SUBSTANTIVE_GAP_HOURS + 1)
+        two_sessions = [_FakeCommit("a", created_at=base), _FakeCommit("b", created_at=base - gap)]
+        assert es.eligibility_criterion(1, two_sessions) == "B"
 
     def test_the_gap_between_sessions_is_read_on_every_call(self, monkeypatch):
         base = datetime(2026, 1, 1, 12, 0, 0)
         commits = [_FakeCommit("a", created_at=base), _FakeCommit("b", created_at=base - timedelta(hours=12))]
-        assert es.eligibility_criterion(0, 2, commits) == "B"
+        assert es.eligibility_criterion(0, commits) == "B"
         monkeypatch.setattr(es, "MIN_SUBSTANTIVE_GAP_HOURS", 24.0)
-        assert es.eligibility_criterion(0, 2, commits) is None
+        assert es.eligibility_criterion(0, commits) is None
 
 
 class TestFormatsFile:
@@ -495,6 +512,11 @@ class TestTabularFileShare:
 
 
 class TestBareClone:
+    @pytest.fixture(autouse=True)
+    def _real_bare_clone(self, monkeypatch, _no_commit_listing):
+        # Aquí es prova el clon de debò (amb `subprocess.run` substituït).
+        monkeypatch.setattr(es, "bare_clone", REAL_BARE_CLONE)
+
     def test_clones_without_content_and_only_the_recent_history(self, monkeypatch):
         captured = []
         monkeypatch.setattr(es.subprocess, "run", lambda args, **kw: captured.append(args) or _FakeCompletedProcess())
@@ -633,18 +655,31 @@ class _FakeCompletedProcess:
 class TestClassifyDatasetFilters:
     """Els tres filtres de `classify_dataset`, del més barat al més car."""
 
-    def test_without_two_tags_or_branches_nothing_else_is_queried(self, monkeypatch, tmp_path):
-        monkeypatch.setattr(es, "list_repo_refs", lambda **kw: _FakeRefs(tags=["v1"], branches=["main"]))
+    def test_tags_only_without_two_tags_nothing_else_is_queried(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(es, "list_repo_refs", lambda **kw: _FakeRefs(tags=["v1"], branches=["main", "dev"]))
         files_calls = _current_files(monkeypatch, ["data/train.csv"])
         monkeypatch.setattr(es, "list_repo_commits", lambda **kw: (_ for _ in ()).throw(AssertionError("no")))
         monkeypatch.setattr(es, "FAILURES_LOG_PATH", str(tmp_path / "failures.csv"))
 
-        result = es.classify_dataset("org/ds")
+        result = es.classify_dataset("org/ds", tags_only=True)
 
         assert result["eligible"] is False
-        assert result["eligibility_reason"] == es.ELIGIBILITY_REASONS["no_version_marks"]
+        assert result["eligibility_reason"] == es.ELIGIBILITY_REASONS["no_tags"]
         assert files_calls == []
         assert (result["num_data_files"], result["created_at"], result["downloads"]) == (None, None, None)
+
+    def test_a_single_branch_and_no_tags_does_not_stop_the_dataset(self, monkeypatch, tmp_path):
+        # Les branques ja no filtren (T-52): es mira igualment la versió actual i els commits.
+        monkeypatch.setattr(es, "list_repo_refs", lambda **kw: _FakeRefs(branches=["main"]))
+        files_calls = _current_files(monkeypatch, ["data/train.csv"])
+        commit_calls = []
+        monkeypatch.setattr(es, "list_repo_commits", lambda **kw: commit_calls.append(kw["repo_id"]) or iter([]))
+
+        result = es.classify_dataset("org/ds")
+
+        assert files_calls == ["org/ds"] and commit_calls == ["org/ds"]
+        assert result["num_branches"] == 1
+        assert result["eligibility_reason"] == es.ELIGIBILITY_REASONS["no_tabular_commits"]
 
     def test_without_tabular_files_there_is_no_commit_listing_nor_clone(self, monkeypatch, tmp_path):
         monkeypatch.setattr(es, "list_repo_refs", lambda **kw: _FakeRefs(tags=["v1", "v2"]))
@@ -800,8 +835,8 @@ class TestClassifyDatasetResultShape:
 
     def test_tags_only_never_eligible_via_criteria_b(self, monkeypatch, tmp_path):
         # tags<2 amb tags_only=True: el Criteri B mai pot aplicar-se en
-        # aquest mode, així que ni s'ha d'entrar al bucle de commits
-        # (list_repo_commits no s'hauria de cridar).
+        # aquest mode, així que el dataset s'atura al pas 1, tingui les
+        # branques que tingui (list_repo_commits no s'hauria de cridar).
         monkeypatch.setattr(es, "list_repo_refs", lambda **kw: _FakeRefs(branches=["main", "dev"]))
         monkeypatch.setattr(
             es, "list_repo_commits",
@@ -852,13 +887,13 @@ class TestClassifyDatasetResultShape:
         assert result["status"] == "error"
         assert result["eligible"] is False
 
-    def test_eligible_via_branches_requires_time_dispersed_substantive_commits(
+    def test_eligible_via_sessions_with_a_single_branch(
         self, monkeypatch, tmp_path
     ):
-        # >=2 branches amb >=2 commits substantius separats per >=24h (llindar
-        # per defecte, vegeu MIN_SUBSTANTIVE_GAP_HOURS) -> elegible via Criteri B.
+        # Només `main`, sense tags, i commits tabulars separats per més del
+        # llindar (MIN_SUBSTANTIVE_GAP_HOURS) -> elegible via Criteri B (T-52).
         now = datetime(2026, 1, 1, 12, 0, 0)
-        monkeypatch.setattr(es, "list_repo_refs", lambda **kw: _FakeRefs(branches=["main", "dev"]))
+        monkeypatch.setattr(es, "list_repo_refs", lambda **kw: _FakeRefs(branches=["main"]))
         monkeypatch.setattr(
             es, "list_repo_commits",
             lambda **kw: iter([
@@ -876,14 +911,15 @@ class TestClassifyDatasetResultShape:
         assert result["eligible"] is True
         assert result["eligibility_reason"].startswith("Criteri B")
 
-    def test_branches_with_substantive_commits_clustered_in_time_are_not_eligible(
+    def test_substantive_commits_clustered_in_time_are_not_eligible(
         self, monkeypatch, tmp_path
     ):
         # Patró LeRobot: desenes de commits substantius (segons la
         # heurística de títol) però tots dins d'una única sessió de pujada
-        # de pocs minuts -> NO elegible via Criteri B (US-108).
+        # de pocs minuts -> NO elegible via Criteri B (US-108), encara que
+        # tingui més d'una branca.
         now = datetime(2026, 1, 1, 12, 0, 0)
-        monkeypatch.setattr(es, "list_repo_refs", lambda **kw: _FakeRefs(branches=["main", "dev"]))
+        monkeypatch.setattr(es, "list_repo_refs", lambda **kw: _FakeRefs(branches=["main", "v2.0"]))
         monkeypatch.setattr(
             es, "list_repo_commits",
             lambda **kw: iter([
@@ -1115,7 +1151,7 @@ class TestTabularCommitsFromPhase0:
         # Commits amb dades, però tots en una sola sessió i sense tags: no és elegible.
         now = datetime(2026, 1, 1, 12, 0, 0)
         commits = [_FakeCommit(f"Add episode {i}", created_at=now - timedelta(minutes=i)) for i in range(5)]
-        monkeypatch.setattr(es, "list_repo_refs", lambda **kw: _FakeRefs(branches=["main", "dev"]))
+        monkeypatch.setattr(es, "list_repo_refs", lambda **kw: _FakeRefs(branches=["main"]))
         monkeypatch.setattr(es, "list_repo_commits", lambda **kw: commits)
         _files_by_title(monkeypatch)
         monkeypatch.setattr(es, "FAILURES_LOG_PATH", str(tmp_path / "failures.csv"))
