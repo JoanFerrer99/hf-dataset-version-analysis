@@ -1,9 +1,14 @@
 """
-Test de fum de la interfície (`ui/`): un magatzem construït amb dbt a partir de
-la fixture sintètica (`tests/fixtures/run_sample/`), i cada pàgina renderitzada
-amb `streamlit.testing.v1.AppTest`, sense navegador ni xarxa.
+Tests de la interfície (`ui/`), amb un magatzem construït amb dbt a partir de la
+fixture sintètica (`tests/fixtures/run_sample/`). Les pàgines es renderitzen amb
+`streamlit.testing.v1.AppTest`, sense navegador ni xarxa.
+
+La fixture té 12 datasets, 3 d'elegibles (org/tags-a i org/tags-c pel Criteri A,
+org/sessions-b pel B), 7 versions i 4 comparacions: 3 de fetes, totes amb
+canvis, i la d'org/tags-c, massa gran.
 """
 
+import json
 import os
 
 import pytest
@@ -12,87 +17,46 @@ from streamlit.testing.v1 import AppTest
 
 import build_warehouse as bw
 
-APP = os.path.join(bw.REPO_ROOT, "ui", "app.py")
-PAGES = ["app_pages/home.py", "app_pages/sampling.py", "app_pages/versions.py", "app_pages/coverage.py",
-         "app_pages/changes.py", "app_pages/explorer.py"]
+UI = os.path.join(bw.REPO_ROOT, "ui")
+APP = os.path.join(UI, "app.py")
+PAGES = ["app_pages/home.py", "app_pages/versions.py", "app_pages/datasets.py", "app_pages/explorer.py"]
 
 
 @pytest.fixture
-def app(warehouse, monkeypatch):
-    """L'aplicació, apuntant al magatzem de la fixture; la connexió en memòria cau es buida a cada test."""
+def ui(warehouse, monkeypatch):
+    """Els mòduls de `ui/` importables, apuntant al magatzem de la fixture; la memòria cau es buida a cada test."""
     monkeypatch.setenv("WAREHOUSE_PATH", warehouse)
+    monkeypatch.syspath_prepend(UI)
     st.cache_resource.clear()
-    yield AppTest.from_file(APP, default_timeout=30)
+    st.cache_data.clear()
+    yield
     st.cache_resource.clear()
+    st.cache_data.clear()
 
 
-def _components(app) -> dict:
-    """Els components HTML (CCv2) dibuixats al cos de la pàgina: nom -> les dades que ha rebut cada un, en ordre."""
-    import json
-
-    found = {}
-    for element in app.main.children.values():
-        if getattr(element, "type", None) == "bidi_component":
-            found.setdefault(element.proto.component_name, []).append(json.loads(element.proto.json))
-    return found
+@pytest.fixture
+def app(ui):
+    """L'aplicació."""
+    return AppTest.from_file(APP, default_timeout=30)
 
 
-def test_home_shows_the_key_figures_of_the_run(app):
-    app.run()
-
-    assert not app.exception
-    figures, highlights = (component["cards"] for component in _components(app)["hf_cards"])
-    assert {card["label"]: card["value"] for card in figures} == {
-        "Datasets de la mostra": "12", "Elegibles": "3", "Comparacions fetes": "3 de 4", "Canvis detectats": "7"}
-    # Fixture: cada codi surt en una sola comparació; les 3 fetes tenen algun canvi;
-    # org/tags-c no s'ha pogut comparar (dataset massa gran); org/tags-a té 5 dels 7 canvis.
-    assert [(card["label"], card["value"], card["target"]) for card in highlights] == [
-        ("Codi a més comparacions", "C221", "Canvis"),
-        ("Comparacions amb algun canvi", "100,0 %", "Canvis"),
-        ("Comparacions que no s'han pogut fer", "1 de 4", "Cobertura"),
-        ("Dataset amb més canvis", "5", "Explorador"),
-    ]
-    assert "org/tags-a" in highlights[3]["hint"]
-    assert app.dataframe[0].value.shape[0] == 15  # la taxonomia, plegada
+@pytest.fixture
+def data(ui):
+    import data
+    return data
 
 
-def test_the_shell_draws_the_navigation_and_the_page_header(app):
-    # Una execució normal (no `switch_page`) passa per app.py: navegació, capçalera i filtres.
-    app.run()
-
-    components = _components(app)
-    nav, header = components["hf_nav"][0], components["hf_header"][0]
-    assert [page["title"] for page in nav["pages"]] == ["Inici", "Mostreig i elegibilitat", "Versions", "Cobertura",
-                                                        "Canvis", "Explorador"]
-    assert nav["active"] == "Inici"
-    assert "run_sample" in nav["badge"]
-    assert header["title"] == "Inici"
-    assert not app.sidebar.children  # sense barra lateral: la navegació nativa està amagada
+@pytest.fixture
+def star(ui):
+    import star
+    return star
 
 
-@pytest.mark.parametrize("page", PAGES)
-def test_every_page_renders_without_errors(app, page):
-    app.run()
-    app.switch_page(page).run()
+@pytest.fixture
+def shell(ui):
+    import shell
+    return shell
 
-    assert not app.exception
-    assert app.markdown
-
-
-def test_a_missing_warehouse_shows_how_to_build_it(monkeypatch, tmp_path):
-    monkeypatch.setenv("WAREHOUSE_PATH", str(tmp_path / "missing.duckdb"))
-    st.cache_resource.clear()
-
-    app = AppTest.from_file(APP, default_timeout=30).run()
-
-    assert not app.exception
-    assert "build_warehouse.py" in app.error[0].value
-
-
-# ---------------------------------------------------------------------------
-# Contingut de cada pàgina, amb el magatzem de la fixture (12 datasets, 3 elegibles:
-# org/tags-a i org/tags-c pel Criteri A, org/sessions-b pel B; 4 comparacions, 7 canvis)
-# ---------------------------------------------------------------------------
 
 def _page(app, page, **state):
     """Obre una pàgina amb els filtres (o altres valors de `st.session_state`) ja triats."""
@@ -103,198 +67,213 @@ def _page(app, page, **state):
     return app
 
 
-def test_sampling_page_shows_the_funnel_and_both_criteria(app):
-    _page(app, "app_pages/sampling.py")
-
-    assert app.dataframe[0].value["Hi arriben"].tolist() == [12, 10, 6, 4, 3]
-    assert {m.label: m.value for m in app.metric} == {
-        "Criteri A: tags": "2", "Criteri B: sessions de commits": "1",
-        "Elegible": "3", "Restringit (403)": "1", "No elegible": "8"}
-    by_downloads = app.dataframe[-1].value
-    assert by_downloads.loc["Elegible"].sum() == 3 and by_downloads.loc["Restringit (403)", "Many"] == 1
+def _metrics(app) -> dict:
+    return {m.label: m.value for m in app.metric}
 
 
-def test_versions_page_lists_every_version_with_its_commit_link(app):
-    _page(app, "app_pages/versions.py")
-
-    versions = app.dataframe[0].value
-    assert len(versions) == 7
-    assert versions["commit_url"].str.startswith("https://huggingface.co/datasets/").all()
-
-
-def test_versions_page_shows_the_measures_of_each_version_and_the_bands(app):
-    _page(app, "app_pages/versions.py", filter_datasets=["org/tags-a"])
-
-    measures = app.dataframe[1].value
-    assert measures["differences"].tolist() == ["first_version", "C221+C421", "C222+C223+C510"]
-    assert measures["position_label"].tolist() == ["Primera", "Intermèdia", "Última"]
-    assert measures["n_rows"].tolist() == [100, 120, 120] and measures["n_columns"].tolist() == [5, 6, 5]
-    assert measures["conception_days"].isna().tolist() == [True, False, False]
-    assert measures["lifespan_days"].isna().tolist() == [False, False, True]
-    bands = app.dataframe[-1].value
-    assert bands["downloads_band"].tolist() == ["Many"]
-
-
-def test_filters_restrict_the_data_and_are_kept_across_pages(app):
-    _page(app, "app_pages/versions.py", filter_criteria=["B"])
-    assert set(app.dataframe[0].value["dataset_id"]) == {"org/sessions-b"}
-
-    _page(app, "app_pages/home.py")
-    _page(app, "app_pages/versions.py")
-    assert set(app.dataframe[0].value["dataset_id"]) == {"org/sessions-b"}
-
-
-def test_changes_page_applies_the_perspective_filter(app):
-    _page(app, "app_pages/changes.py", filter_perspectives=["Rows Set"])
-
-    frequency = app.dataframe[0].value
-    assert frequency["code"].tolist() == ["C410", "C421", "C422"]
-    assert frequency["n_units"].tolist() == [0, 1, 0]
-
-
-def test_explorer_drills_down_from_a_dataset_to_its_codes(app):
-    _page(app, "app_pages/explorer.py", explorer_dataset="org/tags-a", explorer_unit=1)
-
-    units, changes = app.dataframe[0].value, app.dataframe[1].value
-    assert units["label_to"].tolist() == ["v1.1", "v2.0"]
-    assert changes["code"].tolist() == ["C222", "C223", "C510"]
-    assert units["n_files_to"].tolist() == [2, 2]
-
-
-def test_explorer_says_why_a_comparison_has_no_codes(app):
-    _page(app, "app_pages/explorer.py", explorer_dataset="org/tags-c")
-
-    assert "no s'ha pogut fer" in app.info[0].value
+def _components(app) -> dict:
+    """Els components HTML (CCv2) dibuixats al cos de la pàgina: nom -> les dades que ha rebut cada un, en ordre."""
+    found = {}
+    for element in app.main.children.values():
+        if getattr(element, "type", None) == "bidi_component":
+            found.setdefault(element.proto.component_name, []).append(json.loads(element.proto.json))
+    return found
 
 
 # ---------------------------------------------------------------------------
-# ui/data.py: sense filtres, el mateix que els marts
+# L'aplicació i la pàgina d'inici
 # ---------------------------------------------------------------------------
 
-@pytest.fixture
-def ui_data(warehouse, monkeypatch):
-    monkeypatch.setenv("WAREHOUSE_PATH", warehouse)
-    monkeypatch.syspath_prepend(os.path.join(bw.REPO_ROOT, "ui"))
-    st.cache_resource.clear()
-    import data
-    yield data
-    st.cache_resource.clear()
+@pytest.mark.parametrize("page", PAGES)
+def test_every_page_renders_without_errors(app, page):
+    app.run()
+    _page(app, page)
 
 
-def test_code_frequency_without_filters_is_the_mart(ui_data):
-    computed = ui_data.code_frequency().set_index("code")
-    mart = ui_data._query("select * from mart_code_frequency").set_index("code")
-
-    for column in ("n_changes", "n_units", "n_datasets", "share_of_compared_units"):
-        assert computed[column].fillna(-1).tolist() == mart[column].fillna(-1).tolist(), column
-
-
-def test_changes_by_quarter_without_filters_is_the_mart(ui_data):
-    keys = ["year_quarter", "perspective"]
-    computed = ui_data.changes_by_quarter().sort_values(keys).reset_index(drop=True)
-    mart = ui_data._query("select * from mart_changes_by_quarter").sort_values(keys).reset_index(drop=True)
-
-    assert computed[keys + ["n_changes", "n_units"]].values.tolist() == mart[keys + ["n_changes", "n_units"]].values.tolist()
-
-
-def test_conditions_only_use_the_filters_that_apply(ui_data):
-    import filters
-
-    selected = filters.Filters(datasets=("org/a",), criteria=("A", "B"), perspectives=("Rows Set",))
-
-    assert ui_data._conditions(None, dataset="d") == ("true", [])
-    assert ui_data._conditions(selected, criterion="c") == ("c in (?, ?)", ["A", "B"])
-    assert ui_data._conditions(selected, dataset="d", perspective="p") == (
-        "d in (?) and p in (?)", ["org/a", "Rows Set"])
-
-
-def test_the_filter_bar_says_how_many_filters_are_active(app):
-    app.session_state["filter_criteria"] = ["B"]
-    app.session_state["filter_perspectives"] = ["Rows Set"]
+def test_the_shell_draws_the_navigation_and_the_page_header(app):
+    # Una execució normal (no `switch_page`) passa per app.py: navegació i capçalera.
     app.run()
 
     assert not app.exception
-    labels = [element.label for element in app.main.children.values() if getattr(element, "type", None) == "expander"]
-    assert labels[0] == "Filtres (2 actius)"
+    nav, header = _components(app)["hf_nav"][0], _components(app)["hf_header"][0]
+    assert [page["title"] for page in nav["pages"]] == ["Home", "Versions", "Datasets", "Explorer"]
+    assert nav["active"] == header["title"] == "Home"
+    assert "run_sample" in nav["badge"]
+    assert not app.sidebar.children  # sense barra lateral: la navegació nativa està amagada
+
+
+def test_home_shows_only_the_key_figures(app):
+    app.run()
+
+    (cards,) = _components(app)["hf_cards"]
+    assert {card["label"]: card["value"] for card in cards["cards"]} == {
+        "Datasets sampled": "12", "Eligible datasets": "3", "Versions": "7", "Comparisons with changes": "3"}
+    assert not app.dataframe
+
+
+def test_a_missing_warehouse_shows_how_to_build_it(app, monkeypatch, tmp_path):
+    monkeypatch.setenv("WAREHOUSE_PATH", str(tmp_path / "missing.duckdb"))
+
+    app.run()
+
+    assert not app.exception
+    assert "build_warehouse.py --rebuild" in app.error[0].value
+
+
+def test_the_published_site_links_to_the_data_files(app, monkeypatch):
+    import downloads
+
+    monkeypatch.setattr(downloads, "is_published", lambda: True)
+    app.run()
+
+    assert not app.exception
+    assert [element.proto.url for element in app.get("link_button")] == list(downloads.FILES.values())
 
 
 # ---------------------------------------------------------------------------
-# ui/shell.py: les dades dels components, sense navegador
+# Versions i Datasets: la taula de fets, els filtres i els grups
 # ---------------------------------------------------------------------------
 
-@pytest.fixture
-def shell(monkeypatch):
-    monkeypatch.syspath_prepend(os.path.join(bw.REPO_ROOT, "ui"))
-    import shell
-    return shell
+def test_versions_page_adds_up_the_counts_and_averages_the_large_measures(app):
+    _page(app, "app_pages/versions.py")
+
+    metrics = _metrics(app)
+    assert metrics["Versions"] == "7"
+    assert metrics["Data files"] == "14"  # 2 a cada versió
+    assert metrics["Rows"] == "268"  # (100 + 120 + 120 + 500 + 500) / 5: org/tags-c no s'ha pogut llegir
+    assert metrics["Columns"] == "6.4"
 
 
-def test_every_page_of_the_navigation_exists_once(shell):
-    titles = [entry["title"] for entry in shell.PAGES]
-    assert len(titles) == len(set(titles))
-    for entry in shell.PAGES:
-        assert os.path.exists(os.path.join(bw.REPO_ROOT, "ui", entry["path"])), entry["path"]
-    with pytest.raises(KeyError):
-        shell.page("No existeix")
+def test_datasets_page_adds_up_the_counts(app):
+    _page(app, "app_pages/datasets.py")
+
+    metrics = _metrics(app)
+    assert metrics["Datasets"] == "12"
+    assert metrics["Versions"] == "7"
+    assert metrics["Tags"] == "7"  # 3 + 2 + 2
 
 
-def test_nav_data_marks_the_open_page(shell):
-    data = shell.nav_data(shell.PAGES, "Canvis", "Execució run_9")
+def test_the_filters_of_several_dimensions_combine_with_and(app):
+    _page(app, "app_pages/versions.py", filter_versions_version_kind=["tag"],
+          filter_versions_differences_status=["changed"])
 
-    assert data["active"] == "Canvis"
-    assert {page["id"] for page in data["pages"]} == {entry["title"] for entry in shell.PAGES}
-
-
-def test_every_card_opens_an_existing_page(shell):
-    figures = {"sample_size": 2000, "classified": 1903, "eligible": 8, "eligible_a": 4, "eligible_b": 4,
-               "n_units": 52, "n_compared_units": 49, "n_changes": 1868, "n_codes": 10}
-
-    cards = shell.figure_cards_data(figures, lambda n: f"{n:,}".replace(",", "."))
-
-    assert [card["value"] for card in cards] == ["2.000", "8", "49 de 52", "1.868"]
-    assert all(shell.page(card["target"]) for card in cards)
+    assert _metrics(app)["Versions"] == "2"  # v1.1 i v2.0 d'org/tags-a
+    assert "AND" in app.caption[0].value
 
 
-def test_compiled_tailwind_has_every_class_the_components_use():
-    """Si es canvia una classe a ui/components/*.js sense tornar a compilar (ui/styles), aquest test falla."""
-    import glob
-    import re
+def test_the_values_of_one_attribute_combine_with_or(app):
+    _page(app, "app_pages/datasets.py", filter_datasets_eligibility=["Si", "Restringit"])
 
-    css = open(os.path.join(bw.REPO_ROOT, "ui", "static", "tailwind.css"), encoding="utf-8").read()
-    missing = set()
-    for path in glob.glob(os.path.join(bw.REPO_ROOT, "ui", "components", "*.js")):
-        source = open(path, encoding="utf-8").read()
-        for classes in re.findall(r'className\s*=\s*(?:[^"]*\?\s*)?"([^"]+)"', source) + re.findall(r'^\s*: "([^"]+)"', source, re.M):
-            for name in classes.split():
-                selector = "." + re.sub(r"([:.\[\]/%])", r"\\\1", name)
-                if selector not in css:
-                    missing.add(name)
-    assert not missing, f"classes sense compilar (cal npm run build a ui/styles): {sorted(missing)}"
+    assert _metrics(app)["Datasets"] == "4"
 
 
-def test_coverage_page_says_why_each_incomplete_comparison_was_not_made(app):
-    _page(app, "app_pages/coverage.py")
+def test_filters_without_results_say_so(app):
+    _page(app, "app_pages/datasets.py", filter_datasets_owner="nobody")
 
-    by_dataset, incomplete = app.dataframe[0].value, app.dataframe[1].value
-    assert by_dataset.set_index("dataset_id")[["units_compared", "units_not_compared"]].to_dict("index") == {
-        "org/sessions-b": {"units_compared": 1, "units_not_compared": 0},
-        "org/tags-a": {"units_compared": 2, "units_not_compared": 0},
-        "org/tags-c": {"units_compared": 0, "units_not_compared": 1},
-    }
-    assert incomplete[["dataset_id", "status_label", "reason", "size"]].values.tolist() == [
-        ["org/tags-c", "No feta", "Massa gran (per sobre del límit, --max-dataset-mb)", "1,7 GB"],
-    ]
+    assert "No datasets match" in app.info[0].value
 
 
-def test_changes_page_counts_comparisons_by_default_and_shows_each_dataset(app):
-    _page(app, "app_pages/changes.py")
+def test_there_is_one_filter_per_dimension(app, star):
+    _page(app, "app_pages/versions.py")
 
-    by_dataset = app.dataframe[1].value
-    assert sorted(set(by_dataset["dataset_id"])) == ["org/sessions-b", "org/tags-a"]
-    assert by_dataset["n_units"].sum() == 7  # cada codi, en una sola comparació
+    assert [element.proto.popover.label for element in app.get("popover")] == [
+        d.label for d in star.VERSIONS.dimensions]
 
 
-def test_every_comparison_status_of_the_warehouse_has_a_label(ui_data):
+def test_the_rows_of_a_star_are_its_fact_table(data, star):
+    for s, table in ((star.VERSIONS, "fact_version"), (star.DATASETS, "fact_dataset")):
+        assert data.star_count(s, {}) == data._query(f"select count(*) as n from {table}")["n"].iloc[0]
+
+
+def test_every_attribute_and_measure_of_the_model_works(data, star):
+    for s in (star.VERSIONS, star.DATASETS):
+        assert set(data.star_measures(s, {})) == {m.key for m in s.measures}
+        for key, attribute in s.attributes.items():
+            assert data.star_groups(s, {}, key)["n_rows_in_group"].sum() > 0, key
+            if attribute.kind != "text":
+                values = data.star_options(s, key)
+                assert values, key
+                assert data.star_count(s, {key: values[:1]}) > 0, key
+        for date in s.dates:
+            for m in s.measures:
+                assert len(data.star_points(s, {}, date, m.key)) > 0, m.key
+
+
+def test_a_version_counts_in_each_of_its_codes(data, star):
+    groups = data.star_groups(star.VERSIONS, {}, "codes")
+
+    assert len(groups) == groups["n_rows_in_group"].sum() == 7
+
+
+def test_filter_values_are_always_parameters(data, star):
+    where, params = data.star_conditions(star.VERSIONS, {
+        "owner": "100%_!", "eligibility_criterion": ("A", "B"), "perspectives": ("Rows Set",)})
+
+    assert where == ("owner ilike ? escape '!' and eligibility_criterion in (?, ?) "
+                     "and list_has_any(perspectives, [?])")
+    assert params == ["%100!%!_!!%", "A", "B", "Rows Set"]
+    assert data.star_conditions(star.VERSIONS, {}) == ("true", [])
+
+
+def test_quarters_without_rows_are_shown_as_zero(data, star):
+    quarters = data.star_by_quarter(star.DATASETS, {"owner": "org", "eligibility": ("Si",)}, "created_at")
+
+    assert quarters.values.tolist() == [["2024 Q4", 1], ["2025 Q1", 1], ["2025 Q2", 1]]
+    ends = data.star_by_quarter(star.DATASETS, {"license": ("mit",), "eligibility_criterion": ("A",)}, "created_at")
+    assert ends.values.tolist() == [["2024 Q4", 1]]
+
+
+# ---------------------------------------------------------------------------
+# Explorer
+# ---------------------------------------------------------------------------
+
+def test_the_search_filters_sorts_and_pages_in_the_warehouse(data):
+    found = data.search_datasets("ORG/", only_eligible=False, sort="Name", page=2, page_size=5)
+    assert (found.total, len(found.rows)) == (12, 5)
+    assert found.rows["dataset_id"].is_monotonic_increasing
+
+    assert data.search_datasets().rows["dataset_id"].tolist() == ["org/tags-a", "org/sessions-b", "org/tags-c"]
+    assert data.search_datasets("%").total == 0  # el text es busca tal qual
+
+
+def test_explorer_lists_one_page_of_the_matching_datasets(app):
+    _page(app, "app_pages/explorer.py", explorer_text="tags")
+
+    assert app.dataframe[0].value["dataset_id"].tolist() == ["org/tags-a", "org/tags-c"]
+    assert app.caption[0].value.startswith("2 datasets")
+
+
+def test_explorer_shows_everything_about_the_dataset_of_the_address(app):
+    app.query_params["dataset"] = "org/tags-a"
+    _page(app, "app_pages/explorer.py")
+
+    _, versions, comparisons, changes = (element.value for element in app.dataframe)
+    assert versions["differences"].tolist() == ["first_version", "C221+C421", "C222+C223+C510"]
+    assert versions["n_rows"].tolist() == [100, 120, 120]
+    assert versions["commit_url"].str.startswith("https://huggingface.co/datasets/org/tags-a/commit/").all()
+    assert comparisons["status_label"].tolist() == ["Compared", "Compared"]
+    assert changes["code"].tolist() == ["C221", "C421", "C222", "C223", "C510"]
+    assert _metrics(app)["Changes"] == "5"
+
+
+def test_explorer_says_why_a_comparison_was_not_made(app):
+    app.query_params["dataset"] = "org/tags-c"
+    _page(app, "app_pages/explorer.py")
+
+    assert app.dataframe[2].value["status_label"].tolist() == ["Too large to compare"]
+
+
+def test_explorer_handles_datasets_without_versions_or_out_of_the_sample(app):
+    app.query_params["dataset"] = "org/images"
+    _page(app, "app_pages/explorer.py")
+    assert "no versions" in app.info[0].value
+
+    app.query_params["dataset"] = "org/unknown"
+    _page(app, "app_pages/explorer.py")
+    assert "not in the sample" in app.warning[0].value
+
+
+def test_every_comparison_status_of_the_warehouse_has_a_label(data):
     """Els estats de `stg_comparison_status` (també `mixed_columns`, T-44) tenen una etiqueta a la interfície."""
     import yaml
 
@@ -303,4 +282,84 @@ def test_every_comparison_status_of_the_warehouse_has_a_label(ui_data):
     status = next(c for c in models["stg_comparison_status"]["columns"] if c["name"] == "status")
     accepted = next(t["accepted_values"]["arguments"]["values"] for t in status["data_tests"]
                     if isinstance(t, dict) and "accepted_values" in t)
-    assert set(accepted) == set(ui_data.COMPARISON_STATUSES)
+    assert set(accepted) == set(data.COMPARISON_STATUSES)
+
+
+# ---------------------------------------------------------------------------
+# Format, colors i dades dels components, sense navegador
+# ---------------------------------------------------------------------------
+
+def test_numbers_are_written_in_english(ui):
+    import fmt
+
+    assert fmt.num(1868) == "1,868" and fmt.pct(0.0042) == "0.42%"
+    assert fmt.size(5.8 * 1024**3) == "5.8 GB" and fmt.size(12) == "12 B"
+    assert fmt.compact(9_999) == "9,999" and fmt.compact(1_250_000) == "1.2M" and fmt.compact(7.5) == "7.5"
+    assert fmt.measure(None, "count") == fmt.measure(float("nan"), "size") == "–"
+    assert fmt.measure(2.25, "days") == "2.2 days"
+
+
+def test_every_perspective_of_the_taxonomy_has_its_own_color(ui):
+    import pandas as pd
+
+    import palette
+
+    seed = pd.read_csv(os.path.join(bw.REPO_ROOT, "warehouse", "seeds", "taxonomy.csv"))
+    for theme in (palette.LIGHT, palette.DARK):
+        names, colors = palette.perspective_scale(theme)
+        assert set(names) == set(seed["perspective"])
+        assert len(names) == len(colors) == len(set(colors))
+
+
+def test_no_page_contains_sql():
+    folder = os.path.join(UI, "app_pages")
+    for name in os.listdir(folder):
+        if name.endswith(".py"):
+            source = open(os.path.join(folder, name), encoding="utf-8").read()
+            assert "select " not in source and "duckdb" not in source, name
+
+
+def test_every_page_of_the_navigation_exists_once(shell):
+    titles = [entry["title"] for entry in shell.PAGES]
+    assert len(titles) == len(set(titles))
+    for entry in shell.PAGES:
+        assert os.path.exists(os.path.join(UI, entry["path"])), entry["path"]
+    with pytest.raises(KeyError):
+        shell.page("Missing")
+
+
+def test_nav_data_marks_the_open_page(shell):
+    data = shell.nav_data(shell.PAGES, "Versions", "13 runs")
+
+    assert data["active"] == "Versions"
+    assert {page["id"] for page in data["pages"]} == {entry["title"] for entry in shell.PAGES}
+
+
+def test_every_card_opens_an_existing_page(shell):
+    from fmt import num, pct
+
+    figures = {"sampled": 23648, "eligible": 44, "eligible_share": 0.002, "eligible_low": 0.0015,
+               "eligible_high": 0.0026, "versions": 118, "units": 75, "compared": 0, "changed": 0}
+
+    cards = shell.figure_cards_data(figures, num, pct)
+
+    assert [card["value"] for card in cards] == ["23,648", "44", "118", "0"]
+    assert cards[-1]["hint"] == "No comparison yet"
+    assert all(shell.page(card["target"]) for card in cards)
+
+
+def test_compiled_tailwind_has_every_class_the_components_use():
+    """Si es canvia una classe a ui/components/*.js sense tornar a compilar (ui/styles), aquest test falla."""
+    import glob
+    import re
+
+    css = open(os.path.join(UI, "static", "tailwind.css"), encoding="utf-8").read()
+    missing = set()
+    for path in glob.glob(os.path.join(UI, "components", "*.js")):
+        source = open(path, encoding="utf-8").read()
+        for classes in re.findall(r'className\s*=\s*(?:[^"]*\?\s*)?"([^"]+)"', source) + re.findall(r'^\s*: "([^"]+)"', source, re.M):
+            for name in classes.split():
+                selector = "." + re.sub(r"([:.\[\]/%])", r"\\\1", name)
+                if selector not in css:
+                    missing.add(name)
+    assert not missing, f"classes sense compilar (cal npm run build a ui/styles): {sorted(missing)}"

@@ -1,4 +1,4 @@
--- Conciliació 4: cap codi fora dels 15 de la taxonomia, ni a change_classification.csv
+-- Conciliació 4: cap codi fora de la taxonomia, ni a change_classification.csv
 -- ni a dim_differences. Retorna els codis desconeguts i on surten.
 
 with taxonomy as (
@@ -7,7 +7,7 @@ with taxonomy as (
 
 used as (
     select 'change_classification.csv' as source, code
-    from {{ ref('stg_change_classification') }}
+    from {{ ref('int_change_classification') }}
     union
     select 'dim_differences', unnest(string_split(differences, '+'))
     from {{ ref('dim_differences') }}

@@ -1,32 +1,66 @@
 # Taxonomia de canvis de dataset
 
-## Els 16 codis oficials
+Els codis que fa servir el magatzem són a `warehouse/seeds/taxonomy.csv`
+(22 codis), i surten de dues fonts:
 
-| Codi | Categoria | Descripció |
-|---|---|---|
-| C100 | Metadata | Informació sobre el dataset com a tot (source, license, file format, field delimiter, split train/test, temporal characteristics) |
-| C210 | Columns Set | Ordre de columnes |
-| C221 | Columns Set | Afegir columna |
-| C222 | Columns Set | Eliminar columna |
-| C223 | Columns Set | Renombrar columna |
-| C311 | Column Kind | Tipus de columna categòrica |
-| C312 | Column Kind | Valors d'una columna categòrica |
-| C321 | Column Kind | Tipus de columna numèrica |
-| C322 | Column Kind | Valors d'una columna numèrica |
-| C323 | Column Kind | Format d'una columna numèrica |
-| C410 | Rows Set | Ordre de files |
-| C421 | Rows Set | Afegir fila |
-| C422 | Rows Set | Eliminar fila |
-| C510 | Data Value | Afegir valors absents (*Add missing*) |
-| C520 | Data Value | Eliminar valors absents (*Remove missing*) |
-| C530 | Data Value | Actualitzar valors sense absents (*Update value not involving missing*) |
+- **La taxonomia del paper del director** (Abelló et al.), revisada després
+  del paper: 16 codis. El motor d'aquest repositori (`src/diffengine/`)
+  detecta els **15 tabulars** (C210–C530). C100 no el classifica.
+- **L'eina de MLEvol**, que mira la resta de fitxers (la fitxa, la
+  llicència, on i en quin format es guarden les dades): **7 codis** de la
+  seva versió 0.1 (decisió T-48).
 
-Els C5xx són els de la revisió posterior al paper (decisió T-43). Abans es
-deien *Data Characteristics*: C510 Missings, C520 Correlacions i C530
-Distribució de les dades. Ara la correlació i la distribució són dues maneres
-de detectar el C530, i es miren només a les files aparellades.
+## Els 22 codis del magatzem
 
-## Detectabilitat: 3 nivells (revisat, US-303 AC1)
+| Codi | Perspectiva | Canvi | Qui el detecta |
+|---|---|---|---|
+| C000 | Related Information | *Context (External)* | MLEvol |
+| C100 | Related Information | *Semantics (Internal)* | MLEvol |
+| C210 | Columns Set | Ordre de columnes | Motor |
+| C221 | Columns Set | Afegir columna | Motor |
+| C222 | Columns Set | Eliminar columna | Motor |
+| C223 | Columns Set | Renombrar columna | Motor |
+| C311 | Column Kind | Tipus d'una columna categòrica | Motor |
+| C312 | Column Kind | Valors d'una columna categòrica | Motor |
+| C321 | Column Kind | Tipus d'una columna numèrica | Motor |
+| C322 | Column Kind | Valors d'una columna numèrica | Motor |
+| C323 | Column Kind | Format d'una columna numèrica (coma decimal, notació científica) | Motor |
+| C410 | Rows Set | Ordre de files | Motor |
+| C421 | Rows Set | Afegir fila | Motor |
+| C422 | Rows Set | Eliminar fila | Motor |
+| C510 | Data Value | Afegir valors absents (*Add missing*) | Motor |
+| C520 | Data Value | Eliminar valors absents (*Remove missing*) | Motor |
+| C530 | Data Value | Actualitzar valors sense absents (*Update value not involving missing*) | Motor |
+| C610 | Storage | *Storage location* | MLEvol |
+| C621 | Storage | *Format type* | MLEvol |
+| C622 | Storage | *Format configuration* | MLEvol |
+| C710 | Storage | *Horizontal* | MLEvol |
+| C720 | Storage | *Vertical* | MLEvol |
+
+Notes:
+
+- **C100.** Al paper era *Metadata*: informació sobre el dataset com a tot
+  (font, llicència, format de fitxer, delimitador, partició train/test,
+  característiques temporals). MLEvol el fa servir per als canvis de
+  significat interns (*Semantics (Internal)*), i C000 per als externs. El
+  nom definitiu és pendent del director.
+- **Revisió posterior al paper.** El paper tenia 15 codis (C100 i 14
+  tabulars). La revisió hi afegeix C323 (decisió T-38) i redefineix els C5xx
+  (T-43): abans es deien *Data Characteristics* (C510 Missings, C520
+  Correlacions i C530 Distribució de les dades). Ara la correlació i la
+  distribució són dues maneres de detectar el C530, i es miren només a les
+  files aparellades.
+- **Codis no decidits.** Un codi com `C000/C100` (MLEvol encara no ha triat)
+  no és a la seed: el magatzem no l'admet (un test `relationships` ho
+  comprova).
+- **Proporcions.** Un codi de MLEvol pot sortir en una comparació que el motor
+  no ha fet (p.e. `too_large`). Es veu a la versió, però les proporcions
+  només compten les comparacions fetes (`docs/architecture.md`, secció 10.2).
+
+## Detectabilitat: 3 nivells (històric, juliol 2026)
+
+Anàlisi de la US-303, abans de construir el motor. Es conserva perquè
+explica per què el motor llegeix el contingut sencer i té una mida màxima.
 
 Només C100 és realment "metadada pura" (crida a l'API REST,
 `DatasetInfo`/dataset card, zero accés al fitxer). C210, C221, C222,
@@ -43,7 +77,7 @@ descàrrega".
 
 ### Viabilitat real del Nivell 3 (US-303 AC2, calculat amb dades pròpies)
 
-Amb `data/versions_1.csv` (Fase 1, 11 datasets elegibles, 40 versions,
+Amb `data/run_1/versions_1.csv` (Fase 1, 11 datasets elegibles, 40 versions,
 29 parells de versions consecutius): baixar el contingut complet de cada
 versió (un cop, reutilitzat entre parells) suma **151.4 GB**, amb
 `edinburghcstr/ami` sol pesant 78GB. "Població elegible petita" en NOMBRE
@@ -56,15 +90,15 @@ a manera de descartar els datasets més "esbiaixats"/pesats. Comptat el
 nombre REAL de commits (no el comptador capat a 50 de `classify_dataset`)
 dels 11 elegibles: màxim 25 commits (`QFIN/FCMBench-Data`) — cap s'acosta
 a 500, i no hi ha correlació amb el pes (`edinburghcstr/ami`, el més
-pesat amb 29GB/versió, només té 20 commits). La guarda de >500 commits
-segueix sent una bona pràctica general (encara no implementada a
-`eligibility_scan.py`), però no redueix aquest problema concret.
+pesat amb 29GB/versió, només té 20 commits). La guarda de >500 commits no
+es va implementar. El que limita el cost és la mida màxima del dataset
+(`--max-dataset-mb`, decisió T-35).
 
 
 ## Ground truth de validació — Census Income (D1–D9, D1-D7 dins d'abast)
 
 El paper del director documenta 9 versions del dataset Census
-Income/Adult, etiquetades manualment contra els 15 codis (combinant
+Income/Adult, etiquetades manualment contra els 15 codis del paper (combinant
 dataset cards + inspecció manual), cadascuna comparada contra l'**original
 de la UCI** (D0: `archive.ics.uci.edu/dataset/2/adult`, footnote 1 del
 paper) — **no** D_i contra D_{i-1}. D1–D9 són repositoris/fonts
@@ -101,9 +135,14 @@ menys freqüents (el dataset base és majoritàriament categòric).
 ## Com es detecta cada codi
 
 El motor és `src/diffengine/`; `docs/validacio_census_income.md` (secció 1) n'explica els 5 passos i per què n'hi ha una segona versió.
-Detecta els 14 codis tabulars (C100 és fora d'abast), i cada canvi porta
+Detecta els 15 codis tabulars (C100 és fora d'abast), i cada canvi porta
 el subtipus, l'evidència i una confiança. Les decisions d'etiquetatge són
-a `docs/decisions_tfg.txt` (T-20).
+a `docs/decisions_tfg.txt` (T-20, T-38 i T-43).
+
+Els 7 codis de MLEvol arriben al magatzem pel mateix
+`change_classification.csv`, i l'evidència de cada un, per
+`change_evidence.csv` (decisió T-48). Com preparar aquests fitxers: `README.md`,
+secció «Per a MLEvol».
 
 Límits que encara té:
 

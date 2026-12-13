@@ -34,6 +34,12 @@
 {% endmacro %}
 
 
+{% macro run_id() %}
+  {#- El nom de la carpeta que es llegeix (p.e. `run_13`). -#}
+  {{- var('run_dir').rstrip('/').split('/')[-1] -}}
+{% endmacro %}
+
+
 {% macro to_utc(column) %}
   {#- Data ISO 8601 amb zona (p.e. +00:00) a timestamp en UTC, sense dependre de la zona de la sessió. -#}
   timezone('UTC', cast({{ column }} as timestamptz))

@@ -38,7 +38,7 @@ def draw(con) -> plt.Figure:
     for position, total in zip(x, bottom):
         ax.annotate(common.fmt.num(total), (position, total), xytext=(0, 3), textcoords="offset points",
                     ha="center", fontsize=9, color=common.COLORS["text"])
-    ax.set_xticks(list(x), table["year_quarter"])
+    ax.set_xticks(list(x), table["year_quarter"].str.replace("-", "\n"))  # 2024\nT1: no es trepitgen
     ax.yaxis.set_major_formatter(common.thousands())
     ax.grid(axis="x", visible=False)
     ax.set_xlabel("Trimestre de la versió nova")

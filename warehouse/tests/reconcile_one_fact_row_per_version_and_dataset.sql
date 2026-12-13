@@ -4,7 +4,7 @@
 
 with versions as (
     select distinct dataset_id, commit_sha
-    from {{ ref('stg_versions') }}
+    from {{ ref('int_versions') }}
     where commit_sha is not null and commit_sha <> ''
 ),
 
@@ -18,7 +18,7 @@ select 'versió', * from (select * from facts except select * from versions)
 union all
 select 'dataset', dataset_id, null
 from (
-    select dataset_id from {{ ref('stg_eligibility_report') }}
+    select dataset_id from {{ ref('int_eligibility_report') }}
     except
     select dataset_id from {{ ref('fact_dataset') }}
 )

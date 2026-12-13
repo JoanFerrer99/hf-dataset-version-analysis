@@ -1,0 +1,8 @@
+-- El report de la Fase 0 de totes les execucions carregades (T-49): les files de
+-- `stg_eligibility_report` amb l'execució d'on surten. Tornar a carregar una execució en
+-- substitueix les files.
+
+select
+    '{{ run_id() }}' as run_id,
+    staged.*
+from {{ ref('stg_eligibility_report') }} as staged

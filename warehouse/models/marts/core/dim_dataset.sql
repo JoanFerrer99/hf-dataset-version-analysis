@@ -1,12 +1,7 @@
 -- Dimensió dels datasets: tota la mostra. A fact_version (que només té els
 -- elegibles) porta l'autor, la creació, l'elegibilitat, la llicència i els
--- intervals (k-means, `int_dataset_bands`). `snapshot_date` és el dia de
--- l'execució: el de `downloads`.
-
-with run as (
-    select cast(run_timestamp as date) as snapshot_date
-    from {{ ref('stg_funnel_summary') }}
-)
+-- intervals (k-means, `int_dataset_bands`). `run_id` és l'execució d'on surt el
+-- dataset (T-49) i `snapshot_date`, el dia d'aquesta execució: el de `downloads`.
 
 select
     {{ surrogate_key(['measures.dataset_id']) }} as dataset_key,
@@ -29,8 +24,8 @@ select
     bands.initial_columns_band,
     bands.n_versions_band,
     bands.n_tabular_commits_band,
-    run.snapshot_date
+    measures.run_id,
+    measures.snapshot_date
 from {{ ref('int_dataset_measures') }} as measures
 inner join {{ ref('int_dataset_bands') }} as bands
     on bands.dataset_id = measures.dataset_id
-cross join run

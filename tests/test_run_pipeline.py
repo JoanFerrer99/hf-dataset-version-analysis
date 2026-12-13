@@ -2,8 +2,8 @@
 Tests unitaris per a `src/run_pipeline.py`.
 
 Cobreixen `eligibility_scan.new_run_dir` (numeració de carpetes `run_<id>`)
-i `run_full_pipeline`: l'ordre de crides, que el `csv_path` de la Fase 0-1
-arriba a la Fase 1b i el `versions.csv` de la Fase 1b a la Fase 2, que TOTS els outputs d'una execució es
+i `run_full_pipeline`: l'ordre de crides, que el `csv_path` de la Fase 0
+arriba a la Fase 1 i el `versions.csv` de la Fase 1 a la Fase 2, que TOTS els outputs d'una execució es
 redirigeixen a la mateixa carpeta `run_<id>/`, i els flags `--input-csv`/`--skip-*`. Cada fase
 individual (`eligibility_scan.run_sampling`, `version_extractor.
 run_extraction`, `eligibility_scan.run_classification`) ja té els seus
@@ -92,9 +92,9 @@ class TestRunFullPipeline:
         )
 
         assert [c[0] for c in calls] == ["run_sampling", "run_extraction", "run_classification"]
-        assert calls[1][1] == eligibility_csv  # Fase 1b llegeix el CSV de la Fase 0-1
-        assert calls[1][4] == {"org/ds": ["c1"]}  # i rep en memòria els commits tabulars de la Fase 0-1
-        assert calls[2][1] == calls[1][2]  # Fase 2 llegeix el versions.csv que escriu la Fase 1b
+        assert calls[1][1] == eligibility_csv  # Fase 1 llegeix el CSV de la Fase 0
+        assert calls[1][4] == {"org/ds": ["c1"]}  # i rep en memòria els commits tabulars de la Fase 0
+        assert calls[2][1] == calls[1][2]  # Fase 2 llegeix el versions.csv que escriu la Fase 1
         assert result["run_dir"] == str(tmp_path / "run_1")
         assert result["eligibility_csv"] == eligibility_csv
         assert result["eligible"] == 1
@@ -154,8 +154,8 @@ class TestRunFullPipeline:
         )
 
         files = result["generated_files"]
-        assert files["Fase 0-1 (mostreig+elegibilitat)"] == [eligibility_csv, "funnel_summary.json"]
-        assert files["Fase 1b (versions)"] == [str(tmp_path / "run_1" / "versions.csv")]
+        assert files["Fase 0 (mostreig i elegibilitat)"] == [eligibility_csv, "funnel_summary.json"]
+        assert files["Fase 1 (versions)"] == [str(tmp_path / "run_1" / "versions.csv")]
         assert files["Fase 2 (classificació de canvis)"] == [str(tmp_path / "run_1" / "change_classification.csv"),
                                                               str(tmp_path / "run_1" / "comparison_status.csv")]
 
@@ -201,11 +201,11 @@ class TestRunFullPipeline:
         )
 
         assert [c[0] for c in calls] == ["run_extraction", "run_classification"]
-        assert calls[0][4] is None  # sense Fase 0-1, la Fase 1b torna a buscar els commits
+        assert calls[0][4] is None  # sense Fase 0, la Fase 1 torna a buscar els commits
         assert result["eligibility_csv"] == str(input_csv)
         assert result["eligible"] == 1
-        # Fase 0-1 saltada -- no hi ha res a llistar per a aquesta fase.
-        assert result["generated_files"]["Fase 0-1 (mostreig+elegibilitat)"] == []
+        # Fase 0 saltada -- no hi ha res a llistar per a aquesta fase.
+        assert result["generated_files"]["Fase 0 (mostreig i elegibilitat)"] == []
 
     def test_zero_eligible_skips_extraction_and_classification(self, monkeypatch, tmp_path):
         _patch_base_output_dir(monkeypatch, tmp_path)
@@ -235,7 +235,7 @@ class TestRunFullPipeline:
             input_csv=None, skip_version_extraction=True, skip_classification=False, skip_size=False,
         )
 
-        # La Fase 2 compara les versions de la Fase 1b: sense elles, no hi ha res a comparar.
+        # La Fase 2 compara les versions de la Fase 1: sense elles, no hi ha res a comparar.
         assert [c[0] for c in calls] == ["run_sampling"]
         assert result["versions_csv"] is None
         assert result["change_classification_csv"] is None
@@ -365,15 +365,15 @@ def _patch_build_warehouse(monkeypatch, calls, complete_folder=True, fail=False)
 
     import build_warehouse as bw
 
-    def fake_build_warehouse(run_dir):
-        calls.append(("build_warehouse", run_dir))
+    def fake_load_run(run_dir, warehouse):
+        calls.append(("load_run", run_dir, warehouse))
         if fail:
             raise subprocess.CalledProcessError(1, ["dbt", "build"])
-        return os.path.join("data", "warehouse", f"{os.path.basename(run_dir)}.duckdb")
+        return warehouse
 
     if complete_folder:
         monkeypatch.setattr(bw, "missing_files", lambda run_dir: [])
-    monkeypatch.setattr(bw, "build_warehouse", fake_build_warehouse)
+    monkeypatch.setattr(bw, "load_run", fake_load_run)
 
 
 class TestPhase3:
@@ -386,16 +386,29 @@ class TestPhase3:
                     skip_version_extraction=False, skip_classification=False, skip_size=False)
         return rp.run_full_pipeline(**{**args, **flags})
 
-    def test_builds_the_warehouse_of_the_run_folder_after_classification(self, monkeypatch, tmp_path):
+    def test_adds_the_run_folder_to_the_shared_warehouse_after_classification(self, monkeypatch, tmp_path):
+        import build_warehouse as bw
+
         calls = []
         _patch_build_warehouse(monkeypatch, calls)
 
         result = self._run(monkeypatch, tmp_path, calls)
 
-        assert [c[0] for c in calls] == ["run_sampling", "run_extraction", "run_classification", "build_warehouse"]
-        assert calls[-1][1] == str(tmp_path / "run_1")
-        assert result["warehouse_path"] == os.path.join("data", "warehouse", "run_1.duckdb")
+        assert [c[0] for c in calls] == ["run_sampling", "run_extraction", "run_classification", "load_run"]
+        assert calls[-1][1:] == (str(tmp_path / "run_1"), bw.WAREHOUSE)
+        assert result["warehouse_path"] == bw.WAREHOUSE
         assert result["generated_files"]["Fase 3 (magatzem)"] == [result["warehouse_path"]]
+
+    def test_a_test_run_with_max_scanned_gets_its_own_warehouse(self, monkeypatch, tmp_path):
+        import build_warehouse as bw
+
+        calls = []
+        _patch_build_warehouse(monkeypatch, calls)
+
+        result = self._run(monkeypatch, tmp_path, calls, max_scanned=500)
+
+        assert result["warehouse_path"] == bw.warehouse_path(str(tmp_path / "run_1"))
+        assert result["warehouse_path"] != bw.WAREHOUSE
 
     def test_skip_warehouse_flag(self, monkeypatch, tmp_path):
         calls = []
@@ -403,7 +416,7 @@ class TestPhase3:
 
         result = self._run(monkeypatch, tmp_path, calls, skip_warehouse=True)
 
-        assert "build_warehouse" not in [c[0] for c in calls]
+        assert "load_run" not in [c[0] for c in calls]
         assert result["warehouse_path"] is None
 
     def test_a_folder_without_every_phase_has_no_warehouse(self, monkeypatch, tmp_path):
@@ -413,7 +426,7 @@ class TestPhase3:
 
         result = self._run(monkeypatch, tmp_path, calls)
 
-        assert "build_warehouse" not in [c[0] for c in calls]
+        assert "load_run" not in [c[0] for c in calls]
         assert result["warehouse_path"] is None
 
     def test_a_dbt_failure_keeps_the_rest_of_the_run(self, monkeypatch, tmp_path):
@@ -422,7 +435,7 @@ class TestPhase3:
 
         result = self._run(monkeypatch, tmp_path, calls)
 
-        assert calls[-1][0] == "build_warehouse"
+        assert calls[-1][0] == "load_run"
         assert result["warehouse_path"] is None
         assert result["change_classification_csv"] == "change_classification.csv"
 
@@ -443,31 +456,81 @@ class TestBuildWarehouse:
 
         import build_warehouse as bw
 
-        monkeypatch.setattr(bw, "WAREHOUSE_DIR", str(tmp_path / "data" / "warehouse"))
+        warehouse = str(tmp_path / "data" / "warehouse" / "hf_changes.duckdb")
         seen = {}
         monkeypatch.setattr(bw.subprocess, "run", lambda command, cwd, env, check: seen.update(
             command=command, cwd=cwd, env=env, check=check))
 
-        path = bw.build_warehouse(str(run_dir))
+        path = bw.load_run(str(run_dir), warehouse)
 
-        assert path == str(tmp_path / "data" / "warehouse" / "run_7.duckdb")
+        assert path == warehouse
         assert not path.startswith(str(run_dir))
-        assert seen["command"][1:7] == ["build", "--full-refresh", "--project-dir", bw.PROJECT_DIR, "--profiles-dir",
-                                        bw.PROJECT_DIR]
-        assert json.loads(seen["command"][-1]) == {"run_dir": str(run_dir)}
-        assert seen["env"]["WAREHOUSE_PATH"] == path
+        assert seen["command"][1:6] == ["build", "--project-dir", bw.PROJECT_DIR, "--profiles-dir", bw.PROJECT_DIR]
+        assert "--full-refresh" not in seen["command"]
+        assert json.loads(seen["command"][-1]) == {"run_dir": str(run_dir), "phases": True}
+        assert seen["env"]["WAREHOUSE_PATH"] == warehouse
         assert (seen["cwd"], seen["check"]) == (bw.REPO_ROOT, True)
         assert os.path.isdir(tmp_path / "data" / "warehouse")
+
+    def test_an_old_engine_run_only_loads_its_sample(self, monkeypatch, tmp_path, run_dir):
+        import json
+
+        import build_warehouse as bw
+
+        (run_dir / "comparison_status.csv").write_text("dataset_id,table\n", encoding="utf-8")
+        (run_dir / "versions.csv").unlink()
+        seen = {}
+        monkeypatch.setattr(bw.subprocess, "run", lambda command, cwd, env, check: seen.update(command=command))
+
+        bw.load_run(str(run_dir), str(tmp_path / "w.duckdb"))
+
+        assert json.loads(seen["command"][-1])["phases"] is False
 
     def test_refuses_a_folder_without_every_phase(self, monkeypatch, run_dir):
         import build_warehouse as bw
 
-        (run_dir / "comparison_status.csv").unlink()
+        (run_dir / "versions.csv").unlink()
         monkeypatch.setattr(bw.subprocess, "run", lambda *a, **kw: pytest.fail("no s'havia de cridar dbt"))
 
-        with pytest.raises(FileNotFoundError, match="comparison_status.csv"):
-            bw.build_warehouse(str(run_dir))
+        with pytest.raises(FileNotFoundError, match="versions.csv"):
+            bw.load_run(str(run_dir))
         assert bw.main(["--run-dir", str(run_dir)]) == 1
+
+    def test_refuses_a_folder_without_a_report(self, monkeypatch, run_dir):
+        import build_warehouse as bw
+
+        (run_dir / "eligibility_report.csv").unlink()
+        monkeypatch.setattr(bw.subprocess, "run", lambda *a, **kw: pytest.fail("no s'havia de cridar dbt"))
+
+        with pytest.raises(FileNotFoundError, match="report"):
+            bw.load_run(str(run_dir))
+
+    def test_rebuild_loads_the_history_of_every_run_and_then_the_stars(self, monkeypatch, tmp_path):
+        import json
+
+        import build_warehouse as bw
+
+        data = tmp_path / "data"
+        for run_id in (2, 10, 7):
+            run = data / f"run_{run_id}"
+            run.mkdir(parents=True)
+            if run_id != 7:  # run_7 no té report: no es carrega
+                (run / "eligibility_report_2000.csv").write_text("x\n", encoding="utf-8")
+        warehouse = tmp_path / "w.duckdb"
+        commands = []
+
+        def fake_run(command, cwd, env, check):
+            commands.append(command)
+            open(env["WAREHOUSE_PATH"], "w").close()
+
+        monkeypatch.setattr(bw.subprocess, "run", fake_run)
+
+        assert bw.rebuild(str(data), str(warehouse)) == str(warehouse)
+
+        assert [json.loads(c[-1])["run_dir"] for c in commands] == [str(data / "run_2"), str(data / "run_10")]
+        assert "+path:models/history" in commands[0]
+        assert "--select" not in commands[1]
+        assert warehouse.exists() and not (tmp_path / "w.duckdb.rebuild").exists()
 
     def test_failures_csv_is_optional(self, run_dir):
         import build_warehouse as bw

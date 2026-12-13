@@ -1,8 +1,9 @@
--- Conciliació 2: l'embut quadra amb la mida de la mostra. A funnel_summary.json,
--- elegibles + no elegibles + inaccessibles + errors = mida de la mostra; el report
--- (eligibility_report.csv) té una fila per dataset de la mostra i els mateixos
--- recomptes per estat i per criteri; i mart_funnel diu el mateix. Retorna cada
--- comprovació que no quadra, amb el valor esperat i el trobat.
+-- Conciliació 2: l'embut de l'execució que es carrega quadra amb la mida de la
+-- seva mostra. A funnel_summary.json, elegibles + no elegibles + inaccessibles +
+-- errors = mida de la mostra; i el report (eligibility_report.csv) té una fila per
+-- dataset de la mostra i els mateixos recomptes per estat i per criteri. Retorna
+-- cada comprovació que no quadra, amb el valor esperat i el trobat. mart_funnel,
+-- que és de totes les execucions, es concilia a reconcile_funnel_with_current_sample.
 
 with summary as (
     select
@@ -26,14 +27,6 @@ report as (
         count(*) filter (where eligibility_outcome = 'A') as criterion_a,
         count(*) filter (where eligibility_outcome = 'B') as criterion_b
     from {{ ref('stg_eligibility_report') }}
-),
-
-funnel as (
-    select
-        max(n_datasets) filter (where stage = 'sample') as sampled,
-        max(n_datasets) filter (where stage = 'classified') as classified,
-        max(n_datasets) filter (where stage = 'eligible') as eligible
-    from {{ ref('mart_funnel') }}
 ),
 
 checks as (
@@ -61,15 +54,6 @@ checks as (
     union all
     select 'report: elegibles pel Criteri B', s.eligible_criterion_b, r.criterion_b
     from summary as s cross join report as r
-    union all
-    select 'mart_funnel: mostra', s.sample_size, f.sampled
-    from summary as s cross join funnel as f
-    union all
-    select 'mart_funnel: classificats', s.eligible + s.ineligible, f.classified
-    from summary as s cross join funnel as f
-    union all
-    select 'mart_funnel: elegibles', s.eligible, f.eligible
-    from summary as s cross join funnel as f
 )
 
 select check_name, expected, actual

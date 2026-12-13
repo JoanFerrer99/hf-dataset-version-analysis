@@ -1,159 +1,172 @@
 # HF Dataset Version Analysis
 
-Aquest treball té com a objectiu analitzar com canvien els datasets allotjats al repositori de codi obert Hugging Face entre les seves versions successives. Per assolir aquest objectiu, es dissenyarà i implementarà un pipeline automatitzat que, mitjançant l'API pública de HF, permeti identificar els datasets amb múltiples versions, extreure'n les diferències rellevants entre versions consecutives i classificar el tipus de canvi produït.
+Treball de Fi de Grau (GEI, UPC – FIB). Director: Alberto Abelló.
+
+**Com canvien els datasets de Hugging Face d'una versió a la següent, i amb
+quina freqüència apareix cada tipus de canvi?** El projecte és un pipeline
+automàtic que agafa una mostra aleatòria dels datasets del Hub, troba els que
+tenen més d'una versió real, compara cada versió amb la següent i classifica
+les diferències amb la taxonomia de canvis del grup (codis C210–C530). Els
+resultats es carreguen en un esquema en estrella (DuckDB + dbt) i es consulten
+amb una interfície web.
+
+> *In English:* an automated pipeline that samples Hugging Face datasets,
+> finds the ones with several real versions, compares consecutive versions and
+> classifies each difference with a change taxonomy. The results live in a
+> DuckDB star schema with a read-only web interface.
+
+## Estat actual (13 de desembre de 2026)
+
+| | |
+|---|---|
+| Datasets de la mostra | 23.731 |
+| Elegibles (amb ≥2 versions reals) | 95 |
+| Versions | 358 |
+| Comparacions (cada versió amb la següent) | 264 |
+| Comparacions fetes | 95, i 59 tenen algun canvi (62%) |
+
+Les comparacions que no es fan són, sobretot, datasets de més de 500 MB
+(`too_large`) o amb fitxers de columnes diferents (`mixed_columns`). Els
+codis de metadades i d'emmagatzematge (C000, C100, C6xx, C7xx) els detecta
+l'eina de MLEvol, i el magatzem ja els admet (secció
+[Per a MLEvol](#per-a-mlevol-afegir-els-codis-de-metadades)).
+
+## Veure els resultats
+
+**Al navegador, sense instal·lar res:** la pàgina publicada a Vercel
+
+**En local,** amb les dades publicades que ja hi ha al repositori
+(`web/data/`). No cal cap token:
+
+```bash
+git clone https://github.com/JoanFerrer99/hf-dataset-version-analysis.git
+cd hf-dataset-version-analysis
+python3 -m venv venv && source venv/bin/activate
+pip install -r requirements.txt
+WAREHOUSE_PATH=web/data/hf_star_schema.duckdb streamlit run ui/app.py   # http://localhost:8501
+```
+
+O amb Docker: `docker compose up ui` (http://localhost:8501).
+
+La interfície, en anglès, té quatre pàgines: **Home** (xifres clau i
+descàrregues), **Versions** i **Datasets** (les dues estrelles, amb filtres
+per dimensió) i **Explorer** (un dataset: versions, comparacions i codis).
+
+**Les dades:** `web/data/hf_star_schema.duckdb` (la capa gold sencera) i
+`web/data/hf_star_schema_csv.zip` (un CSV per taula). Les taules són les de
+`docs/architecture.md`, secció 10.2.
 
 ## Estructura
 
 | Carpeta | Contingut |
 |---|---|
-| `src/` | El pipeline: `run_pipeline.py` (orquestrador), les fases, el motor de detecció de canvis (`src/diffengine/`) i les figures de la memòria (`src/figures/`) |
-| `warehouse/` | El magatzem de la Fase 3: projecte dbt sobre DuckDB (`docs/architecture.md`, secció 10) |
-| `ui/` | La interfície de consulta (Streamlit), de només lectura sobre el magatzem |
+| `src/` | El pipeline: `run_pipeline.py` (orquestrador), un script per fase, el motor de detecció de canvis (`src/diffengine/`) i les figures de la memòria (`src/figures/`) |
+| `warehouse/` | El magatzem (Fase 3): projecte dbt sobre DuckDB |
+| `ui/` | La interfície (Streamlit, en anglès), de només lectura sobre la capa gold |
+| `web/` | La pàgina publicada: la mateixa interfície al navegador (stlite) i les dades per descarregar (`web/data/`) |
 | `tests/` | Tests (`pytest`), sense xarxa; `tests/fixtures/run_sample/` és una execució sintètica |
-| `data/` | Resultats: una carpeta per execució (`data/run_<id>/`) i les de la validació de Census Income (`data/census_income/run_<id>/`) |
-| `docs/` | Documentació. **Ordre de lectura: `docs/README.md`** |
+| `data/` | Resultats: una carpeta per execució (`data/run_<id>/`, no es modifica mai), el magatzem (`data/warehouse/`, fora de git) i la validació de Census Income (`data/census_income/`) |
+| `docs/` | Documentació. **Ordre de lectura: [`docs/README.md`](docs/README.md)** |
 
-## Configuració
 
-1. Crea i activa l'entorn virtual, i instal·la les dependències:
+## Executar el pipeline
+
+Cal Python 3.12, `git` i un token de Hugging Face. El pipeline només llegeix
+dades públiques: no escriu mai res al Hub.
+
+1. Entorn i dependències:
    ```bash
-   python3 -m venv venv
-   source venv/bin/activate
+   python3 -m venv venv && source venv/bin/activate
    pip install -r requirements.txt
    ```
-
-2. **Genera un token de Hugging Face** (necessari per fer les crides a l'API):
-   1. Inicia sessió a [huggingface.co](https://huggingface.co) i ves a
-      [Settings → Access Tokens](https://huggingface.co/settings/tokens).
-   2. Fes clic a **"New token"**.
-   3. Dona-li un nom (p.e. `tfg-dataset-analysis`) i tria el rol **"Read"**
-      (n'hi ha prou: aquest pipeline només llegeix metadades públiques/gated
-      de repositoris, mai n'escriu res).
-   4. Copia el token generat (comença per `hf_...`). Només es mostra un cop.
-
-3. **Desa el token en un fitxer `.env`** a l'arrel del repositori (al mateix
-   nivell que `requirements.txt`):
+2. Token: a [huggingface.co/settings/tokens](https://huggingface.co/settings/tokens),
+   *New token*, amb el rol **Read**. Desa'l en un fitxer `.env` a l'arrel:
    ```bash
-   echo "HF_TOKEN=hf_el_teu_token_aqui" > .env
+   echo "HF_TOKEN=hf_el_teu_token" > .env
    ```
-   El fitxer `.env` ja està exclòs a `.gitignore`: **no el pugis mai al
-   repositori**. Si el token es filtra per error, revoca'l immediatament des
-   de la mateixa pàgina de tokens i genera'n un de nou.
+   `.env` és a `.gitignore`: no el pugis mai. Si es filtra, revoca'l a la
+   mateixa pàgina.
+3. Execució:
+   ```bash
+   python src/run_pipeline.py --sample-size 50 --threads 4 --seed 42 --max-scanned 5000   # prova ràpida
+   python src/run_pipeline.py --sample-size 2000 --threads 4 --seed 42                     # execució real (hores)
+   ```
 
-   El script falla ràpid amb un missatge clar (`Cap token HF detectat...`) si
-   no troba `HF_TOKEN` a l'entorn, així que aquest pas és obligatori abans
-   d'executar res.
+Cada execució crea `data/run_<id>/` (`eligibility_report.csv`,
+`funnel_summary.json`, `versions.csv`, `change_classification.csv`,
+`comparison_status.csv` i, si n'hi ha, `failures.csv`) i l'afegeix al
+magatzem compartit. Les proves amb `--max-scanned` van a un magatzem a part.
+Sense arguments, els scripts mostren l'ajuda i surten.
 
-## Executar sense Docker
-
-```bash
-python3 -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
-echo "HF_TOKEN=hf_el_teu_token_aqui" > .env
-python src/run_pipeline.py --sample-size 2000 --threads 4 --seed 42 # execucio principal
-# Resultats a data/run_<id>/: eligibility_report.csv, funnel_summary.json, versions.csv, change_classification.csv
-```
-
-## Quickstart
+Una sola fase, per depurar:
 
 ```bash
-source venv/bin/activate
-python src/run_pipeline.py --sample-size 50 --threads 4 --seed 42 --max-scanned 5000  # prova rapida
-python src/run_pipeline.py --sample-size 2000 --threads 4 --seed 42                    # execucio principal
+python src/eligibility_scan.py --sample-size 50 --threads 4 --seed 42           # Fase 0: mostra i elegibilitat
+python src/version_extractor.py --input data/run_<id>/eligibility_report.csv    # Fase 1: versions
+python src/eligibility_scan.py --classify-versions data/run_<id>/versions.csv   # Fase 2: canvis
+python src/build_warehouse.py --run-dir data/run_<id>                           # Fase 3: magatzem
 ```
 
-`run_pipeline.py` és l'orquestrador: encadena mostreig+elegibilitat
-(`eligibility_scan.py`, Fase 0-1), extracció de versions
-(`version_extractor.py`, Fase 1b) i classificació de canvis dels elegibles
-(Fase 2) en un sol comandament: cada fase llegeix el que escriu l'anterior
-(la Fase 2 compara les versions de `versions.csv`), sense pas manual d'un
-run a l'altre. `--skip-version-extraction` omet la Fase 1 i, per tant, la 2;
-`--skip-classification` omet la Fase 2; `--input-csv <csv>` salta el
-mostreig i reutilitza un CSV d'un run previ.
-
-### Scripts individuals
-
-Per a proves o depuració d'una sola fase, cada script també s'invoca per
-separat:
+**Amb Docker,** sense instal·lar Python (cal el mateix `.env`):
 
 ```bash
-python src/eligibility_scan.py --sample-size 50 --threads 4 --seed 42  # només Fase 0-1
-python src/version_extractor.py --input data/run_<id>/eligibility_report.csv            # només Fase 1
-python src/eligibility_scan.py --classify-versions data/run_<id>/versions.csv            # només Fase 2
+docker compose build                     # torna-la a fer sempre que canviï el codi
+docker compose run --rm run-pipeline --sample-size 50 --threads 4 --seed 42 --max-scanned 5000
 ```
 
-## Ús amb Docker
+`data/` es munta com a volum: els resultats surten al repositori, com en
+local. La resta de serveis (una fase cada un) són a `docker-compose.yml`.
 
-Alternativa a l'entorn virtual local: no cal instal·lar Python ni les
-dependències, només Docker. Cal el mateix fitxer `.env` amb `HF_TOKEN`
-descrit més amunt. Si el teu usuari no és al grup `docker` del sistema,
-anteposa `sudo` a totes les comandes següents (`sudo docker compose ...`).
+### Opcions
+
+| Opció | Què fa |
+|---|---|
+| `--sample-size`, `--seed` | Mida de la mostra i llavor (mostra reproduïble) |
+| `--threads` | Datasets en paral·lel |
+| `--max-scanned` | Recorre només una part de la població; només per a proves, perquè esbiaixa la mostra |
+| `--max-dataset-mb` | Mida màxima del dataset (les dues versions, sumades), 500 MB per defecte; els més grans queden `too_large` |
+| `--min-distribution-distance` | Distància mínima entre distribucions per reportar un C530 (0,1 per defecte) |
+| `--formats` | Formats tabulars de l'execució (p.e. `json,csv`), en lloc dels de `config/formats.toml` |
+| `--input-csv` | Salta la Fase 0 i fa servir un report d'una execució anterior |
+| `--skip-version-extraction`, `--skip-classification`, `--skip-warehouse` | Ometen una fase (i les que en depenen) |
+
+## Magatzem, publicació i figures
+
+El magatzem és un sol fitxer, `data/warehouse/hf_changes.duckdb`, amb totes
+les execucions; cada execució nova s'hi afegeix i les anteriors no es tornen
+a llegir (decisió T-49).
 
 ```bash
-docker compose build
-
-# Pipeline complet en un sol comandament (Fase 0-1 + 1b + 2, mateix CSV
-# encadenat entre fases -- vegeu Quickstart més amunt):
-docker compose run --rm --remove-orphans run-pipeline --sample-size 50 --threads 4 --seed 42 --max-scanned 5000
-ls data/run_<id>/                           # eligibility_report.csv, funnel_summary.json, versions.csv,
-# change_classification.csv (nomes
+python src/build_warehouse.py --run-dir data/run_<id>    # afegeix una execució (dbt build: models i tests)
+python src/build_warehouse.py --rebuild                  # el torna a fer amb totes les de data/ (~2 min)
+streamlit run ui/app.py                                  # la interfície sobre aquest magatzem
+python src/export_star.py                                # la capa gold a web/data/ (el que es publica)
+python src/figures/make_all.py                           # figures de la memòria a docs/figures/
 ```
 
-`--remove-orphans` neteja contenidors aturats d'execucions anteriors amb
-`docker compose run` (cadascuna en crea un de nou, amb un nom únic tipus
-`..._run_<hash>`, que no s'esborra sol) -- evita l'avís "Found orphan
-containers" a cada crida, no és obligatori per al funcionament.
+**Publicació.** Vercel executa `node web/build.mjs` i serveix `dist/`: la
+interfície corre al navegador amb stlite, sobre `web/data/hf_star_schema.duckdb`.
+Per publicar dades noves: `export_star.py`, commit de `web/data/` i pull
+request; Vercel publica `main`.
 
-**Important -- torna a fer `docker compose build` sempre que canviï el
-codi a `src/`** (per exemple, en afegir `version_extractor.py`):
-`docker compose run` NO reconstrueix la imatge automàticament, així que
-reutilitza la que ja tenia en caché. Si veus un error tipus `python: can't
-open file '/app/src/<script>.py': No such file or directory`, és
-exactament això -- la imatge és anterior a aquell fitxer; `docker compose
-build` (o `docker compose run --build ...`) ho arregla.
+La capçalera i les targetes de la interfície són components HTML amb Tailwind
+(`ui/components/`). El CSS ja és compilat (`ui/static/tailwind.css`); només
+cal tornar-lo a compilar si es canvien les classes (Node 20+):
+`cd ui/styles && npm ci && npm run build`.
 
-`data/` es munta com a volum (`./data:/app/data`), així que els CSV/JSON de
-sortida apareixen directament al repositori de l'host, igual que executant
-els scripts en local. Els scripts individuals **necessiten que la Fase 0-1
-s'hagi executat abans**: llegeixen el CSV que aquesta genera, no en creen
-cap de nou. Sense `docker compose`, l'equivalent amb `docker run` (l'imatge
-usa `run_pipeline.py` com a entrypoint per defecte; sobreescriu-lo per a un
-script individual):
-
-## Esquema, interfície i figures (Fase 3)
-
-`run_pipeline.py` construeix el magatzem al final de cada execució
-(`--skip-warehouse` ho omet). Per a una execució ja feta, com la de
-referència (run_9):
+## Tests
 
 ```bash
-python src/build_warehouse.py --run-dir data/<run_id>                       # data/warehouse/run_9.duckdb (dbt build: models i tests)
-WAREHOUSE_PATH=data/warehouse/<run_id>.duckdb streamlit run ui/app.py       # interfície a http://localhost:8501
-python src/figures/make_all.py                                           # figures a docs/figures/
+ruff check src tests ui
+pytest -q                                                        # sense xarxa ni token
+dbt build --project-dir warehouse --profiles-dir warehouse       # el magatzem amb la fixture sintètica
 ```
 
-Amb Docker: `docker compose run --rm warehouse --run-dir data/<run_id>` i
-`docker compose up ui` (per defecte, munta `data/warehouse/<run_id>.duckdb` de
-només lectura; un altre fitxer amb `WAREHOUSE_FILE=...`).
+La CI de GitHub fa el mateix a cada push i pull request, i construeix la
+imatge Docker (`docs/GIT_FLOW.md`).
 
-La navegació, la capçalera i les targetes de la interfície són components HTML
-amb Tailwind (`ui/components/`, decisió T-33). El CSS ja és compilat a
-`ui/static/tailwind.css`; només cal tornar-lo a compilar si es canvien les
-classes dels components (cal Node 20+): `cd ui/styles && npm ci && npm run build`.
+## Documentació: carpeta /docs
 
-Detall: `docs/architecture.md`, secció 10 (capes i esquema en estrella), i
-`docs/figures/README.md`.
-
-## Variables utils
-
-- `--sample-size`: mida de la mostra
-- `--threads`: processament en paral·lel
-- `--max-scanned`: limit opcional nomes per proves rapides
-- `--seed`: mostra reproduible
-- `--max-dataset-mb`: mida màxima del dataset (tots els seus fitxers, de les dues versions), en MB (500 per defecte); els més grans no es comparen i queden com a `too_large`
-- `--min-distribution-distance`: distància mínima entre les distribucions d'una columna per reportar-ne el canvi (C530), entre 0 i 1 (0,1 per defecte)
-- `config/formats.toml` (fitxer, no variable): quins formats compten com a tabulars; si una versió en té més d'un, tots formen el dataset. Els fitxers d'una versió han de tenir les mateixes columnes (si no, queden com a `mixed_columns`), i un fitxer que repeteix files d'un altre més gran no es llegeix
-- `--formats`: els formats d'una execució, separats per comes (p.e. `--formats json,csv`); substitueixen la llista de `config/formats.toml`, que llavors no es llegeix, i només compten els que s'hi donen
-- `--skip-version-extraction` / `--skip-classification` (`run_pipeline.py`): ometen una fase concreta
-- `--input-csv` (`run_pipeline.py`): salta el mostreig, reutilitza un CSV d'un run previ
+[`docs/README.md`](docs/README.md) té l'ordre de lectura. El més important:
+`docs/architecture.md` (com funciona tot), `docs/taxonomy.md` (els codis) i
+`docs/decisions_tfg.txt` (el perquè de cada decisió, T-xx).

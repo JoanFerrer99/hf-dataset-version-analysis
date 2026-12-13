@@ -1,24 +1,22 @@
-"""Pàgina d'inici: el resum de l'execució, amb les xifres clau i els destacats, que porten a cada pàgina."""
+"""Pàgina d'inici: les xifres clau, els canvis més freqüents i la descàrrega de les dades."""
 
 import streamlit as st
 
+import charts
 import data
+import downloads
+import palette
 import shell
 from fmt import num, pct
 
-opened = shell.figure_cards(shell.figure_cards_data(data.key_figures(), num))
+target = shell.figure_cards(shell.figure_cards_data(data.key_figures(), num, pct))
+if target:
+    st.switch_page(shell.page(target)["path"])
 
-st.subheader("Destacats")
-highlighted = shell.figure_cards(shell.highlight_cards_data(data.highlights(), num, pct), key="home_highlights")
+codes = data.top_codes()
+if not codes.empty:
+    st.subheader("Most common changes between versions")
+    st.altair_chart(charts.code_bars(codes, palette.current()), width="stretch")
 
-for target in (opened, highlighted):
-    if target:
-        st.switch_page(shell.page(target)["path"])
-
-with st.expander("Els 15 codis de la taxonomia", icon=":material/menu_book:"):
-    st.markdown("C100 (metadades) és fora d'abast.")
-    st.dataframe(
-        data.taxonomy().rename(columns={"code": "Codi", "name": "Canvi", "perspective": "Categoria (paper)",
-                                        "level_1": "Perspectiva"}),
-        hide_index=True,
-    )
+st.subheader("Get the data")
+downloads.buttons()

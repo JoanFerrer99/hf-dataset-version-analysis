@@ -15,28 +15,20 @@ import os
 import streamlit as st
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-BRAND = "Canvis en datasets de Hugging Face"
+BRAND = "How Hugging Face datasets change"
 
 # Les pàgines, en l'ordre de la navegació: el títol és també l'identificador. La carpeta és
 # app_pages/ i no pages/: Streamlit tracta pages/ com una aplicació antiga de diverses pàgines, i un
-# enllaç directe (p.e. /coverage) obriria la pàgina sola, sense app.py (ni navegació ni capçalera).
+# enllaç directe (p.e. /versions) obriria la pàgina sola, sense app.py (ni navegació ni capçalera).
 PAGES = [
-    {"path": "app_pages/home.py", "title": "Inici", "eyebrow": "Resum de l'execució",
-     "subtitle": "Com canvien els datasets publicats a Hugging Face d'una versió a la següent, i amb quina "
-                 "freqüència apareix cada tipus de canvi?"},
-    {"path": "app_pages/sampling.py", "title": "Mostreig i elegibilitat", "eyebrow": "Fase 0",
-     "subtitle": "Quants datasets de la mostra passen cada filtre, i quina proporció té més d'una versió de "
-                 "dades tabulars."},
-    {"path": "app_pages/versions.py", "title": "Versions", "eyebrow": "Fase 1",
-     "subtitle": "Les versions de cada dataset elegible al llarg del temps: tags o sessions de commits."},
-    {"path": "app_pages/coverage.py", "title": "Cobertura", "eyebrow": "Fase 2 · Cobertura",
-     "subtitle": "Quines comparacions s'han pogut fer, i per què no les altres: datasets massa grans, fitxers que "
-                 "no es poden llegir o versions sense dades."},
-    {"path": "app_pages/changes.py", "title": "Canvis", "eyebrow": "Fase 2",
-     "subtitle": "Quins canvis surten i en quins datasets, quants trenquen un pipeline i com evolucionen al "
-                 "llarg del temps."},
-    {"path": "app_pages/explorer.py", "title": "Explorador", "eyebrow": "Fase 2 · Detall",
-     "subtitle": "Un dataset, les seves comparacions i quins canvis hi ha a cada una."},
+    {"path": "app_pages/home.py", "title": "Home", "eyebrow": "Overview",
+     "subtitle": "How do tabular datasets on Hugging Face change from one version to the next?"},
+    {"path": "app_pages/versions.py", "title": "Versions", "eyebrow": "Star schema: versions",
+     "subtitle": "Every version of the eligible datasets: its measures, over time and by any dimension."},
+    {"path": "app_pages/datasets.py", "title": "Datasets", "eyebrow": "Star schema: datasets",
+     "subtitle": "Every sampled dataset: its measures, over time and by any dimension."},
+    {"path": "app_pages/explorer.py", "title": "Explorer", "eyebrow": "Dataset detail",
+     "subtitle": "Find a dataset and see its versions, its comparisons and what changed."},
 ]
 
 
@@ -71,7 +63,7 @@ def nav_data(pages: list[dict], active: str, badge: str) -> dict:
     """
     :param pages: `PAGES` (el títol fa d'identificador).
     :param active: títol de la pàgina oberta.
-    :param badge: text petit sota la marca (p.e. l'execució i la data).
+    :param badge: text petit sota la marca (p.e. les execucions i la data).
     :return: el que rep la barra de navegació.
     """
     return {"brand": BRAND, "badge": badge, "active": active,
@@ -93,54 +85,31 @@ def page_header(eyebrow: str, title: str, subtitle: str, key: str = "shell_heade
     _HEADER(data={"eyebrow": eyebrow, "title": title, "subtitle": subtitle}, key=key)
 
 
-def figure_cards_data(figures: dict, num) -> list[dict]:
+def figure_cards_data(figures: dict, num, pct) -> list[dict]:
     """
-    Les quatre targetes de la pàgina d'inici.
+    Les targetes de la pàgina d'inici.
 
     :param figures: `data.key_figures()`.
     :param num: funció de format dels números (`fmt.num`).
+    :param pct: funció de format dels percentatges (`fmt.pct`).
     :return: una targeta per xifra, amb la pàgina on porta.
     """
+    changed = "No comparison yet"
+    if figures["compared"]:
+        changed = (f"{pct(figures['changed_share'], 0)} of the comparisons made (95% CI "
+                   f"{pct(figures['changed_low'], 0)} to {pct(figures['changed_high'], 0)})")
     return [
-        {"label": "Datasets de la mostra", "value": num(figures["sample_size"]),
-         "hint": f"{num(figures['classified'])} classificats", "target": "Mostreig i elegibilitat"},
-        {"label": "Elegibles", "value": num(figures["eligible"]),
-         "hint": f"Criteri A: {figures['eligible_a']} · Criteri B: {figures['eligible_b']}",
-         "target": "Versions"},
-        {"label": "Comparacions fetes", "value": f"{num(figures['n_compared_units'])} de {num(figures['n_units'])}",
-         "hint": "Cada versió contra la següent", "target": "Cobertura"},
-        {"label": "Canvis detectats", "value": num(figures["n_changes"]),
-         "hint": f"{figures['n_codes']} codis diferents de la taxonomia", "target": "Canvis"},
-    ]
-
-
-def highlight_cards_data(found: dict, num, pct) -> list[dict]:
-    """
-    Els destacats de la pàgina d'inici.
-
-    :param found: `data.highlights()`.
-    :param num: funció de format dels números (`fmt.num`).
-    :param pct: funció de format dels percentatges (`fmt.pct`).
-    :return: una targeta per destacat, amb la pàgina on es veu el detall.
-    """
-    top, changed, coverage, busiest = found["top_code"], found["changed"], found["coverage"], found["busiest"]
-    return [
-        {"label": "Codi a més comparacions", "value": top["code"],
-         "hint": f"{top['name']}: {num(top['n_units'])} de {num(top['n_compared_units'])} comparacions fetes",
-         "target": "Canvis", "action": "Veure els canvis"},
-        {"label": "Comparacions amb algun canvi", "value": pct(changed["share_with_change"], 1),
-         "hint": f"{num(changed['n_units_with_change'])} de {num(changed['n_compared_units'])}; interval "
-                 f"del 95%: {pct(changed['share_with_change_low'], 1)} a "
-                 f"{pct(changed['share_with_change_high'], 1)}",
-         "target": "Canvis", "action": "Veure els canvis"},
-        {"label": "Comparacions que no s'han pogut fer",
-         "value": f"{num(coverage['n_not_compared'])} de {num(coverage['n_units'])}",
-         "hint": "Massa grans, il·legibles o sense dades",
-         "target": "Cobertura", "action": "Veure per què"},
-        {"label": "Dataset amb més canvis", "value": num(busiest["n_changes"]),
-         "hint": f"{busiest['dataset_id']}: {pct(busiest['n_changes'] / busiest['total_changes'], 1)} "
-                 "de tots els canvis",
-         "target": "Explorador", "action": "Explorar"},
+        {"label": "Datasets sampled", "value": num(figures["sampled"]), "hint": "Uniform random samples of the Hub",
+         "target": "Datasets", "action": "See the datasets"},
+        {"label": "Eligible datasets", "value": num(figures["eligible"]),
+         "hint": f"{pct(figures['eligible_share'])} have two or more versions of tabular data (95% CI "
+                 f"{pct(figures['eligible_low'])} to {pct(figures['eligible_high'])})",
+         "target": "Explorer", "action": "Explore them"},
+        {"label": "Versions", "value": num(figures["versions"]),
+         "hint": f"{num(figures['compared'])} of {num(figures['units'])} pairs could be compared",
+         "target": "Versions", "action": "See the versions"},
+        {"label": "Comparisons with changes", "value": num(figures["changed"]), "hint": changed,
+         "target": "Versions", "action": "See the changes"},
     ]
 
 

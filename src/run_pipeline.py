@@ -4,15 +4,16 @@ Fase 1 (`version_extractor.run_extraction`), Fase 2
 (`eligibility_scan.run_classification`) i Fase 3 (`build_warehouse`) en una
 sola execució. La Fase 1 llegeix els elegibles del CSV d'elegibilitat, la
 Fase 2 compara les versions consecutives que ha escrit la Fase 1
-(`versions.csv`), i la Fase 3 construeix el magatzem amb tots els fitxers
-de la carpeta: sense Fase 1, no hi ha Fase 2, i sense les Fases 0-2 a la
-carpeta, no hi ha Fase 3.
+(`versions.csv`), i la Fase 3 afegeix la carpeta al magatzem compartit
+(`build_warehouse.load_run`): sense Fase 1, no hi ha Fase 2, i sense les Fases
+0-2 a la carpeta, no hi ha Fase 3. Una prova amb `--max-scanned` no és una
+mostra de tota la població: va a un magatzem a part.
 
 Ús:
   python run_pipeline.py --sample-size 50 --threads 4 --seed 42 --max-scanned 5000  # prova ràpida
   python run_pipeline.py --sample-size 2000 --threads 4 --seed 42                    # execució principal
   python run_pipeline.py --input-csv ../data/run_8/eligibility_report.csv            # salta la Fase 0, reutilitza un CSV existent
-  python run_pipeline.py --sample-size 2000 --skip-classification                    # només Fase 0-1/1b
+  python run_pipeline.py --sample-size 2000 --skip-classification                    # només Fases 0 i 1
   python run_pipeline.py --sample-size 2000 --skip-warehouse                         # sense Fase 3
   python run_pipeline.py --sample-size 2000 --max-dataset-mb 1000                    # datasets de fins a 1 GB
   python run_pipeline.py --sample-size 2000 --min-distribution-distance 0.2          # C530 amb canvis més grans
@@ -24,7 +25,8 @@ Output: tot dins d'una carpeta nova, `data/run_<id>/` (mai sobreescriu):
   versions.csv (Fase 1)
   change_classification.csv, comparison_status.csv (Fase 2)
   failures.csv (si hi ha fallades)
-I el magatzem, fora de la carpeta (que és immutable): data/warehouse/run_<id>.duckdb (Fase 3).
+I el magatzem, fora de la carpeta (que és immutable): data/warehouse/hf_changes.duckdb, o
+data/warehouse/run_<id>.duckdb si és una prova amb --max-scanned (Fase 3).
 Al final s'imprimeix la llista de fitxers generats per fase.
 """
 
@@ -47,14 +49,14 @@ import version_extractor as ve
 log = logging.getLogger(__name__)
 
 
-PHASES = {"phase_0": "Fase 0-1 (mostreig+elegibilitat)", "versions": "Fase 1b (versions)",
+PHASES = {"phase_0": "Fase 0 (mostreig i elegibilitat)", "versions": "Fase 1 (versions)",
           "classification": "Fase 2 (classificació de canvis)", "warehouse": "Fase 3 (magatzem)"}
 """Nom de cada fase al log i al resum del temps, per la clau que té a `funnel_summary.json`."""
 
 
 def save_durations(run_dir: str, clock: timing.PhaseClock) -> None:
     """
-    Afegeix a `funnel_summary.json` la durada de la Fase 1b
+    Afegeix a `funnel_summary.json` la durada de la Fase 1
     (`duration_versions_s`), la de la Fase 2 (`duration_classification_s`) i
     el total fins aquí (`duration_total_s`). Es fa abans de la Fase 3, que
     llegeix el fitxer; la Fase 3 només surt al log. Si la Fase 0 s'ha saltat
@@ -127,7 +129,7 @@ def run_full_pipeline(
     }
 
     if input_csv:
-        log.info(f"Fase 0-1 saltada -- reutilitzant {input_csv}")
+        log.info(f"Fase 0 saltada -- reutilitzant {input_csv}")
         clock.skip(PHASES["phase_0"])
         eligibility_csv = input_csv
         eligible = int(pd.read_csv(eligibility_csv)["eligible"].sum())
@@ -144,17 +146,17 @@ def run_full_pipeline(
     outputs["eligible"] = eligible
 
     if eligible == 0:
-        log.info("Cap dataset elegible -- s'omet Fase 1b (extracció de versions) i Fase 2 (classificació de canvis).")
+        log.info("Cap dataset elegible -- s'omet Fase 1 (extracció de versions) i Fase 2 (classificació de canvis).")
         for key in ("versions", "classification", "warehouse"):
             clock.skip(PHASES[key])
         save_durations(run_dir, clock)
         return outputs
 
     if skip_version_extraction:
-        log.info("FASE 1b saltada (--skip-version-extraction).")
+        log.info("FASE 1 saltada (--skip-version-extraction).")
         clock.skip(PHASES["versions"])
     else:
-        log.info(f"FASE 1b: Extraient versions dels {eligible} datasets elegibles...")
+        log.info(f"FASE 1: Extraient versions dels {eligible} datasets elegibles...")
         versions_csv = os.path.join(run_dir, "versions.csv")
         with clock.phase(PHASES["versions"]):
             ve.run_extraction(eligibility_csv, versions_csv, es.HF_TOKEN, ve.RETRY_CONFIG, compute_size=not skip_size,
@@ -164,7 +166,7 @@ def run_full_pipeline(
 
     if skip_classification or outputs["versions_csv"] is None:
         log.info("FASE 2 saltada (--skip-classification)." if skip_classification
-                 else "FASE 2 saltada: compara les versions de la Fase 1b, que s'ha saltat.")
+                 else "FASE 2 saltada: compara les versions de la Fase 1, que s'ha saltat.")
         clock.skip(PHASES["classification"])
     else:
         log.info(f"FASE 2: Classificant canvis dels {eligible} datasets elegibles...")
@@ -186,7 +188,8 @@ def run_full_pipeline(
     else:
         with clock.phase(PHASES["warehouse"]):
             try:
-                outputs["warehouse_path"] = bw.build_warehouse(run_dir)
+                warehouse = bw.WAREHOUSE if max_scanned is None else bw.warehouse_path(run_dir)
+                outputs["warehouse_path"] = bw.load_run(run_dir, warehouse=warehouse)
                 generated_files[PHASES["warehouse"]].append(outputs["warehouse_path"])
             except subprocess.CalledProcessError:
                 log.error("FASE 3: ha fallat dbt build (vegeu-ne la sortida a dalt). "
@@ -210,14 +213,14 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--input-csv", default=None, metavar="CSV",
         help=(
-            "Salta la Fase 0-1 (mostreig+elegibilitat) i reutilitza aquest CSV "
-            "(eligibility_report_*.csv) per a la Fase 1b/2 -- ignora "
+            "Salta la Fase 0 (mostreig i elegibilitat) i reutilitza aquest CSV "
+            "(eligibility_report_*.csv) per a la Fases 1 i 2 -- ignora "
             "--sample-size/--max-scanned/--threads/--seed/--tags-only."
         ),
     )
     parser.add_argument(
         "--skip-version-extraction", action="store_true",
-        help="Omet la Fase 1b (extracció de versions dels elegibles) i, per tant, la Fase 2.",
+        help="Omet la Fase 1 (extracció de versions dels elegibles) i, per tant, la Fase 2.",
     )
     parser.add_argument(
         "--skip-classification", action="store_true",
@@ -225,7 +228,7 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--skip-size", action="store_true",
-        help="Es passa a la Fase 1b: no calcular approx_size_bytes (estalvia una crida list_repo_tree per versió).",
+        help="Es passa a la Fase 1: no calcular approx_size_bytes (estalvia una crida list_repo_tree per versió).",
     )
     parser.add_argument(
         "--skip-warehouse", action="store_true",
@@ -249,19 +252,19 @@ def parse_args() -> argparse.Namespace:
                         help="Es passa a les Fases 0, 1 i 2. " + es.FORMATS_HELP)
     parser.add_argument(
         "--tags-only", action="store_true",
-        help="Es passa a la Fase 0-1 (vegeu eligibility_scan.py --tags-only).",
+        help="Es passa a la Fase 0 (vegeu eligibility_scan.py --tags-only).",
     )
     parser.add_argument(
         "--sample-size", "-n", type=int, default=2000,
-        help="Mida de la mostra per a la Fase 0-1 (ignorat amb --input-csv).",
+        help="Mida de la mostra per a la Fase 0 (ignorat amb --input-csv).",
     )
     parser.add_argument(
         "--max-scanned", "-m", type=int, default=None,
-        help="Límit de datasets a escanejar a la Fase 0-1 (proves ràpides; ignorat amb --input-csv).",
+        help="Límit de datasets a escanejar a la Fase 0 (proves ràpides; ignorat amb --input-csv).",
     )
     parser.add_argument(
         "--threads", "-t", type=int, default=4,
-        help="Threads per al processament paral·lel de la Fase 0-1 (ignorat amb --input-csv).",
+        help="Threads per al processament paral·lel de la Fase 0 (ignorat amb --input-csv).",
     )
     parser.add_argument(
         "--seed", type=int, default=None,
@@ -289,6 +292,7 @@ def parse_args() -> argparse.Namespace:
 
 if __name__ == "__main__":
     args = parse_args()
+    es.require_token()
 
     if args.seed is not None:
         random.seed(args.seed)

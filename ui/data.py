@@ -1,20 +1,28 @@
 """
 Accés al magatzem per a la interfície. Una sola connexió DuckDB de només
 lectura, compartida entre sessions, i una funció per consulta: cap pàgina no
-escriu SQL, i només es llegeix de la capa gold (estrella i marts).
+escriu SQL, i només es llegeix de la capa gold (estrelles i marts). Les
+consultes de les pàgines Versions i Datasets es construeixen a partir del model
+de `star.py`; els valors dels filtres hi van sempre com a paràmetres.
 
-El fitxer surt de `WAREHOUSE_PATH` (per defecte, `warehouse/hf_changes.duckdb`;
-una ruta relativa ho és a l'arrel del repositori).
+El fitxer surt de `WAREHOUSE_PATH` (per defecte, `data/warehouse/hf_changes.duckdb`,
+totes les execucions carregades; una ruta relativa ho és a l'arrel del repositori).
 """
 
 import os
+from dataclasses import dataclass
 
 import duckdb
 import pandas as pd
 import streamlit as st
 
+from star import Star
+
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-DEFAULT_WAREHOUSE = os.path.join("warehouse", "hf_changes.duckdb")
+DEFAULT_WAREHOUSE = os.path.join("data", "warehouse", "hf_changes.duckdb")
+HF = "https://huggingface.co/datasets/"
+TOP_GROUPS = 15  # grups que es dibuixen d'un atribut amb molts valors
+MAX_OPTIONS = 200  # valors que es porten a un filtre
 
 
 def warehouse_path() -> str:
@@ -32,540 +40,413 @@ def warehouse_exists() -> bool:
     return os.path.exists(warehouse_path())
 
 
-@st.cache_resource
-def connection() -> duckdb.DuckDBPyConnection:
+@st.cache_resource(max_entries=1)
+def _connection(path: str, modified: float) -> duckdb.DuckDBPyConnection:
     """
-    :return: la connexió de només lectura al magatzem (una per procés).
+    :param path: fitxer del magatzem.
+    :param modified: quan es va escriure: si es torna a construir, s'obre de nou.
+    :return: la connexió de només lectura (una per procés).
     """
-    return duckdb.connect(warehouse_path(), read_only=True)
+    return duckdb.connect(path, read_only=True)
 
 
-def _query(sql: str, params: list | None = None) -> pd.DataFrame:
-    """
-    Executa una consulta amb un cursor propi: la connexió es comparteix entre
-    sessions, i cada consulta en fa servir un de nou.
-
-    :param sql: la consulta.
-    :param params: paràmetres (`?`) de la consulta.
-    :return: el resultat.
-    """
-    cursor = connection().cursor()
+@st.cache_data(max_entries=300, show_spinner=False)
+def _run(path: str, modified: float, sql: str, params: tuple) -> pd.DataFrame:
+    """Executa una consulta amb un cursor propi (la connexió és compartida) i en guarda el resultat."""
+    cursor = _connection(path, modified).cursor()
     try:
-        return cursor.execute(sql, params or []).df()
+        return cursor.execute(sql, list(params)).df()
     finally:
         cursor.close()
 
 
-HF = "https://huggingface.co/datasets/"
-SOURCE_LABELS = {"tag": "Tag", "commit": "Sessió de commits"}
-POSITION_LABELS = {"First": "Primera", "Intermediate": "Intermèdia", "Last": "Última"}
-UNIT_STATUS_LABELS = {
-    "compared": "Comparada",
-    "not_compared": "No comparada: massa gran, o no s'ha pogut baixar o llegir",
-    "no_data": "Sense dades: una de les versions no té cap fitxer de dades",
-    "failed": "La Fase 2 va fallar en aquest dataset",
-    "not_run": "Sense estat: la Fase 2 no hi va arribar",
-}
-
-
-def _conditions(filters, dataset: str | None = None, criterion: str | None = None,
-                perspective: str | None = None) -> tuple[str, list]:
+def _query(sql: str, params: list | None = None) -> pd.DataFrame:
     """
-    Les condicions SQL dels filtres de la barra lateral que s'apliquen a una consulta.
-
-    :param filters: un `filters.Filters`, o `None` (sense filtres).
-    :param dataset: columna del dataset a la consulta, si s'hi filtra.
-    :param criterion: columna del criteri d'elegibilitat, si s'hi filtra.
-    :param perspective: columna de la perspectiva, si s'hi filtra.
-    :return: `(condició, paràmetres)`; `true` si no n'hi ha cap.
+    :param sql: la consulta.
+    :param params: paràmetres (`?`) de la consulta.
+    :return: el resultat.
     """
-    clauses, params = [], []
-    if filters is not None:
-        for column, values in ((dataset, filters.datasets), (criterion, filters.criteria),
-                               (perspective, filters.perspectives)):
-            if column and values:
-                clauses.append(f"{column} in ({', '.join('?' * len(values))})")
-                params += list(values)
-    return (" and ".join(clauses) or "true"), params
+    path = warehouse_path()
+    return _run(path, os.path.getmtime(path), sql, tuple(params or []))
 
 
-def dataset_ids() -> list[str]:
-    """
-    :return: els datasets elegibles, per ordre alfabètic.
-    """
-    return _query("select dataset_id from dim_dataset where is_eligible order by dataset_id")["dataset_id"].tolist()
-
-
-def perspectives() -> dict[str, str]:
-    """
-    :return: perspectiva (nom del paper) -> etiqueta en català, en l'ordre dels codis.
-    """
-    df = _query("""
-        select perspective, any_value(level_1) as label
-        from dim_kind_of_change
-        group by perspective
-        order by min(code)
-    """)
-    return dict(zip(df["perspective"], df["label"]))
-
+# ---------------------------------------------------------------------------
+# Pàgina d'inici
+# ---------------------------------------------------------------------------
 
 def run_info() -> dict:
     """
-    :return: `run_id` (la carpeta de l'execució) i `run_date` (el dia de l'execució).
+    :return: `n_runs` (de quantes execucions surten els datasets), `run_id` (la carpeta, si només n'hi ha
+        una) i `run_date` (el dia de l'última).
     """
     row = _query("""
-        select
-            (select any_value(run_id) from fact_version) as run_id,
-            (select max(snapshot_date) from dim_dataset) as run_date
+        select count(distinct run_id) as n_runs, max(run_id) as run_id, max(snapshot_date) as run_date
+        from dim_dataset
     """).iloc[0]
-    return {"run_id": row["run_id"], "run_date": row["run_date"]}
+    return {"n_runs": int(row["n_runs"]), "run_id": row["run_id"], "run_date": row["run_date"]}
 
 
 def key_figures() -> dict:
     """
     Les xifres de la pàgina d'inici.
 
-    :return: mida de la mostra, classificats, elegibles (i per criteri), proporció
-        d'elegibles amb l'interval de Wilson, comparacions (fetes i totals) i canvis.
+    :return: datasets de la mostra i elegibles (amb la proporció i l'interval de Wilson), versions,
+        comparacions (fetes i totals) i comparacions amb algun canvi (amb la proporció i l'interval).
     """
-    funnel = _query("""
-        select stage, n_datasets, n_criterion_a, n_criterion_b, share_of_classified, share_low, share_high
-        from mart_funnel
-    """).set_index("stage")
-    units = _query("""
-        select count(*) as n_units, count(*) filter (where is_compared) as n_compared_units
-        from mart_change_units
-    """).iloc[0]
-    changes = _query("""
-        select count(*) as n_changes, count(distinct code) as n_codes
-        from mart_version_codes
-    """).iloc[0]
-    eligible = funnel.loc["eligible"]
-    return {
-        "sample_size": int(funnel.loc["sample", "n_datasets"]),
-        "classified": int(funnel.loc["classified", "n_datasets"]),
-        "eligible": int(eligible["n_datasets"]),
-        "eligible_a": int(eligible["n_criterion_a"]),
-        "eligible_b": int(eligible["n_criterion_b"]),
-        "eligible_share": float(eligible["share_of_classified"]),
-        "eligible_low": float(eligible["share_low"]),
-        "eligible_high": float(eligible["share_high"]),
-        "n_units": int(units["n_units"]),
-        "n_compared_units": int(units["n_compared_units"]),
-        "n_changes": int(changes["n_changes"]),
-        "n_codes": int(changes["n_codes"]),
-    }
-
-
-def taxonomy() -> pd.DataFrame:
-    """
-    :return: els 15 codis de la taxonomia, amb la perspectiva.
-    """
-    return _query("""
-        select code, name, perspective, level_1
-        from dim_kind_of_change
-        order by code
-    """)
-
-
-def funnel() -> pd.DataFrame:
-    """
-    :return: `mart_funnel`: un pas de la Fase 0 per fila, amb la proporció sobre els classificats.
-    """
-    return _query("""
-        select stage_order, stage, stage_label, n_datasets, n_dropped, n_criterion_a, n_criterion_b,
-               share_of_classified, share_low, share_high
-        from mart_funnel
-        order by stage_order
-    """)
-
-
-def versions(filters=None) -> pd.DataFrame:
-    """
-    :param filters: filtres de dataset i criteri.
-    :return: una fila per versió (`fact_version`), amb les seves mesures, el tipus, la posició, les
-        diferències amb l'anterior i l'enllaç al commit a Hugging Face.
-    """
-    where, params = _conditions(filters, dataset="v.dataset_id", criterion="d.eligibility_criterion")
-    df = _query(f"""
+    row = _query("""
         select
-            v.dataset_id,
-            d.eligibility_criterion,
-            v.version_label,
-            v.version_order,
-            k.version_kind as version_source,
-            o.version_position,
-            v.commit_date,
-            v.commit_sha,
-            x.differences,
-            v.lifespan_days,
-            v.conception_days,
-            v.data_size_bytes,
-            v.metadata_size_bytes,
-            v.n_data_files,
-            v.n_metadata_files,
-            v.session_commit_count,
-            v.n_rows,
-            v.n_columns,
-            '{HF}' || v.dataset_id || '/commit/' || v.commit_sha as commit_url
-        from fact_version as v
-        inner join dim_dataset as d
-            on d.dataset_key = v.dataset_key
-        inner join dim_version_kind as k
-            on k.version_kind_key = v.version_kind_key
-        inner join dim_version_order as o
-            on o.version_order_key = v.version_order_key
-        inner join dim_differences as x
-            on x.differences_key = v.differences_key
-        where {where}
-        order by v.dataset_id, v.version_order
-    """, params)
-    df["source_label"] = df["version_source"].map(SOURCE_LABELS)
-    df["position_label"] = df["version_position"].map(POSITION_LABELS)
-    return df
+            (select n_datasets from mart_funnel where stage = 'sample') as sampled,
+            eligible.n_datasets as eligible,
+            eligible.share_of_classified as eligible_share,
+            eligible.share_low as eligible_low,
+            eligible.share_high as eligible_high,
+            (select count(*) from fact_version) as versions,
+            (select count(*) from mart_change_units) as units,
+            coalesce(changed.n_compared_units, 0) as compared,
+            coalesce(changed.n_units_with_change, 0) as changed,
+            changed.share_with_change as changed_share,
+            changed.share_with_change_low as changed_low,
+            changed.share_with_change_high as changed_high
+        from mart_funnel as eligible
+        left join mart_change_share as changed on changed.criterion = 'all'
+        where eligible.stage = 'eligible'
+    """).iloc[0]
+    whole = {k: int(row[k]) for k in ("sampled", "eligible", "versions", "units", "compared", "changed")}
+    return {**whole, **{k: float(row[k]) for k in row.index if k not in whole}}
 
 
-ELIGIBILITY_LABELS = {"Si": "Elegible", "Restringit": "Restringit (403)", "NoElegible": "No elegible"}
-
-
-def sample_by_eligibility() -> pd.DataFrame:
+def top_codes(limit: int = 8) -> pd.DataFrame:
     """
-    La mostra de la Fase 0 per elegibilitat i interval de descàrregues (`fact_dataset`, l'estrella dels
-    datasets). Sense filtres: és tota la mostra.
+    :param limit: quants codis.
+    :return: els codis que surten a més comparacions: `label`, `perspective` i `n_units`.
+    """
+    return _query("""
+        select kinds.code || ' ' || kinds.name_en as label, kinds.perspective, frequency.n_units
+        from mart_code_frequency as frequency
+        inner join dim_kind_of_change as kinds on kinds.code = frequency.code
+        where frequency.n_units > 0
+        order by frequency.n_units desc, kinds.code
+        limit ?
+    """, [limit])
 
-    :return: una fila per elegibilitat i interval (`Sense dades` si no se saben les descàrregues), amb
-        els datasets, la mediana de descàrregues i els que tenen llicència.
+
+# ---------------------------------------------------------------------------
+# Estrelles (pàgines Versions i Datasets): filtres, agregats i gràfics
+# ---------------------------------------------------------------------------
+
+def like_pattern(text: str) -> str:
+    """
+    :param text: el que ha escrit l'usuari.
+    :return: un patró `like` que el busca tal qual, a qualsevol posició (caràcter d'escapada: `!`).
+    """
+    for char in ("!", "%", "_"):
+        text = text.replace(char, "!" + char)
+    return f"%{text}%"
+
+
+def star_conditions(star: Star, selection: dict) -> tuple[str, list]:
+    """
+    La condició dels filtres d'una estrella: un valor o un altre dins de cada
+    atribut, i `and` entre atributs.
+
+    :param star: l'estrella.
+    :param selection: clau de l'atribut -> valors triats (o el text que es cerca).
+    :return: `(condició, paràmetres)`; `true` si no hi ha cap filtre.
+    """
+    clauses, params = [], []
+    for key, attribute in star.attributes.items():
+        chosen = selection.get(key)
+        if not chosen:
+            continue
+        if attribute.kind == "text":
+            clauses.append(f"{key} ilike ? escape '!'")
+            params.append(like_pattern(chosen))
+            continue
+        marks = ", ".join("?" * len(chosen))
+        clauses.append(f"list_has_any({key}, [{marks}])" if attribute.kind == "list" else f"{key} in ({marks})")
+        params += list(chosen)
+    return (" and ".join(clauses) or "true"), params
+
+
+def star_options(star: Star, key: str) -> list:
+    """
+    :param star: l'estrella.
+    :param key: un atribut que no sigui de text.
+    :return: els valors que té, en l'ordre de l'atribut (o, si no en té, natural).
+    """
+    attribute = star.attributes[key]
+    column = f"unnest({key})" if attribute.kind == "list" else key
+    values = _query(f"""
+        select value from (select {column} as value from ({star.rows}))
+        where value is not null
+        group by value
+        order by count(*) desc, value
+        limit {MAX_OPTIONS}
+    """)["value"].tolist()
+    if attribute.order:
+        return [v for v in attribute.order if v in values]
+    return values if key == "license" else sorted(values)
+
+
+def star_count(star: Star, selection: dict) -> int:
+    """
+    :param star: l'estrella.
+    :param selection: els filtres.
+    :return: quantes files compleixen els filtres.
+    """
+    where, params = star_conditions(star, selection)
+    return int(_query(f"select count(*) as n from ({star.rows}) where {where}", params)["n"].iloc[0])
+
+
+def star_measures(star: Star, selection: dict) -> dict[str, dict]:
+    """
+    La taula de fets, agregada: cada mesura amb la seva agregació.
+
+    :param star: l'estrella.
+    :param selection: els filtres.
+    :return: clau de la mesura -> `value` (suma o mitjana), `median` i `n` (files que en tenen valor).
+    """
+    where, params = star_conditions(star, selection)
+    columns = ",\n            ".join(
+        f"{m.agg}({m.key}) as {m.key}__value, median({m.key}) as {m.key}__median, count({m.key}) as {m.key}__n"
+        for m in star.measures)
+    row = _query(f"select {columns} from ({star.rows}) where {where}", params).iloc[0]
+    return {m.key: {part: row[f"{m.key}__{part}"] for part in ("value", "median", "n")} for m in star.measures}
+
+
+def star_groups(star: Star, selection: dict, key: str) -> pd.DataFrame:
+    """
+    Les files agrupades per un atribut, amb el nombre de files i totes les mesures. Si l'atribut és una
+    llista, una fila compta a cada un dels seus valors.
+
+    :param star: l'estrella.
+    :param selection: els filtres.
+    :param key: l'atribut.
+    :return: `value` (buit si no se sap), `n_rows_in_group` i una columna per mesura; com a molt
+        `TOP_GROUPS` grups, els que tenen més files.
+    """
+    where, params = star_conditions(star, selection)
+    attribute = star.attributes[key]
+    value = f"unnest({key})" if attribute.kind == "list" else key
+    columns = ", ".join(f"{m.agg}({m.key}) as {m.key}" for m in star.measures)
+    df = _query(f"""
+        with grouped as (
+            select *, {value} as group_value from ({star.rows}) where {where}
+        )
+        select group_value as value, count(*) as n_rows_in_group, {columns}
+        from grouped
+        where group_value is not null
+        group by group_value
+        order by n_rows_in_group desc, value
+        limit {TOP_GROUPS}
+    """, params)
+    if attribute.kind == "text" or key == "license":
+        return df
+    order = {v: i for i, v in enumerate(attribute.order)} if attribute.order else None
+    return df.sort_values("value", key=lambda v: v.map(order) if order else v).reset_index(drop=True)
+
+
+def star_points(star: Star, selection: dict, date: str, measure: str) -> pd.DataFrame:
+    """
+    :param star: l'estrella.
+    :param selection: els filtres.
+    :param date: columna de data (`Star.dates`).
+    :param measure: clau de la mesura.
+    :return: una fila per fet amb data i mesura: `dataset_id`, `date`, `value` i `color`.
+    """
+    where, params = star_conditions(star, selection)
+    return _query(f"""
+        select dataset_id, {date} as date, {measure} as value, {star.color} as color
+        from ({star.rows})
+        where {where} and {date} is not null and {measure} is not null
+        order by dataset_id, date
+    """, params)
+
+
+def star_by_quarter(star: Star, selection: dict, date: str) -> pd.DataFrame:
+    """
+    :param star: l'estrella.
+    :param selection: els filtres.
+    :param date: columna de data (`Star.dates`).
+    :return: quantes files hi ha a cada trimestre, també els que no en tenen cap entre el primer i l'últim:
+        `quarter` (p.e. `2025 Q1`) i `n`.
+    """
+    where, params = star_conditions(star, selection)
+    df = _query(f"""
+        select cast(date_trunc('quarter', {date}) as date) as quarter, count(*) as n
+        from ({star.rows})
+        where {where} and {date} is not null
+        group by 1
+        order by 1
+    """, params)
+    if df.empty:
+        return df
+    quarters = pd.date_range(df["quarter"].min(), df["quarter"].max(), freq="QS")
+    df = df.set_index("quarter").reindex(quarters, fill_value=0).rename_axis("quarter").reset_index()
+    return df.assign(quarter=[f"{q.year} Q{q.quarter}" for q in df["quarter"]])
+
+
+# ---------------------------------------------------------------------------
+# Explorador: cerca paginada al magatzem i tot el que se sap d'un dataset
+# ---------------------------------------------------------------------------
+
+SORTS = {"Most changes": "n_changes desc nulls last", "Most versions": "n_versions desc nulls last",
+         "Most downloads": "downloads desc nulls last", "Name": "dataset_id"}
+
+
+@dataclass(frozen=True)
+class Page:
+    """
+    Una pàgina de resultats.
+
+    :ivar rows: les files d'aquesta pàgina.
+    :ivar total: quantes files hi ha en total.
+    """
+
+    rows: pd.DataFrame
+    total: int
+
+
+def search_datasets(text: str = "", only_eligible: bool = True, sort: str = "Most changes", page: int = 1,
+                    page_size: int = 10) -> Page:
+    """
+    Cerca datasets pel nom. El magatzem filtra, ordena i pagina: la interfície
+    només rep una pàgina, i no depèn de quants datasets hi hagi.
+
+    :param text: part del nom (o de l'autor).
+    :param only_eligible: només els elegibles, els que tenen versions.
+    :param sort: una clau de `SORTS`.
+    :param page: pàgina, des d'1.
+    :param page_size: files per pàgina.
+    :return: la pàgina.
+    """
+    clauses, params = ["true"], []
+    if text.strip():
+        clauses.append("d.dataset_id ilike ? escape '!'")
+        params.append(like_pattern(text.strip()))
+    if only_eligible:
+        clauses.append("d.is_eligible")
+    where = " and ".join(clauses)
+    total = int(_query(f"select count(*) as n from dim_dataset as d where {where}", params)["n"].iloc[0])
+    rows = _query(f"""
+        select d.dataset_id, d.eligibility, d.eligibility_criterion, d.downloads, p.n_versions, p.n_units,
+               p.n_compared_units, p.n_changes, p.codes
+        from dim_dataset as d
+        left join mart_dataset_profile as p on p.dataset_id = d.dataset_id
+        where {where}
+        order by {SORTS[sort]}, d.dataset_id
+        limit ? offset ?
+    """, params + [page_size, (max(page, 1) - 1) * page_size])
+    return Page(rows, total)
+
+
+def dataset_detail(dataset_id: str) -> dict | None:
+    """
+    :param dataset_id: el dataset.
+    :return: els seus atributs i mesures (`dim_dataset`, `fact_dataset` i `mart_dataset_profile`), o
+        `None` si no és a la mostra.
     """
     df = _query("""
-        select
-            e.eligibility,
-            coalesce(b.downloads_band, 'Sense dades') as downloads_band,
-            count(*) as n_datasets,
-            median(d.downloads) as median_downloads,
-            count(f.license_key) as n_with_license
-        from fact_dataset as f
-        inner join dim_eligibility as e
-            on e.eligibility_key = f.eligibility_key
-        inner join dim_dataset as d
-            on d.dataset_key = f.dataset_key
-        left join dim_downloads_band as b
-            on b.downloads_band_key = f.downloads_band_key
-        group by e.eligibility, b.downloads_band, b.band_rank
-        order by e.eligibility desc, coalesce(b.band_rank, 9)
-    """)
-    df["eligibility_label"] = df["eligibility"].map(ELIGIBILITY_LABELS)
-    return df
-
-
-def dataset_bands(filters=None) -> pd.DataFrame:
-    """
-    :param filters: filtres de dataset i criteri.
-    :return: els intervals k-means de cada dataset elegible (`dim_dataset`): descàrregues, mida, files i
-        columnes inicials, versions i commits tabulars.
-    """
-    where, params = _conditions(filters, dataset="dataset_id", criterion="eligibility_criterion")
-    return _query(f"""
-        select dataset_id, downloads_band, initial_size_band, initial_rows_band, initial_columns_band,
-               n_versions_band, n_tabular_commits_band
-        from dim_dataset
-        where is_eligible and {where}
-        order by dataset_id
-    """, params)
-
-
-def dataset_profiles(filters=None) -> pd.DataFrame:
-    """
-    :param filters: filtres de dataset i criteri.
-    :return: `mart_dataset_profile`, amb l'enllaç al dataset a Hugging Face.
-    """
-    where, params = _conditions(filters, dataset="dataset_id", criterion="eligibility_criterion")
-    return _query(f"""
-        select
-            dataset_id,
-            '{HF}' || dataset_id as dataset_url,
-            eligibility_criterion,
-            n_versions,
-            first_version_at,
-            last_version_at,
-            n_units,
-            n_compared_units,
-            n_units_with_change,
-            n_units_not_compared,
-            n_changes,
-            codes
-        from mart_dataset_profile
-        where {where}
-        order by dataset_id
-    """, params)
-
-
-def code_frequency(filters=None) -> pd.DataFrame:
-    """
-    La freqüència de cada codi (com `mart_code_frequency`), amb els filtres
-    de la barra lateral: es calcula sobre l'estrella. Sense filtres, dona el
-    mateix que el mart.
-
-    :param filters: filtres de dataset, criteri i perspectiva.
-    :return: una fila per codi de les perspectives triades, també sense canvis.
-    """
-    units_where, units_params = _conditions(filters, dataset="d.dataset_id", criterion="d.eligibility_criterion")
-    changes_where, changes_params = _conditions(filters, dataset="d.dataset_id", criterion="d.eligibility_criterion",
-                                                perspective="k.perspective")
-    kinds_where, kinds_params = _conditions(filters, perspective="k.perspective")
-    return _query(f"""
-        with compared as (
-            select count(*) filter (where u.is_compared) as n_compared_units
-            from mart_change_units as u
-            inner join dim_dataset as d
-                on d.dataset_id = u.dataset_id
-            where {units_where}
-        ),
-
-        changes as (
-            select c.code, c.dataset_key, c.version_key
-            from mart_version_codes as c
-            inner join dim_dataset as d
-                on d.dataset_key = c.dataset_key
-            inner join dim_kind_of_change as k
-                on k.code = c.code
-            where {changes_where}
-        )
-
-        select
-            k.code,
-            k.name,
-            k.perspective,
-            k.level_1,
-            count(c.version_key) as n_changes,
-            count(distinct c.version_key) as n_units,
-            count(distinct c.dataset_key) as n_datasets,
-            any_value(compared.n_compared_units) as n_compared_units,
-            case when any_value(compared.n_compared_units) > 0
-                then count(distinct c.version_key) / any_value(compared.n_compared_units) end
-                as share_of_compared_units
-        from dim_kind_of_change as k
-        left join changes as c
-            on c.code = k.code
-        cross join compared
-        where {kinds_where}
-        group by k.code, k.name, k.perspective, k.level_1
-        order by k.code
-    """, units_params + changes_params + kinds_params)
-
-
-def change_share(filters=None) -> pd.DataFrame:
-    """
-    :param filters: s'hi aplica el filtre de criteri (el mart no és per dataset).
-    :return: `mart_change_share`: per criteri i en total (`all`), amb l'interval de Wilson.
-    """
-    rows = _query("""
-        select criterion, n_compared_units, n_units_with_change,
-               share_with_change, share_with_change_low, share_with_change_high
-        from mart_change_share
-        order by criterion
-    """)
-    if filters is not None and filters.criteria:
-        rows = rows[rows["criterion"].isin(filters.criteria)]
-    labels = {"A": "Criteri A: tags", "B": "Criteri B: sessions", "all": "Tots"}
-    return rows.assign(criterion_label=rows["criterion"].map(labels))
-
-
-def changes_by_quarter(filters=None) -> pd.DataFrame:
-    """
-    :param filters: filtres de dataset, criteri i perspectiva.
-    :return: canvis per trimestre (de la versió nova) i perspectiva, com `mart_changes_by_quarter`.
-    """
-    where, params = _conditions(filters, dataset="dataset_id", criterion="eligibility_criterion",
-                                perspective="perspective")
-    return _query(f"""
-        select
-            year,
-            quarter,
-            year_quarter,
-            perspective,
-            level_1,
-            count(*) as n_changes,
-            count(distinct version_key) as n_units,
-            count(distinct dataset_key) as n_datasets
-        from mart_version_codes
-        where year is not null and {where}
-        group by year, quarter, year_quarter, perspective, level_1
-        order by year, quarter, perspective
-    """, params)
-
-
-def explorer_datasets(filters=None) -> list[str]:
-    """
-    :param filters: filtres de dataset i criteri.
-    :return: els datasets que es poden explorar amb aquests filtres.
-    """
-    where, params = _conditions(filters, dataset="dataset_id", criterion="eligibility_criterion")
-    return _query(f"select dataset_id from dim_dataset where {where} order by dataset_id", params)["dataset_id"].tolist()
-
-
-def explorer_units(dataset_id: str) -> pd.DataFrame:
-    """
-    :param dataset_id: el dataset.
-    :return: les seves comparacions (una versió contra la següent), amb l'estat i els enllaços als dos commits.
-    """
-    df = _query(f"""
-        select
-            version_from,
-            version_to,
-            label_from,
-            label_to,
-            date_to,
-            unit_status,
-            comparison_status,
-            format_to,
-            n_files_from,
-            n_files_to,
-            size_bytes,
-            n_codes,
-            '{HF}' || dataset_id || '/commit/' || version_from as url_from,
-            '{HF}' || dataset_id || '/commit/' || version_to as url_to
-        from mart_change_units
-        where dataset_id = ?
-        order by date_to, label_to
+        select d.* exclude (dataset_key), f.initial_size_bytes, f.final_size_bytes, f.initial_n_files,
+               f.final_n_files, f.initial_n_rows, f.initial_n_columns, p.n_versions, p.n_units,
+               p.n_compared_units, p.n_units_with_change, p.n_changes, p.codes
+        from dim_dataset as d
+        inner join fact_dataset as f on f.dataset_key = d.dataset_key
+        left join mart_dataset_profile as p on p.dataset_id = d.dataset_id
+        where d.dataset_id = ?
     """, [dataset_id])
-    df["status_label"] = df["unit_status"].map(UNIT_STATUS_LABELS)
-    return df
+    return None if df.empty else {k: (None if pd.isna(v) else v) for k, v in df.iloc[0].items()}
 
 
-def explorer_changes(dataset_id: str, version_from: str, version_to: str, filters=None) -> pd.DataFrame:
+def dataset_versions(dataset_id: str) -> pd.DataFrame:
     """
     :param dataset_id: el dataset.
-    :param version_from: SHA de la versió antiga.
-    :param version_to: SHA de la versió nova.
-    :param filters: filtres de perspectiva.
-    :return: una fila per codi detectat entre les dues versions, amb la descripció del codi.
+    :return: les seves versions (`fact_version`), amb l'enllaç al commit.
     """
-    where, params = _conditions(filters, perspective="perspective")
     return _query(f"""
-        select code, name, level_1
-        from mart_version_codes
-        where dataset_id = ? and commit_sha = ? and {where}
-        order by code
-    """, [dataset_id, version_to] + params)
+        select v.version_label, k.version_kind, o.version_position, v.commit_date, x.differences, v.lifespan_days,
+               v.conception_days, v.n_rows, v.n_columns, v.data_size_bytes, v.metadata_size_bytes, v.n_data_files,
+               v.n_metadata_files, v.session_commit_count,
+               '{HF}' || v.dataset_id || '/commit/' || v.commit_sha as commit_url
+        from fact_version as v
+        inner join dim_version_kind as k on k.version_kind_key = v.version_kind_key
+        inner join dim_version_order as o on o.version_order_key = v.version_order_key
+        inner join dim_differences as x on x.differences_key = v.differences_key
+        where v.dataset_id = ?
+        order by v.version_order
+    """, [dataset_id])
 
 
-UNIT_STATUSES = ["compared", "not_compared", "no_data", "failed", "not_run"]
-SHORT_UNIT_STATUS = {"compared": "Feta", "not_compared": "No feta", "no_data": "Sense dades", "failed": "Fallada",
-                     "not_run": "Sense estat"}
 COMPARISON_STATUSES = {
-    "ok": "Comparat",
-    "identical_content": "Mateix contingut (no cal descarregar-lo)",
-    "absent_old": "La versió antiga no té cap fitxer de dades",
-    "absent_new": "La versió nova no té cap fitxer de dades",
-    "no_data": "Cap de les dues versions té fitxers de dades",
-    "too_large": "Massa gran (per sobre del límit, --max-dataset-mb)",
-    "parse_failed": "No s'ha pogut llegir algun fitxer",
-    "download_failed": "No s'ha pogut descarregar algun fitxer",
-    "mixed_columns": "Fitxers amb columnes diferents (no es comparen)",
+    "ok": "Compared",
+    "identical_content": "Same content (no need to download it)",
+    "absent_old": "The old version has no data files",
+    "absent_new": "The new version has no data files",
+    "no_data": "Neither version has data files",
+    "too_large": "Too large to compare",
+    "parse_failed": "A file could not be read",
+    "download_failed": "A file could not be downloaded",
+    "mixed_columns": "Files with different columns (not one table)",
 }
+UNIT_STATUSES = {"failed": "The comparison failed for this dataset", "not_run": "Not run"}
 
 
-def coverage_by_dataset(filters=None) -> pd.DataFrame:
+def dataset_comparisons(dataset_id: str) -> pd.DataFrame:
     """
-    :param filters: filtres de dataset i criteri.
-    :return: per dataset, les comparacions de cada grup (`units_<grup>`) i de cada estat (`status_<estat>`).
+    :param dataset_id: el dataset.
+    :return: les seves comparacions (una versió contra la següent), amb l'estat i els codis (`codes`).
     """
-    where, params = _conditions(filters, dataset="u.dataset_id", criterion="d.eligibility_criterion")
-    unit_counts = ",\n            ".join(
-        f"count(*) filter (where u.unit_status = '{status}') as units_{status}" for status in UNIT_STATUSES)
-    status_counts = ",\n            ".join(
-        f"count(*) filter (where u.comparison_status = '{status}') as status_{status}" for status in COMPARISON_STATUSES)
-    return _query(f"""
-        select
-            u.dataset_id,
-            d.eligibility_criterion,
-            count(*) as n_units,
-            {unit_counts},
-            {status_counts}
+    df = _query("""
+        with codes as (
+            select dataset_id, commit_sha, list_sort(list(code)) as codes
+            from mart_version_codes
+            group by dataset_id, commit_sha
+        )
+        select u.label_from, u.label_to, u.date_to, u.unit_status, u.comparison_status, u.format_to, u.n_files_from,
+               u.n_files_to, u.size_bytes, u.is_compared, array_to_string(c.codes, ', ') as codes
         from mart_change_units as u
-        inner join dim_dataset as d
-            on d.dataset_id = u.dataset_id
-        where {where}
-        group by u.dataset_id, d.eligibility_criterion
-        order by u.dataset_id
-    """, params)
-
-
-def incomplete_units(filters=None) -> pd.DataFrame:
-    """
-    :param filters: filtres de dataset i criteri.
-    :return: les comparacions que no s'han pogut fer, amb el motiu (`reason`), la mida i els fitxers.
-    """
-    where, params = _conditions(filters, dataset="u.dataset_id", criterion="d.eligibility_criterion")
-    df = _query(f"""
-        select
-            u.dataset_id,
-            u.label_from,
-            u.label_to,
-            u.date_to,
-            u.unit_status,
-            u.comparison_status,
-            u.n_files_from,
-            u.n_files_to,
-            u.size_bytes,
-            '{HF}' || u.dataset_id || '/commit/' || u.version_to as url_to
-        from mart_change_units as u
-        inner join dim_dataset as d
-            on d.dataset_id = u.dataset_id
-        where u.unit_status <> 'compared' and {where}
-        order by u.dataset_id, u.date_to
-    """, params)
-    df["status_label"] = df["unit_status"].map(SHORT_UNIT_STATUS)
-    df["reason"] = [COMPARISON_STATUSES.get(status) or UNIT_STATUS_LABELS[unit]
-                    for status, unit in zip(df["comparison_status"], df["unit_status"])]
+        left join codes as c on c.dataset_id = u.dataset_id and c.commit_sha = u.version_to
+        where u.dataset_id = ?
+        order by u.date_to, u.label_to
+    """, [dataset_id])
+    df["status_label"] = [COMPARISON_STATUSES.get(status) or UNIT_STATUSES.get(unit, unit)
+                          for status, unit in zip(df["comparison_status"], df["unit_status"])]
     return df
 
 
-def changes_by_dataset(filters=None) -> pd.DataFrame:
+def dataset_changes(dataset_id: str) -> pd.DataFrame:
     """
-    :param filters: filtres de dataset, criteri i perspectiva.
-    :return: per dataset i codi, les comparacions afectades.
+    :param dataset_id: el dataset.
+    :return: cada codi detectat, amb la versió on surt (`version_label`), el nom, la perspectiva i, si és de
+        metadades, d'on surt (`evidence`, T-48; buit per als del motor).
     """
-    where, params = _conditions(filters, dataset="dataset_id", criterion="eligibility_criterion",
-                                perspective="perspective")
-    return _query(f"""
-        select dataset_id, code, name, level_1, count(distinct version_key) as n_units
-        from mart_version_codes
-        where {where}
-        group by dataset_id, code, name, level_1
-        order by dataset_id, code
-    """, params)
+    return _query("""
+        with evidence as (
+            select dataset_id, version_to, code, string_agg(evidence, ' · ' order by evidence) as evidence
+            from mart_change_evidence
+            where counts and dataset_id = ?
+            group by dataset_id, version_to, code
+        )
+        select v.version_label, c.code, kinds.name_en, kinds.perspective, e.evidence
+        from mart_version_codes as c
+        inner join fact_version as v on v.version_key = c.version_key
+        inner join dim_kind_of_change as kinds on kinds.code = c.code
+        left join evidence as e on e.dataset_id = c.dataset_id and e.version_to = v.commit_sha and e.code = c.code
+        where c.dataset_id = ?
+        order by v.version_order, c.code
+    """, [dataset_id, dataset_id])
 
 
-def highlights() -> dict:
+def dataset_evidence(dataset_id: str) -> pd.DataFrame:
     """
-    Els destacats de la pàgina d'inici, tots de la capa gold.
-
-    :return: el codi que surt a més comparacions, la proporció de comparacions amb algun canvi (amb
-        l'interval), les comparacions no fetes i el dataset amb més canvis.
+    :param dataset_id: el dataset.
+    :return: els canvis que ha trobat l'eina de MLEvol (T-48), comptin o no (`counts`), amb la versió, el codi,
+        l'element, la descripció, l'evidència, el fitxer i l'interès (per què compta o no). Buit si no n'hi ha.
     """
-    top_code = _query("""
-        select code, name, n_units, n_compared_units
-        from mart_code_frequency
-        order by n_units desc, n_changes desc, code
-        limit 1
-    """).iloc[0]
-    changed = _query("""
-        select n_compared_units, n_units_with_change, share_with_change, share_with_change_low,
-               share_with_change_high
-        from mart_change_share
-        where criterion = 'all'
-    """).iloc[0]
-    coverage = _query("""
-        select count(*) as n_units, count(*) filter (where not is_compared) as n_not_compared
-        from mart_change_units
-    """).iloc[0]
-    busiest = _query("""
-        select dataset_id, cast(n_changes as bigint) as n_changes,
-               cast(sum(n_changes) over () as bigint) as total_changes
-        from mart_dataset_profile
-        order by n_changes desc, dataset_id
-        limit 1
-    """).iloc[0]
-    return {"top_code": top_code.to_dict(), "changed": changed.to_dict(), "coverage": coverage.to_dict(),
-            "busiest": busiest.to_dict()}
+    return _query("""
+        select e.label_to, e.code, e.element, e.description, e.evidence, e.file, e.counts, e.interest
+        from mart_change_evidence as e
+        where e.dataset_id = ?
+        order by (select min(v.version_order) from fact_version as v
+                  where v.dataset_id = e.dataset_id and v.commit_sha = e.version_to), e.code, e.element
+    """, [dataset_id])

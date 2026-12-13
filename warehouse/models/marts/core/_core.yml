@@ -2,7 +2,7 @@ version: 2
 
 models:
   - name: dim_kind_of_change
-    description: Els 15 tipus de canvi de la taxonomia (de la seed `taxonomy`). Dona els noms i els nivells.
+    description: Els tipus de canvi de la taxonomia (de la seed `taxonomy`). Dona els noms i els nivells.
     columns:
       - name: kind_key
         description: Clau subrogada (md5 del codi).
@@ -53,7 +53,10 @@ models:
               arguments:
                 values: ["Low", "Medium", "High"]
       - name: snapshot_date
-        description: Dia de l'execució (el de `downloads`).
+        description: Dia de l'execució d'on surt el dataset (el de `downloads`).
+      - name: run_id
+        description: L'execució d'on surt el dataset (`run_<id>`).
+        data_tests: [not_null]
 
   - name: dim_differences
     description: >

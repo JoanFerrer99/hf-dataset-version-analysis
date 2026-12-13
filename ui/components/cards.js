@@ -28,7 +28,7 @@ export default function (component) {
       open.dataset.target = card.target
       open.className =
         "self-start cursor-pointer rounded-md text-sm font-medium text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-      open.textContent = `${card.action ?? "Veure detalls"} →`
+      open.textContent = `${card.action ?? "See details"} →`
       open.onclick = () => setTriggerValue("open", card.target)
       item.appendChild(open)
     }
