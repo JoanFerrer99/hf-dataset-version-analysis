@@ -5,7 +5,10 @@
 -- que no surten mai.
 
 with version_codes as (
-    select versions.version_key, versions.dataset_key, unnest(string_split(differences.differences, '+')) as code
+    select versions.version_key, versions.dataset_key, unnest(string_split(differences.differences, '+')) as code,
+        -- els codis de metadades també surten en unitats no comparades: la proporció sobre les
+        -- comparacions fetes només compta les unitats comparades (ok, identical_content)
+        coalesce(versions.comparison_status in ('ok', 'identical_content'), false) as is_compared
     from {{ ref('fact_version') }} as versions
     inner join {{ ref('dim_differences') }} as differences
         on differences.differences_key = versions.differences_key
@@ -25,7 +28,8 @@ by_code as (
         kinds.level_1,
         count(version_codes.version_key) as n_changes,
         count(distinct version_codes.version_key) as n_units,
-        count(distinct version_codes.dataset_key) as n_datasets
+        count(distinct version_codes.dataset_key) as n_datasets,
+        count(distinct version_codes.version_key) filter (where version_codes.is_compared) as n_compared_units_with_code
     from {{ ref('dim_kind_of_change') }} as kinds
     left join version_codes
         on version_codes.code = kinds.code
@@ -42,7 +46,7 @@ select
     by_code.n_datasets,
     compared_units.n_compared_units,
     case when compared_units.n_compared_units > 0
-        then by_code.n_units / compared_units.n_compared_units end as share_of_compared_units
+        then by_code.n_compared_units_with_code / compared_units.n_compared_units end as share_of_compared_units
 from by_code
 cross join compared_units
 order by by_code.code

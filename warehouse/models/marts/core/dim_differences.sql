@@ -4,8 +4,8 @@
 -- indicador per a cada nivell de la taxonomia: perspectiva (nivell 1, p.e.
 -- `has_c2`), grup de dues xifres (nivell 2, `has_c22`) i codi (nivell 3,
 -- `has_c221`).
-{%- set codes = ['C210', 'C221', 'C222', 'C223', 'C311', 'C312', 'C321', 'C322', 'C323',
-                 'C410', 'C421', 'C422', 'C510', 'C520', 'C530'] %}
+-- Els codis surten de la seed `taxonomy`: un de nou hi té columnes sense tocar el model.
+{%- set codes = taxonomy_codes() %}
 {%- set groups = [] %}{%- set perspectives = [] %}
 {%- for c in codes %}
   {%- if c[:3] not in groups %}{%- do groups.append(c[:3]) %}{%- endif %}

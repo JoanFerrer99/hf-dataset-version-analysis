@@ -1,11 +1,11 @@
 """
 Genera totes les figures de la memòria (o les que es diguin) a `docs/figures/`,
-a partir del magatzem de l'execució de referència.
+a partir del magatzem compartit (el mateix que la interfície).
 
 Ús (des de l'arrel del repositori):
-  python src/figures/make_all.py                      # totes, del magatzem de run_9
+  python src/figures/make_all.py                      # totes, de data/warehouse/hf_changes.duckdb
   python src/figures/make_all.py fig_funnel           # només una
-  python src/figures/make_all.py --warehouse data/warehouse/run_10.duckdb --out /tmp/figs
+  python src/figures/make_all.py --warehouse web/data/hf_star_schema.duckdb --out /tmp/figs   # les dades publicades
 
 Output:
   docs/figures/fig_*.png (300 ppp)
@@ -65,12 +65,12 @@ def main(argv: list[str]) -> int:
     """
     parser = argparse.ArgumentParser(description="Genera les figures de la memòria a partir del magatzem.")
     parser.add_argument("names", nargs="*", help="Figures que es generen (per defecte, totes).")
-    parser.add_argument("--warehouse", default=None, help="Fitxer del magatzem (per defecte, el de run_9).")
+    parser.add_argument("--warehouse", default=None, help="Fitxer del magatzem (per defecte, data/warehouse/hf_changes.duckdb).")
     parser.add_argument("--out", default=common.FIGURES_DIR, help="Carpeta de sortida.")
     args = parser.parse_args(argv)
     if not os.path.exists(args.warehouse or common.warehouse_path()):
         log.error(f"No hi ha el magatzem a {args.warehouse or common.warehouse_path()}: "
-                  "python src/build_warehouse.py --run-dir data/run_<id>")
+                  "python src/build_warehouse.py --rebuild, o --warehouse web/data/hf_star_schema.duckdb")
         return 1
     try:
         make(args.names, args.warehouse, args.out)

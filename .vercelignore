@@ -1,0 +1,6 @@
+# Vercel només necessita el lloc web i el codi de la interfície.
+/*
+!/ui
+!/web
+!/vercel.json
+/ui/styles

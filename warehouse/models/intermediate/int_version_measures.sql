@@ -4,7 +4,8 @@
 --   differences  els codis units amb `+` (p.e. C221+C421), o un estat:
 --                `first_version`, `no_changes` (comparada, sense codis o amb el
 --                mateix contingut) o `not_compared` (massa gran, il·legible,
---                columnes diferents, o sense estat).
+--                columnes diferents, o sense estat). Un parell amb codis (p.e. de
+--                metadades) els mostra sigui quin sigui l'estat de la comparació.
 -- Les files i columnes surten de la comparació que llegeix la versió (com a
 -- nova o com a antiga). Si la comparació va ser `identical_content`, no es va
 -- llegir: la versió hereta les de l'anterior.
@@ -21,8 +22,9 @@ with versions as (
         max(data_size_bytes) as data_size_bytes,
         max(metadata_size_bytes) as metadata_size_bytes,
         max(n_data_files) as n_data_files,
-        max(n_metadata_files) as n_metadata_files
-    from {{ ref('stg_versions') }}
+        max(n_metadata_files) as n_metadata_files,
+        any_value(run_id) as run_id
+    from {{ ref('int_versions') }}
     where commit_sha is not null and commit_sha <> ''
     group by dataset_id, commit_sha
 ),
@@ -39,17 +41,17 @@ ordered as (
 
 incoming as (
     select dataset_id, version_to as commit_sha, status, n_rows_to as n_rows, n_columns_to as n_columns
-    from {{ ref('stg_comparison_status') }}
+    from {{ ref('int_comparison_status') }}
 ),
 
 outgoing as (
     select dataset_id, version_from as commit_sha, n_rows_from as n_rows, n_columns_from as n_columns
-    from {{ ref('stg_comparison_status') }}
+    from {{ ref('int_comparison_status') }}
 ),
 
 codes as (
     select dataset_id, version_to as commit_sha, string_agg(code, '+' order by code) as codes
-    from {{ ref('stg_change_classification') }}
+    from {{ ref('int_change_classification') }}
     group by dataset_id, version_to
 ),
 
@@ -63,6 +65,9 @@ joined as (
             when ordered.version_order = 1 then 'first_version'
             when incoming.status in ('ok', 'identical_content') and codes.codes is null then 'no_changes'
             when incoming.status = 'ok' then codes.codes
+            -- els codis de metadades (C000, C100, C6xx, C7xx) no depenen de la comparació tabular: també
+            -- surten als parells identical_content, absent_*, too_large o no comparats
+            when codes.codes is not null then codes.codes
             else 'not_compared'
         end as differences,
         -- cada versió que no és `identical_content` comença un grup; dins del grup s'hereten files i columnes
@@ -83,6 +88,7 @@ joined as (
 select
     dataset_id,
     commit_sha,
+    run_id,
     version_label,
     version_order,
     n_versions,

@@ -2,7 +2,6 @@
 -- (un tag, o el commit més recent d'una sessió). Les diferències respecte a la
 -- versió anterior són a `dim_differences`. `commit_sha`, `version_label` i
 -- `version_order` són dimensions degenerades.
-{%- set run_id = var('run_dir').rstrip('/').split('/')[-1] %}
 
 select
     {{ surrogate_key(['versions.dataset_id', 'versions.commit_sha']) }} as version_key,
@@ -11,7 +10,7 @@ select
     cast(strftime(versions.commit_date, '%Y%m%d%H') as integer) as commit_time_key,
     {{ surrogate_key(['versions.version_kind']) }} as version_kind_key,
     {{ surrogate_key(['versions.version_position']) }} as version_order_key,
-    '{{ run_id }}' as run_id,
+    versions.run_id,
     versions.dataset_id,
     versions.commit_sha,
     versions.version_label,

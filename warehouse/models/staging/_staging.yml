@@ -55,7 +55,7 @@ models:
       - name: duration_sampling_s
         description: >
           Segons del mostreig (Fase 0). També `duration_eligibility_s`
-          (elegibilitat), `duration_versions_s` (Fase 1b),
+          (elegibilitat), `duration_versions_s` (Fase 1),
           `duration_classification_s` (Fase 2) i `duration_total_s` (Fases 0 a
           2). Buides si el run no les té o la fase no s'ha fet.
 
@@ -104,9 +104,10 @@ models:
         description: Codi de la taxonomia.
         data_tests:
           - not_null
-          - accepted_values:
+          - relationships:
               arguments:
-                values: ["C210", "C221", "C222", "C223", "C311", "C312", "C321", "C322", "C323", "C410", "C421", "C422", "C510", "C520", "C530"]
+                to: ref('taxonomy')
+                field: code
 
   - name: stg_comparison_status
     description: Fase 2, l'estat de la comparació de cada parell de versions d'un dataset (comparison_status.csv).
@@ -159,6 +160,17 @@ models:
           - accepted_values:
               arguments:
                 values: ["sampling", "version_extraction", "classification"]
+
+  - name: stg_change_evidence
+    description: >
+      Opcional (T-48): la procedència dels codis de metadades, una fila per canvi
+      que ha trobat l'eina de MLEvol (change_evidence.csv). Buit si la carpeta no
+      en té.
+    columns:
+      - name: counts
+        description: Si el canvi compta, que és quan el seu interès comença per «sí».
+      - name: code
+        description: Codi de la taxonomia, o dos de separats per `/` si no s'ha decidit.
 
   - name: stg_census_validation
     description: Census Income, encerts i errors del motor per codi contra la Taula 1 del paper (paper_comparison_by_code.csv).

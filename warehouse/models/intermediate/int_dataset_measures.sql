@@ -22,8 +22,10 @@ with report as (
         num_branches,
         num_tabular_commits,
         num_data_files,
-        tabular_file_share
-    from {{ ref('stg_eligibility_report') }}
+        tabular_file_share,
+        run_id,
+        snapshot_date
+    from {{ ref('int_eligibility_report') }}
 ),
 
 versions as (

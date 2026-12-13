@@ -1,0 +1,68 @@
+version: 2
+
+models:
+  - name: hist_runs
+    description: >
+      Les execucions carregades al magatzem, una fila per execució (T-49). És
+      incremental: un `dbt build` hi afegeix la de `run_dir` sense esborrar les
+      altres. `src/build_warehouse.py --rebuild` el torna a fer des de zero.
+    columns:
+      - name: run_id
+        description: Nom de la carpeta (p.e. `run_13`).
+        data_tests:
+          - unique
+          - not_null
+      - name: has_phases
+        description: Si se n'han llegit les Fases 1 i 2 (motor actual) o només la mostra.
+        data_tests:
+          - not_null
+
+  - name: hist_eligibility_report
+    description: El report de la Fase 0 de cada execució carregada, una fila per execució i dataset.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [run_id, dataset_id]
+    columns:
+      - name: run_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('hist_runs')
+                field: run_id
+
+  - name: hist_versions
+    description: Les versions de la Fase 1 de cada execució carregada.
+    columns:
+      - name: run_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('hist_runs')
+                field: run_id
+
+  - name: hist_change_classification
+    description: Els codis de la Fase 2 de cada execució carregada.
+    columns:
+      - name: run_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('hist_runs')
+                field: run_id
+
+  - name: hist_comparison_status
+    description: Els estats de la Fase 2 de cada execució carregada.
+    columns:
+      - name: run_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('hist_runs')
+                field: run_id
+
+  - name: hist_failures
+    description: Les fallades de cada execució carregada.
+
+  - name: hist_change_evidence
+    description: La procedència dels codis de metadades de les execucions que la tenen (T-48).

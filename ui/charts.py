@@ -1,8 +1,9 @@
 """
 Gràfics de la interfície (Altair), amb les mateixes regles a tots: barres
-primes (màxim 24 px) amb l'extrem arrodonit, línies de quadrícula fines, el
-color segons l'entitat i sempre amb llegenda, etiqueta o taula al costat, de
-manera que el color no és mai l'única manera de llegir una categoria.
+primes (màxim 24 px) amb l'extrem arrodonit i el valor al costat, línies de
+quadrícula fines, el color segons l'entitat i sempre amb llegenda, etiqueta o
+taula al costat, de manera que el color no és mai l'única manera de llegir una
+categoria.
 """
 
 import altair as alt
@@ -11,20 +12,18 @@ import pandas as pd
 import palette as palettes
 
 BAR = 18  # gruix de les barres (px)
-# L'alçada dels gràfics amb una fila per categoria es dona per fila (alt.Step), no total:
-# Streamlit respecta el pas, i el gràfic creix amb el nombre de files.
-# Números a la catalana a tots els gràfics (1.868; 0,42%).
-LOCALE = alt.Locale(number=alt.NumberLocale(decimal=",", thousands=".", grouping=[3], currency=["", " €"]))
+# Vega escriu totes les marques d'un eix amb el prefix de la més gran (el zero, "0k"): es formaten una per una.
+SHORT_LABELS = "replace(format(datum.value, '~s'), 'G', 'B')"
+SIZE_LABELS = "datum.value ? format(datum.value, '~s') + 'B' : '0'"
 
 
 def _axes(chart: alt.Chart, palette: dict) -> alt.Chart:
     """Eixos i quadrícula discrets, del color del text secundari."""
-    # L'amplada s'ajusta al contenidor; l'alçada surt de les files (alt.Step) més la llegenda i els eixos.
+    # L'amplada s'ajusta al contenidor; l'alçada dels gràfics amb una fila per categoria surt de les files (alt.Step).
     # Ha d'anar al nivell de dalt de l'especificació: si no hi és, Streamlit hi posa "fit", que encabeix
     # tot el gràfic (llegenda i eixos inclosos) dins l'alçada i aixafa les files.
     return (chart
             .properties(autosize=alt.AutoSizeParams(type="fit-x", contains="padding"))
-            .configure(locale=LOCALE)
             .configure_axis(gridColor=palette["grid"], gridWidth=1, domainColor=palette["axis"],
                             tickColor=palette["axis"], labelColor=palette["muted"], titleColor=palette["muted"],
                             labelFontSize=12, titleFontSize=12)
@@ -32,199 +31,118 @@ def _axes(chart: alt.Chart, palette: dict) -> alt.Chart:
             .configure_view(stroke=None))
 
 
-def funnel(df: pd.DataFrame, palette: dict) -> alt.Chart:
-    """
-    Embut de la Fase 0: una barra horitzontal per pas, en escala logarítmica
-    (de 2.000 a una desena), amb el valor a l'extrem.
+def _value_axis(values: pd.Series, title: str, unit: str, log: bool, ticks: int) -> alt.Y:
+    """L'eix dels valors, des de zero; si és logarítmic, amb una marca a cada potència de 10."""
+    axis = {"labelExpr": SIZE_LABELS if unit == "size" else SHORT_LABELS}
+    if not log:
+        return alt.Y("value:Q", title=title, axis=alt.Axis(tickCount=ticks, **axis), scale=alt.Scale(zero=True))
+    top = float(values.max())
+    step = 1 if top < 10**7 else 3  # amb valors molt grans, una marca cada mil
+    powers = [0] + [10**n for n in range(0, len(str(int(top))), step)]
+    return alt.Y("value:Q", title=title, axis=alt.Axis(values=powers, labelOverlap=False, **axis),
+                 scale=alt.Scale(type="symlog", domain=[0, top * 2]))
 
-    :param df: `mart_funnel` (stage_order, stage_label, n_datasets).
+
+def bars(df: pd.DataFrame, title: str, palette: dict) -> alt.Chart:
     """
-    top = 10 ** len(str(int(df["n_datasets"].max())))
+    Una barra horitzontal per categoria, en l'ordre de les files, amb el valor
+    a l'extrem.
+
+    :param df: `label`, `value` i `text` (el valor, formatat).
+    :param title: què és el valor.
+    """
     base = alt.Chart(df).encode(
-        y=alt.Y("stage_label:N", sort=alt.SortField("stage_order"), title=None, axis=alt.Axis(labelLimit=340)),
-        x=alt.X("n_datasets:Q", title="Datasets (escala logarítmica)",
-                scale=alt.Scale(type="log", domain=[1, top]),
-                axis=alt.Axis(values=[10 ** i for i in range(len(str(top)))], format=",d")),
+        y=alt.Y("label:N", sort=list(df["label"]), title=None, axis=alt.Axis(labelLimit=300)),
+        # El valor ja és a l'etiqueta: sense marques a l'eix, i amb lloc a la dreta per al text.
+        x=alt.X("value:Q", title=title, axis=alt.Axis(labels=False, ticks=False, grid=False),
+                scale=alt.Scale(domainMin=0, domainMax=max(float(df["value"].max()), 1e-9) * 1.15)),
+        tooltip=[alt.Tooltip("label:N", title="Group"), alt.Tooltip("text:N", title=title)],
     )
-    # En escala logarítmica, les barres comencen a 1 (no hi ha zero).
-    bars = base.mark_bar(size=BAR, cornerRadiusEnd=4).encode(
-        x2=alt.datum(1),
-        color=alt.Color("stage_label:N", sort=alt.SortField("stage_order"),
-                        scale=alt.Scale(range=palette["ordinal"]), legend=None),
-        tooltip=[alt.Tooltip("stage_label:N", title="Pas"), alt.Tooltip("n_datasets:Q", title="Datasets"),
-                 alt.Tooltip("n_dropped:Q", title="S'hi queden")],
-    )
-    labels = base.mark_text(align="left", dx=6, color=palette["text"]).encode(
-        text=alt.Text("n_datasets:Q", format=",d"))
-    return _axes((bars + labels).properties(height=alt.Step(44)), palette)
+    marks = base.mark_bar(size=BAR, cornerRadiusEnd=4, color=palette["series"][0])
+    labels = base.mark_text(align="left", dx=6, color=palette["text"]).encode(text="text:N")
+    return _axes((marks + labels).properties(height=alt.Step(30)), palette)
 
 
-def share_with_interval(df: pd.DataFrame, category: str, share: str, low: str, high: str, palette: dict,
-                        category_title: str, share_title: str, order: list[str] | None = None,
-                        full_scale: bool = True) -> alt.Chart:
+def code_bars(df: pd.DataFrame, palette: dict) -> alt.Chart:
     """
-    Una proporció per categoria amb el seu interval de confiança: un punt i una
-    línia horitzontal fina de `low` a `high`, i el valor a l'esquerra.
+    Una barra horitzontal per codi, del color de la seva perspectiva.
 
-    :param df: una fila per categoria.
-    :param full_scale: l'eix va de 0 a 1; si no, de 0 al màxim de l'interval.
+    :param df: `data.top_codes` (label, perspective, n_units).
     """
-    base = alt.Chart(df).encode(y=alt.Y(f"{category}:N", sort=order, title=None, axis=alt.Axis(labelLimit=340)))
-    interval = base.mark_rule(strokeWidth=2, color=palette["series"][0]).encode(
-        x=alt.X(f"{low}:Q", axis=alt.Axis(format="%"), title=share_title,
-                scale=alt.Scale(domain=[0, 1]) if full_scale else alt.Scale(zero=True)),
-        x2=f"{high}:Q",
-    )
-    points = base.mark_point(filled=True, size=90, color=palette["series"][0],
-                             stroke=palette["surface"], strokeWidth=2).encode(
-        x=f"{share}:Q",
-        tooltip=[alt.Tooltip(f"{category}:N", title=category_title),
-                 alt.Tooltip(f"{share}:Q", title=share_title, format=".1%"),
-                 alt.Tooltip(f"{low}:Q", title="Interval 95%: des de", format=".1%"),
-                 alt.Tooltip(f"{high}:Q", title="fins a", format=".1%")],
-    )
-    labels = base.mark_text(align="left", dx=10, dy=-10, color=palette["text"]).encode(
-        x=f"{share}:Q", text=alt.Text(f"{share}:Q", format=".2%" if not full_scale else ".1%"))
-    return _axes((interval + points + labels).properties(height=alt.Step(48)), palette)
-
-
-def timeline(df: pd.DataFrame, palette: dict) -> alt.Chart:
-    """
-    Línia temporal de versions: una fila per dataset, un punt per versió (color
-    i forma segons si és un tag o una sessió) i una línia fina de la primera a
-    l'última.
-
-    :param df: `data.versions` (dataset_id, commit_date, source_label, version_label, commit_sha).
-    """
-    # El color i la forma segueixen el tipus de versió; a la llegenda, només els que hi ha.
-    styles = {"Tag": (palette["series"][0], "circle"), "Sessió de commits": (palette["series"][1], "square"),
-              "Commit": (palette["series"][2], "triangle-up")}
-    present = [source for source in styles if source in set(df["source_label"])]
-    y = alt.Y("dataset_id:N", title=None, axis=alt.Axis(labelLimit=320))
-    span = alt.Chart(df).mark_rule(strokeWidth=1, color=palette["deemphasis"]).encode(
-        y=y, x="min(commit_date):T", x2="max(commit_date):T")
-    points = alt.Chart(df).mark_point(filled=True, size=90, opacity=1, stroke=palette["surface"], strokeWidth=2).encode(
-        y=y,
-        x=alt.X("commit_date:T", title="Data del commit", scale=alt.Scale(padding=14)),
-        color=alt.Color("source_label:N", title="Versió",
-                        scale=alt.Scale(domain=present, range=[styles[p][0] for p in present])),
-        shape=alt.Shape("source_label:N", title="Versió",
-                        scale=alt.Scale(domain=present, range=[styles[p][1] for p in present])),
-        tooltip=[alt.Tooltip("dataset_id:N", title="Dataset"), alt.Tooltip("version_label:N", title="Versió"),
-                 alt.Tooltip("source_label:N", title="Tipus"), alt.Tooltip("commit_date:T", title="Data"),
-                 alt.Tooltip("commit_sha:N", title="Commit")],
-    )
-    return _axes((span + points).properties(height=alt.Step(40)), palette)
-
-
-def _perspective_color(palette: dict, present: set[str]) -> alt.Color:
-    """Color per perspectiva (`level_1`, en català), sempre el mateix per a cada una; a la llegenda, només les presents."""
     domain, colors = palettes.perspective_scale(palette)
-    pairs = [(d, c) for d, c in zip(domain, colors) if d in present]
-    return alt.Color("level_1:N", title="Perspectiva",
-                     scale=alt.Scale(domain=[d for d, _ in pairs], range=[c for _, c in pairs]))
-
-
-def code_bars(df: pd.DataFrame, measure: str, measure_title: str, palette: dict) -> alt.Chart:
-    """
-    Una barra horitzontal per codi, en l'ordre de la taxonomia, del color de la
-    seva perspectiva.
-
-    :param df: `data.code_frequency`.
-    :param measure: columna del valor (`n_changes` o `n_units`).
-    """
-    df = df.assign(label=df["code"] + " " + df["name"])
-    return _axes(alt.Chart(df).mark_bar(size=BAR, cornerRadiusEnd=4).encode(
-        y=alt.Y("label:N", sort=list(df["label"]), title=None, axis=alt.Axis(labelLimit=360)),
-        x=alt.X(f"{measure}:Q", title=measure_title, axis=alt.Axis(format=",d", tickMinStep=1)),
-        color=_perspective_color(palette, set(df["level_1"])),
-        tooltip=[alt.Tooltip("code:N", title="Codi"), alt.Tooltip("name:N", title="Canvi"),
-                 alt.Tooltip("level_1:N", title="Perspectiva"), alt.Tooltip("n_changes:Q", title="Canvis", format=",d"),
-                 alt.Tooltip("n_units:Q", title="Comparacions"),
-                 alt.Tooltip("share_of_compared_units:Q", title="De les comparacions fetes", format=".1%")],
-    ).properties(height=alt.Step(30)), palette)
-
-
-def stacked_by_quarter(df: pd.DataFrame, palette: dict) -> alt.Chart:
-    """
-    Canvis per trimestre, apilats per perspectiva, amb 2 px del color del fons entre segments.
-
-    :param df: `data.changes_by_quarter`.
-    """
-    quarters = sorted(df["year_quarter"].unique(), key=lambda q: (int(q[:4]), int(q[-1])))
-    x = alt.X("year_quarter:O", sort=quarters, title="Trimestre de la versió nova",
-              axis=alt.Axis(labelAngle=0, labelOverlap="greedy"))
-    bars = alt.Chart(df).mark_bar(size=24, stroke=palette["surface"], strokeWidth=2).encode(
-        x=x,
-        y=alt.Y("sum(n_changes):Q", title="Canvis", axis=alt.Axis(format=",d", tickMinStep=1)),
-        color=_perspective_color(palette, set(df["level_1"])),
-        order=alt.Order("perspective_order:Q"),
-        tooltip=[alt.Tooltip("year_quarter:O", title="Trimestre"), alt.Tooltip("level_1:N", title="Perspectiva"),
-                 alt.Tooltip("sum(n_changes):Q", title="Canvis", format=",d"),
-                 alt.Tooltip("sum(n_units):Q", title="Comparacions")],
-    ).transform_calculate(
-        perspective_order=f"indexof({palettes.PERSPECTIVES!r}, datum.perspective)"
-    )
-    # El total de cada trimestre a sobre de la columna: també es llegeixen els trimestres amb pocs canvis.
-    totals = alt.Chart(df).mark_text(dy=-8, color=palette["text"]).encode(
-        x=x, y="sum(n_changes):Q", text=alt.Text("sum(n_changes):Q", format=",d"))
-    return _axes((bars + totals).properties(height=320), palette)
-
-
-def units_by_status(df: pd.DataFrame, statuses: list[str], labels: dict[str, str], palette: dict) -> alt.Chart:
-    """
-    Les comparacions de cada dataset, apilades per estat (fetes, no fetes, sense
-    dades...), en barres horitzontals. Cada estat té sempre el mateix color.
-
-    :param df: `data.coverage_by_dataset` (dataset_id i una columna `units_<estat>` per estat).
-    :param statuses: els estats, en l'ordre de la pila.
-    :param labels: estat -> nom curt.
-    """
-    columns = [f"units_{s}" for s in statuses]
-    long = df[["dataset_id"] + columns].melt(id_vars=["dataset_id"], value_vars=columns,
-                                             var_name="status", value_name="n_units")
-    long = long[long["n_units"] > 0].assign(status=lambda d: d["status"].str[len("units_"):])
-    long = long.assign(label=long["status"].map(labels), order=long["status"].map(statuses.index))
-    colors = palette["series"][:4] + [palette["deemphasis"]]
-    present = [s for s in statuses if s in set(long["status"])]
-    return _axes(alt.Chart(long).mark_bar(size=BAR, stroke=palette["surface"], strokeWidth=2).encode(
-        y=alt.Y("dataset_id:N", title=None, axis=alt.Axis(labelLimit=320)),
-        x=alt.X("sum(n_units):Q", title="Comparacions (una versió contra la següent)",
-                axis=alt.Axis(format=",d", tickMinStep=1)),
-        color=alt.Color("label:N", title="Comparació", sort=[labels[s] for s in present],
-                        scale=alt.Scale(domain=[labels[s] for s in present],
-                                        range=[colors[statuses.index(s)] for s in present])),
-        order=alt.Order("order:Q"),
-        tooltip=[alt.Tooltip("dataset_id:N", title="Dataset"), alt.Tooltip("label:N", title="Comparació"),
-                 alt.Tooltip("sum(n_units):Q", title="Quantes")],
-    ).properties(height=alt.Step(34)), palette)
-
-
-def heatmap(df: pd.DataFrame, value: str, value_title: str, palette: dict, code_order: list[str]) -> alt.Chart:
-    """
-    Una cel·la per dataset i codi, més fosca com més alt és el valor (una sola
-    rampa de blau), amb el número a dins.
-
-    :param df: `data.changes_by_dataset` (dataset_id, code, name i la columna del valor).
-    :param value: columna del valor (p.e. `n_units`).
-    :param code_order: l'ordre dels codis a l'eix (el de la taxonomia).
-    """
-    ramp = palette["ordinal"]
+    present = [(d, c) for d, c in zip(domain, colors) if d in set(df["perspective"])]
     base = alt.Chart(df).encode(
-        x=alt.X("code:N", sort=code_order, title=None, axis=alt.Axis(labelAngle=0, orient="top")),
-        y=alt.Y("dataset_id:N", title=None, axis=alt.Axis(labelLimit=320)),
+        y=alt.Y("label:N", sort=list(df["label"]), title=None, axis=alt.Axis(labelLimit=300)),
+        x=alt.X("n_units:Q", title="Comparisons with the change",
+                axis=alt.Axis(labels=False, ticks=False, grid=False)),
+        tooltip=[alt.Tooltip("label:N", title="Change"), alt.Tooltip("perspective:N", title="Perspective"),
+                 alt.Tooltip("n_units:Q", title="Comparisons", format=",d")],
     )
-    cells = base.mark_rect(cornerRadius=3, stroke=palette["surface"], strokeWidth=2).encode(
-        color=alt.Color(f"{value}:Q", title=value_title, scale=alt.Scale(range=[ramp[0], ramp[-1]]),
-                        legend=alt.Legend(orient="right", format=",d", tickMinStep=1)),
-        tooltip=[alt.Tooltip("dataset_id:N", title="Dataset"), alt.Tooltip("code:N", title="Codi"),
-                 alt.Tooltip("name:N", title="Canvi"), alt.Tooltip(f"{value}:Q", title=value_title, format=",d")],
-    )
-    # El número, en blanc sobre les cel·les fosques i en negre sobre les clares.
-    middle = (df[value].max() + df[value].min()) / 2 if len(df) else 0
-    numbers = base.mark_text(fontSize=12).encode(
-        text=alt.Text(f"{value}:Q", format=",d"),
-        color=alt.condition(f"datum.{value} > {middle}", alt.value("#ffffff"), alt.value("#0b0b0b")),
-    )
-    return _axes((cells + numbers).properties(height=alt.Step(38)), palette)
+    marks = base.mark_bar(size=BAR, cornerRadiusEnd=4).encode(color=alt.Color(
+        "perspective:N", title="Perspective",
+        scale=alt.Scale(domain=[d for d, _ in present], range=[c for _, c in present])))
+    labels = base.mark_text(align="left", dx=6, color=palette["text"]).encode(text=alt.Text("n_units:Q", format=",d"))
+    return _axes((marks + labels).properties(height=alt.Step(30)), palette)
 
+
+def columns(df: pd.DataFrame, title: str, palette: dict) -> alt.Chart:
+    """
+    Una columna per trimestre.
+
+    :param df: `data.star_by_quarter` (quarter, n).
+    :param title: què es compta.
+    """
+    return _axes(alt.Chart(df).mark_bar(size=BAR, cornerRadiusEnd=4, color=palette["series"][0]).encode(
+        x=alt.X("quarter:O", title=None, axis=alt.Axis(labelAngle=0, labelOverlap="greedy")),
+        y=alt.Y("n:Q", title=title, axis=alt.Axis(format=",d", tickMinStep=1)),
+        tooltip=[alt.Tooltip("quarter:O", title="Quarter"), alt.Tooltip("n:Q", title=title, format=",d")],
+    ).properties(height=200), palette)
+
+
+def points(df: pd.DataFrame, date_title: str, value_title: str, color_title: str, colors: list[str], palette: dict,
+           unit: str = "count", joined: bool = False, log: bool = False) -> alt.Chart:
+    """
+    Un punt per fet al llarg del temps.
+
+    :param df: `dataset_id`, `date`, `value`, `text` (el valor, formatat) i `color` (el text de la llegenda).
+    :param colors: els valors possibles de `color`, en ordre: cada un té sempre el mateix color i forma.
+    :param unit: unitat dels valors (`star.Measure.unit`).
+    :param joined: uneix els punts d'un mateix dataset.
+    :param log: escala logarítmica (amb el zero, per als valors molt diferents).
+    """
+    present = [c for c in colors if c in set(df["color"])]
+    shapes = ["circle", "square", "triangle-up"]
+    base = alt.Chart(df).encode(
+        x=alt.X("date:T", title=date_title, scale=alt.Scale(padding=14)),
+        y=_value_axis(df["value"], value_title, unit, log, ticks=5),
+    )
+    marks = base.mark_point(filled=True, size=70, opacity=0.9, stroke=palette["surface"], strokeWidth=1).encode(
+        color=alt.Color("color:N", title=color_title,
+                        scale=alt.Scale(domain=present, range=[palette["series"][colors.index(p)] for p in present])),
+        shape=alt.Shape("color:N", title=color_title,
+                        scale=alt.Scale(domain=present, range=[shapes[colors.index(p)] for p in present])),
+        tooltip=[alt.Tooltip("dataset_id:N", title="Dataset"), alt.Tooltip("date:T", title=date_title),
+                 alt.Tooltip("text:N", title=value_title), alt.Tooltip("color:N", title=color_title)],
+    )
+    if joined:
+        lines = base.mark_line(strokeWidth=1, color=palette["deemphasis"]).encode(detail="dataset_id:N")
+        marks = lines + marks
+    return _axes(marks.properties(height=280), palette)
+
+
+def history(df: pd.DataFrame, value_title: str, unit: str, palette: dict) -> alt.Chart:
+    """
+    Una mesura al llarg de les versions d'un dataset: una línia amb un punt per versió.
+
+    :param df: `version_label`, `date`, `value` i `text` (el valor, formatat).
+    :param unit: unitat dels valors (`star.Measure.unit`).
+    """
+    base = alt.Chart(df).encode(
+        x=alt.X("date:T", title=None, scale=alt.Scale(padding=14)),
+        y=_value_axis(df["value"], value_title, unit, log=False, ticks=4),
+        tooltip=[alt.Tooltip("version_label:N", title="Version"), alt.Tooltip("date:T", title="Date"),
+                 alt.Tooltip("text:N", title=value_title)],
+    )
+    return _axes((base.mark_line(strokeWidth=2, color=palette["series"][0])
+                  + base.mark_point(filled=True, size=70, color=palette["series"][0], stroke=palette["surface"],
+                                    strokeWidth=2)).properties(height=200), palette)

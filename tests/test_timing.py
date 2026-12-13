@@ -16,11 +16,11 @@ def test_the_summary_accumulates_the_phases_and_marks_the_skipped_ones(monkeypat
     clock = timing.PhaseClock()
     with clock.phase("Fase 0"):
         pass
-    clock.skip("Fase 1b")
+    clock.skip("Fase 1")
     with clock.phase("Fase 2"):
         pass
 
-    assert clock.durations == {"Fase 0": 60.0, "Fase 1b": None, "Fase 2": 120.0}
+    assert clock.durations == {"Fase 0": 60.0, "Fase 1": None, "Fase 2": 120.0}
     assert clock.total == 180.0
     lines = clock.summary_lines()
     assert "acumulat 1 min 00 s" in lines[0] and "saltada" in lines[1] and "acumulat 3 min 00 s" in lines[2]

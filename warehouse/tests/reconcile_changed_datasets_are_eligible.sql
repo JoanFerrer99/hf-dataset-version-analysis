@@ -4,12 +4,12 @@
 
 with changed as (
     select distinct dataset_id
-    from {{ ref('stg_change_classification') }}
+    from {{ ref('int_change_classification') }}
 ),
 
 eligible as (
     select dataset_id
-    from {{ ref('stg_eligibility_report') }}
+    from {{ ref('int_eligibility_report') }}
     where is_eligible
 )
 

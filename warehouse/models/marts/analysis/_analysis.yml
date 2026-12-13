@@ -182,3 +182,15 @@ models:
           - not_null
           - relationships:
               arguments: {to: ref('fact_version'), field: version_key}
+
+  - name: mart_change_evidence
+    description: >
+      D'on surt cada codi de metadades (T-48), una fila per canvi que ha trobat
+      l'eina de MLEvol en una comparació, compti o no. Buit si cap execució
+      carregada no té change_evidence.csv.
+    columns:
+      - name: dataset_id
+        data_tests:
+          - not_null
+      - name: counts
+        description: Si el canvi compta (el seu interès comença per «sí»).

@@ -13,6 +13,7 @@ real (s'injecten `sleep_fn`/`jitter_fn` fake a `with_retry`).
 """
 
 import csv
+from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 import pytest
@@ -231,3 +232,15 @@ class TestFailureLog:
         assert len(rows[0]["error_message"]) <= 500
         assert rows[1]["dataset_id"] == "org/ds-2"
         assert rows[1]["source"] == "full_scan"
+
+    def test_concurrent_writes_do_not_break_the_file(self, tmp_path):
+        path = tmp_path / "failures.csv"
+
+        with ThreadPoolExecutor(max_workers=16) as pool:
+            for i in range(200):
+                pool.submit(errors.append_failure_row, path, dataset_id=f"org/ds-{i}", category=ErrorCategory.UNKNOWN,
+                            message="x" * 400, source="sampling")
+
+        rows = list(csv.DictReader(path.open(encoding="utf-8")))
+        assert sorted(r["dataset_id"] for r in rows) == sorted(f"org/ds-{i}" for i in range(200))
+        assert all(r["retries_attempted"] == "0" for r in rows)

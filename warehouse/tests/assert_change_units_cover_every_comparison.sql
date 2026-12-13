@@ -3,13 +3,13 @@
 
 with compared as (
     select dataset_id, version_from, version_to, sum(n_codes) as n_codes
-    from {{ ref('stg_comparison_status') }}
+    from {{ ref('int_comparison_status') }}
     group by dataset_id, version_from, version_to
 ),
 
 classified as (
     select dataset_id, version_from, version_to, count(*) as n_rows
-    from {{ ref('stg_change_classification') }}
+    from {{ ref('int_change_classification') }}
     group by dataset_id, version_from, version_to
 ),
 

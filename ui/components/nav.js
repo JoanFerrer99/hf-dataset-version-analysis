@@ -6,7 +6,7 @@ export default function (component) {
   if (!root) return
 
   const bar = document.createElement("nav")
-  bar.setAttribute("aria-label", "Pàgines")
+  bar.setAttribute("aria-label", "Pages")
   bar.className =
     "flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-panel px-4 py-3 font-sans"
 

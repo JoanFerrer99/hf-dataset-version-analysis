@@ -5,7 +5,7 @@
 
 with report as (
     select status, eligibility_outcome
-    from {{ ref('stg_eligibility_report') }}
+    from {{ ref('int_eligibility_report') }}
 ),
 
 counts as (

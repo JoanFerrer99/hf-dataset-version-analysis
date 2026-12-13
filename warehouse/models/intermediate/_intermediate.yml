@@ -1,0 +1,53 @@
+version: 2
+
+models:
+  - name: int_eligibility_report
+    description: >
+      La mostra actual, una fila per dataset: la de l'execució que en sap més
+      (classificada i, després, la més recent). Sense els elegibles de les
+      execucions del motor antic, pendents de reprocessar (T-49).
+    columns:
+      - name: dataset_id
+        data_tests:
+          - unique
+          - not_null
+      - name: run_id
+        description: L'execució d'on surt la fila.
+        data_tests:
+          - not_null
+      - name: snapshot_date
+        description: El dia d'aquesta execució, el de `downloads`.
+
+  - name: int_versions
+    description: Les versions dels elegibles, de l'execució triada.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [dataset_id, version_order]
+    columns:
+      - name: dataset_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('int_eligibility_report')
+                field: dataset_id
+
+  - name: int_change_classification
+    description: Els codis dels elegibles, de l'execució triada.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [dataset_id, version_from, version_to, code]
+
+  - name: int_comparison_status
+    description: Els estats de les comparacions dels elegibles, de l'execució triada.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [dataset_id, version_from, version_to]
+
+  - name: int_change_evidence
+    description: La procedència dels codis de metadades dels elegibles, de l'execució triada (T-48).
+
+  - name: int_failures
+    description: Les fallades de l'execució triada per a cada dataset.

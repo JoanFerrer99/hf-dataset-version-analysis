@@ -3,10 +3,11 @@ version: 2
 seeds:
   - name: taxonomy
     description: >
-      Els 14 codis tabulars de la taxonomia (C100, metadades, és fora d'abast):
-      docs/architecture.md, secció 2.6, i docs/taxonomy.md. Els nivells segueixen
-      les xifres del codi: level_1 és la perspectiva (C2, C3, C4, C5), level_2 el
-      grup de dues xifres (p.e. C22, C31) i level_3 el canvi concret.
+      Els codis de la taxonomia: els 15 tabulars, que detecta el motor (docs/architecture.md,
+      secció 2.6, i docs/taxonomy.md), i els 7 de metadades i emmagatzematge (C000, C100, C6xx, C7xx;
+      T-48), que venen d'una altra font. És l'única llista de codis del magatzem: per afegir-ne un, n'hi
+      ha prou amb una fila. Els nivells segueixen les xifres del codi: level_1 és la perspectiva,
+      level_2 el grup de dues xifres (p.e. C22, C31) i level_3 el canvi concret.
     config:
       column_types:
         code: varchar
@@ -15,14 +16,16 @@ seeds:
         level_1: varchar
         level_2: varchar
         level_3: varchar
+        name_en: varchar
+        level_2_en: varchar
     columns:
       - name: code
-        description: Codi de la taxonomia (C210...C530).
+        description: Codi de la taxonomia (C000...C720).
         data_tests:
           - unique
           - not_null
       - name: name
-        description: El canvi, en català.
+        description: El canvi, en català (els de metadades i emmagatzematge, en anglès, com al document).
         data_tests:
           - not_null
       - name: perspective
@@ -30,10 +33,18 @@ seeds:
         data_tests:
           - accepted_values:
               arguments:
-                values: ["Columns Set", "Column Kind", "Rows Set", "Data Value"]
+                values: ["Columns Set", "Column Kind", "Rows Set", "Data Value", "Related Information", "Storage"]
       - name: level_1
         description: Perspectiva, en català (primera xifra del codi).
       - name: level_2
         description: Grup de dues xifres del codi.
       - name: level_3
         description: El canvi concret (tercera xifra).
+      - name: name_en
+        description: El canvi, en anglès (el de la interfície).
+        data_tests:
+          - not_null
+      - name: level_2_en
+        description: Grup de dues xifres, en anglès (el de la interfície).
+        data_tests:
+          - not_null
