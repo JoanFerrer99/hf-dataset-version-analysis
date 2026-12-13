@@ -1411,7 +1411,7 @@ Estat: Fet
 DECISIÓ T-30: run_9 és l'execució de referència, sense congelar
 Data: novembre 2026
 Responsable: Joan
-Estat: Fet
+Estat: Substituïda per T-49 i T-51 (desembre 2026)
 
   MOTIU: el pla de la Fase 3 (pas 1) proposava congelar l'execució de
   referència amb un manifest de hash (`data/reference_run.json`). No fa
@@ -2402,6 +2402,29 @@ Estat: Fet
 
   TESTS: `tests/test_ui.py` (les quatre pàgines amb `AppTest`) i
   `tests/test_export_star.py`.
+
+
+DECISIÓ T-51: les figures llegeixen el magatzem compartit
+Data: desembre 2026
+Responsable: Joan
+Estat: Fet
+
+  MOTIU: les figures llegien `data/warehouse/run_9.duckdb` (T-30), que ja
+  no existeix: des de T-49 hi ha un sol magatzem, i run_9 és del motor
+  antic, de manera que les seves Fases 1 i 2 ja no s'hi carreguen.
+
+  DECISIÓ: `src/figures/` llegeix per defecte el mateix magatzem que la
+  interfície, `data/warehouse/hf_changes.duckdb` (o `WAREHOUSE_PATH`, o
+  `--warehouse`). Com que les figures només fan servir la capa gold, les
+  dades publicades (`web/data/hf_star_schema.duckdb`) donen les mateixes
+  figures, i així es poden fer en un clon nou. Les de `docs/figures/` són
+  del 13/12/2026 (14 execucions).
+
+  ALTERNATIVES DESCARTADES: mantenir una execució de referència congelada.
+  La mostra actual és la unió de totes les execucions (T-49), i una sola
+  execució en deixaria fora la majoria d'elegibles.
+
+  TESTS: `tests/test_figures.py`.
 
 
 ================================================================================
