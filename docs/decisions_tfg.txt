@@ -2,7 +2,7 @@
 DECISIONS DEL TFG — How do HuggingFace Datasets Change?
 Joan [Cognom]  |  Grau en Enginyeria Informàtica (GEI) — Esp. Enginyeria del Software
 Director: Alberto Abelló (UPC - FIB)
-Última actualització: octubre 2026
+Última actualització: desembre 2026
 
 Nota (octubre 2026): els documents de docs/historic/ (Taiga, auditoria del
 motor anterior, notes d'investigació) i alguns resultats antics de data/ es
@@ -2737,7 +2737,8 @@ PRÒXIMES DECISIONS PENDENTS
     sense estratificació.
 [x] Resoldre l'accés a la llista de fitxers per commit (Risc R-01) —
     clonatge bare + git show.
-[ ] Escollir motor de base de dades: PostgreSQL vs DuckDB (US-401)
+[x] Escollir motor de base de dades: PostgreSQL vs DuckDB (US-401) —
+    DuckDB amb dbt, un sol fitxer per a tot el magatzem (T-49).
 [x] Decidir si classificar canvis via regles deterministes o via LLM —
     DECIDIT (implementació, no consulta formal amb director): regles
     deterministes (`src/change_classifier.py`, T-09), no LLM.
@@ -2753,8 +2754,16 @@ PRÒXIMES DECISIONS PENDENTS
     elegibles actuals si es baixa sencer; recomanació de lectura selectiva
     per columna en lloc d'exclusió de datasets (hipòtesi de >500 commits
     provada i descartada, no correlaciona amb el pes).
-[ ] Definir format exacte de la taula KindOfChange alineada amb la
-    taxonomia formal de 15 codis (no la informal original)
+[x] Definir format exacte de la taula KindOfChange alineada amb la
+    taxonomia formal (no la informal original) — `dim_kind_of_change`,
+    de la seed `warehouse/seeds/taxonomy.csv`: 22 codis, els 15 tabulars
+    i els 7 de MLEvol, amb els tres nivells (T-48).
+[ ] Nom definitiu de C100 (MLEvol l'anomena *Semantics (Internal)*) —
+    pendent del director (T-48).
+[ ] Carregar la carpeta de MLEvol (188 parells) quan Carlos la tingui:
+    els passos són al `README.md`, secció «Per a MLEvol».
+[ ] Tornar a executar `validate_census_income.py` després de T-43 per
+    confirmar l'efecte als C5xx (`docs/architecture.md`, secció 14.2).
 [x] Validar l'extractibilitat mecànica del motor de diffing contra el
     ground truth del Census Income (US-304, redefinida) — FET sobre D1-D7
     (D8/D9 fora d'abast, no HF, vegeu T-07): D3/D4 encaixen EXACTAMENT amb

@@ -143,10 +143,11 @@ Les columnes i els tipus surten de la targeta. Les files, de comptar-les
 respecte a `adult.data` (32.561 files): D1, D2 i D5 en tenen les mateixes
 (ni C421 ni C422); D3, D4 i D6, menys (C422); D7, més (C421).
 
-**Què no valida Census Income.** La taula només fa servir 10 dels 14 codis
-tabulars. C321 (tipus d'una numèrica), C322 (valors d'una numèrica), C510
-(valors absents) i C520 (correlacions) no hi surten mai, i per a aquests
-codis el motor només està provat amb els tests.
+**Què no valida Census Income.** La taula només fa servir 10 dels 15 codis
+tabulars. C321 (tipus d'una numèrica), C322 (valors d'una numèrica), C323
+(format d'una numèrica, posterior al paper), C510 (afegir valors absents) i
+C520 (eliminar valors absents) no hi surten mai, i per a aquests codis el
+motor només està provat amb els tests.
 
 ---
 

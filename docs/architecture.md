@@ -11,11 +11,12 @@ El motiu: molts sistemes d'aprenentatge automàtic (ML) s'entrenen amb datasets 
 
 El projecte construeix un **pipeline automàtic** que:
 
-1. Agafa una **mostra aleatòria** de tota la població de datasets de HF(~1 milió).
+1. Agafa una **mostra aleatòria** de tota la població de datasets de HF (~1 milió).
 2. Detecta quins tenen **més d'una versió real** (la gran majoria no en tenen: es publiquen un cop i no es toquen més).
 3. Per a aquests, n'extreu la **seqüència de versions**.
 4. Compara versions consecutives i **classifica cada diferència** segons una taxonomia de canvis definida pel director i grup d'investigació.
-5. Carrega els resultats en un esquema de dades per analitzar-ne la freqüència.
+5. Carrega els resultats en un **esquema en estrella** (DuckDB + dbt), que es
+   consulta amb una **interfície web** publicada (secció 10).
 
 ---
 
@@ -145,10 +146,13 @@ Tota la lògica és a `src/errors.py`; la justificació completa, a
 
 ### 2.6 La taxonomia de canvis
 
-El director amb un equip d'investigació (Abelló et al.)
-va definir una taxonomia de **15 tipus de canvi** elementals
-que pot patir un dataset tabular, agrupats en cinc perspectives.
-Cada tipus té un codi:
+El director amb un equip d'investigació (Abelló et al.) va definir una
+taxonomia dels tipus de canvi elementals que pot patir un dataset tabular.
+La versió revisada després del paper en té **16**: C100, les metadades del
+dataset, i 15 codis que afecten les columnes, les files o els valors
+(C210–C530), agrupats en quatre perspectives. Respecte del paper, s'hi
+afegeix C323 (decisió T-38) i els C5xx es redefineixen (T-43). Cada tipus
+té un codi:
 
 | Codi | Canvi | Perspectiva |
 |---|---|---|
@@ -170,18 +174,21 @@ Cada tipus té un codi:
 | C530 | Actualitzar valors sense absents (*Update value not involving missing*) | Valors de les dades |
 
 
-Decisions d'abast: **C100 no es classifica** (el director va indicar que
-no interessa), així que el projecte treballa amb els altres 15 codis. I
-la taxonomia només té sentit sobre **fitxers tabulars** (files i
-columnes): àudio, vídeo, imatges o tensors queden fora de la
-classificació. La taxonomia classifica el *dataset*, no l'ús que se'n
-fa: no sap quina columna és el "target" d'un model.
+Abast del motor d'aquest projecte: **detecta els 15 codis tabulars**
+(C210–C530). C100 no el classifica (decisió T-14), i la taxonomia només
+té sentit sobre **fitxers tabulars** (files i columnes): àudio, vídeo,
+imatges o tensors queden fora de la classificació. La taxonomia classifica
+el *dataset*, no l'ús que se'n fa: no sap quina columna és el "target"
+d'un model.
 
 Els canvis de la resta de fitxers (la fitxa, la llicència, on i en quin
-format es guarden les dades) els detecta l'eina de MLEvol, amb 7 codis més:
+format es guarden les dades) els detecta l'eina de MLEvol, amb 7 codis:
 C000 i C100 (*Related Information*) i C610, C621, C622, C710 i C720
-(*Storage*). Arriben al magatzem pel mateix `change_classification.csv`, i
-la seed `warehouse/seeds/taxonomy.csv` té els 22 codis (decisió T-48).
+(*Storage*). El C100 de MLEvol ocupa el lloc del C100 del paper; el seu nom
+és provisional, pendent del director. Arriben al magatzem pel mateix
+`change_classification.csv`, i la seed `warehouse/seeds/taxonomy.csv` té
+els **22 codis** (15 + 7, decisió T-48). La llista completa, a
+`docs/taxonomy.md`.
 
 
 ### 2.7 Census Income: el cas de referència
@@ -257,9 +264,10 @@ python src/build_warehouse.py --run-dir data/run_15                             
 ## 5. Estructura del repositori
 
 ```
-src/                Codi del pipeline: un script per fase i el motor de detecció de canvis
+src/                Codi del pipeline: un script per fase
+  diffengine/       El motor de detecció de canvis, com a paquet de Python (docs/validacio_census_income.md, secció 1)
+  figures/          Les figures de la memòria
 config/             formats.toml: els formats tabulars (T-36, T-44)
-  diffengine/       El motor, com a paquet de Python (s'explica a docs/validacio_census_income.md, secció 1)
 warehouse/          Magatzem de la Fase 3: projecte dbt sobre DuckDB (secció 10)
 ui/                 Interfície de consulta (Streamlit, en anglès): quatre pàgines de només lectura sobre la capa gold
 web/                La pàgina publicada (Vercel): la mateixa interfície al navegador (stlite) i les dades per descarregar
@@ -271,7 +279,7 @@ docs/               Documentació (ordre de lectura: docs/README.md)
 ### 5.1 Fitxers del pipeline (`src/`)
 
 | Fitxer | Què fa |
-|---|---|---|
+|---|---|
 | `run_pipeline.py` | **Orquestrador.** Crea una carpeta nova per a l'execució i encadena les Fases 0, 1, 2 i 3. |
 | `eligibility_scan.py` | Fase 0 (mostra aleatòria i elegibilitat) i Fase 2 (classificació de canvis dels elegibles). Conté també el clon de git i el criteri de quins fitxers compten. |
 | `version_extractor.py` | Fase 1: la llista ordenada de versions de cada elegible, amb data, autors i mida. |
@@ -281,8 +289,8 @@ docs/               Documentació (ordre de lectura: docs/README.md)
 | `build_warehouse.py` | Fase 3: afegeix una carpeta d'execució al magatzem compartit, `data/warehouse/hf_changes.duckdb` (`--run-dir`), o el torna a fer amb totes (`--rebuild`). |
 | `reprocess_runs.py` | Torna a passar per les Fases 0-2 els elegibles de les execucions antigues, o els que una execució no va acabar (`--unfinished`), en una carpeta nova (T-49). Fa crides a Hugging Face. |
 | `export_star.py` | Copia la capa gold del magatzem a `web/data/` (un DuckDB i un zip de CSV), que és el que es publica (T-50). |
-| `figures/` | Figures de la memòria: un mòdul per figura, que llegeix un mart; `make_all.py` les fa totes a `docs/figures/`|
-| carpeta /diffengine |Compara dues versions d'un dataset en 5 passos. `engine.py` n'és l'índex. |
+| `figures/` | Figures de la memòria: un mòdul per figura, que llegeix un mart; `make_all.py` les fa totes a `docs/figures/` |
+| `diffengine/` | El motor: compara dues versions d'un dataset en 5 passos. `engine.py` n'és l'índex. |
 
 
 ### 5.2 Tests (`tests/`)
@@ -303,25 +311,26 @@ xarxa ni token. `conftest.py` afegeix `src/` al camí d'importació.
 | `test_warehouse_metadata_codes.py`, `test_warehouse_seed.py`, `test_warehouse_bands.py` | Els codis de MLEvol i la seva evidència (T-48), la seed i els intervals k-means |
 | `test_ui.py`, `test_export_star.py` | Les quatre pàgines de la interfície (`AppTest`) i el que es publica |
 
-### 5.4 Infraestructura
+### 5.3 Infraestructura
 
 | Fitxer | Per a què |
 |---|---|
 | `requirements.txt` | Dependències amb versió fixada |
 | `ruff.toml` | Regles de lint |
 | `config/formats.toml` | Els formats tabulars (decisions T-36 i T-44). `docker-compose.yml` el munta a sobre del de la imatge, de manera que es pot canviar sense reconstruir-la. Per a una execució, `--formats` el substitueix (decisió T-42) |
-| `Dockerfile`, `docker-compose.yml` | Imatge per executar el pipeline sense instal·lar res; `docker-compose` hi defineix un servei per script (`run-pipeline`, `eligibility-scan`, `version-extractor`, `warehouse`) |
-| `.github/workflows/ci.yml` | A cada push: lint, tests i construcció de la imatge |
-| `.github/workflows/docker-publish.yml` | Publica la imatge |
+| `Dockerfile`, `docker-compose.yml` | Imatge per executar el pipeline sense instal·lar res; `docker-compose` hi defineix un servei per script (`run-pipeline`, `eligibility-scan`, `version-extractor`, `warehouse`) i un per a la interfície (`ui`, que no necessita `.env`) |
+| `.github/workflows/ci.yml` | A cada push i pull request: lint, tests, `dbt build` amb la fixture i construcció de la imatge |
+| `.github/workflows/docker-publish.yml` | Publica la imatge a GHCR quan es crea un tag `vX.Y.Z` |
 | `vercel.json`, `.vercelignore`, `web/build.mjs` | La pàgina publicada: Vercel executa `node web/build.mjs`, que copia `web/` i `ui/` a `dist/` (secció 10.4) |
 
 **Detalls a tenir en compte:**
 
 - **La Fase 2 viu a `eligibility_scan.py`, no a `diffengine/`.** El motor
   sap comparar dues revisions; *quines* es comparen ho diuen les versions
-  de la Fase 1
-- **`eligibility_scan.py` surt amb error si no troba `HF_TOKEN`.** Per això 
-  la CI defineix un token fictici per als tests.
+  de la Fase 1.
+- **Només les CLI demanen `HF_TOKEN`** (`require_token`, a `run_pipeline.py`,
+  `eligibility_scan.py` i `reprocess_runs.py`): importar els mòduls no el
+  demana, i els tests no fan cap crida real.
 
 ---
 
@@ -367,7 +376,7 @@ el log diu quant ha durat i l'acumulat, i el resum final té una taula amb
 totes les fases (les saltades hi surten com a «saltada»). Les durades, en
 segons, queden també a `funnel_summary.json`: `duration_sampling_s` i
 `duration_eligibility_s` (Fase 0, també quan `eligibility_scan.py`
-s'executa sol), `duration_versions_s` (Fase 1b), `duration_classification_s`
+s'executa sol), `duration_versions_s` (Fase 1), `duration_classification_s`
 (Fase 2) i `duration_total_s` (Fases 0 a 2). La Fase 3 només surt al log,
 perquè llegeix aquest fitxer.
 
@@ -790,8 +799,8 @@ dbt build --project-dir warehouse --profiles-dir warehouse      # fixture sintè
   part, `data/warehouse/run_<id>.duckdb`.
 - `--rebuild` carrega les execucions amb report per ordre: de cada una,
   només els models `history`, i les estrelles un cop, amb l'última. S'escriu
-  al costat i substitueix l'anterior en acabar. Les 13 execucions de
-  run_1 a run_14 triguen minut i mig.
+  al costat i substitueix l'anterior en acabar. Les 14 execucions actuals
+  (de run_1 a run_15; run_7 no té report) triguen uns 2 minuts.
 - Ni un `dbt build --full-refresh` no buida els models `history`
   (`full_refresh: false`): s'hi perdrien les altres execucions. La seed sí
   que es torna a crear a cada build.
@@ -911,10 +920,14 @@ WAREHOUSE_PATH=web/data/hf_star_schema.duckdb streamlit run ui/app.py
 `web/index.html` hi carrega stlite (Streamlit sobre Pyodide), que executa
 `ui/app.py` al navegador amb aquest DuckDB: no hi ha cap servidor. Les
 adreces de les pàgines (`/versions`, `/datasets`, `/explorer`) tornen
-`index.html` (`vercel.json`). La primera càrrega triga uns 15 s.
+`index.html` (`vercel.json`). La primera càrrega triga entre 15 i 30 s.
+Vercel publica la branca `main`, i cada branca amb push té la seva pàgina de
+prova (*preview*).
 
 Per publicar una execució nova: `build_warehouse.py --run-dir`,
-`export_star.py`, i fer commit de `web/data/`.
+`export_star.py`, i fer commit de `web/data/`. Les carpetes de l'eina de
+MLEvol s'afegeixen igual; què han de tenir, al `README.md` (secció «Per a
+MLEvol»).
 
 ---
 
@@ -980,8 +993,9 @@ descàrregues es fan.
 - Recórrer la població: una passada paginada (~1M ids), temps O(total),
   memòria O(N).
 - `classify_dataset` per dataset: 1 crida `list_repo_refs`; en la
-  majoria s'acaba aquí. Per als candidats: 1 `dataset_info` (llista de fitxers).
-  Si tenen dades tabulars: 1 `list_repo_commits` + 1 clon (51 commits, sense contingut,
+  majoria s'acaba aquí. Per als candidats: 1 `dataset_info` (llista de fitxers)
+  i, si tenen JSON, fins a 20 lectures dels primers 4 KB d'un fitxer (HTTP
+  Range, secció 7.3). Si tenen dades tabulars: 1 `list_repo_commits` + 1 clon (51 commits, sense contingut,
   ~1 s) + fins a 50 `git show` locals, sense xarxa.
 
 **Fase 1** (només elegibles):
@@ -1021,8 +1035,9 @@ I els formats tabulars: `--formats`, a `run_pipeline.py`, `eligibility_scan.py` 
 
 ### 14.1 Tests
 
-210 tests (secció 5.4). Cap necessita xarxa ni token: l'API de Hugging Face
-se simula amb `monkeypatch`.
+Més de 400 tests de `pytest` (secció 5.2) i els tests de dbt (secció 10.3).
+Cap necessita xarxa ni token: l'API de Hugging Face se simula amb
+`monkeypatch`.
 
 ### 14.2 Validació del motor amb Census Income
 
@@ -1062,11 +1077,12 @@ paper. Cal tornar a executar `validate_census_income.py` per confirmar-ho.
 
 ### Convencions
 - **Git Flow** (`docs/GIT_FLOW.md`): branques `main` i `develop`
-  protegides; el treball es fa en `feature/*` i entra per pull request.
+  protegides; el treball es fa en `feature/*` o `fix/*` i entra a `develop`
+  per pull request.
 - **Missatges de commit** amb prefix: `feat:`, `fix:`, `docs:`,
   `refactor:`, `test:`, `chore:`.
-- **CI** (`.github/workflows/ci.yml`): a cada push i PR, `ruff`, `pytest`
-  i build de la imatge Docker.
+- **CI** (`.github/workflows/ci.yml`): a cada push i PR, `ruff`, `pytest`,
+  `dbt build` amb la fixture i build de la imatge Docker.
 - **Docstrings** en català, format Sphinx (`:param:`, `:return:`), curts:
   què fa la funció; el perquè de les decisions va a `decisions_tfg.txt`.
 - **Una carpeta numerada per execució**: cap resultat es sobreescriu mai.

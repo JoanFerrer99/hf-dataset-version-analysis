@@ -2,13 +2,24 @@
 
 | # | Document | Per què llegir-lo |
 |---|---|---|
-| 1 | `../README.md` | Instal·lació i com executar el pipeline |
-| 2 | `architecture.md` | Què fa el projecte, com és el pipeline (Fases 0–3, també el magatzem) i on és cada cosa |
-| 3 | `taxonomy.md` | Els codis de canvi (C100–C530) del paper, i els de metadades de MLEvol |
-| 4 | `validacio_census_income.md` | El motor de detecció de canvis: per què n'hi ha una segona versió, com està muntat, i com es valida amb la Taula 1 del paper (resultat, cada desacord explicat i preguntes pendents) |
+| 1 | [`../README.md`](../README.md) | L'estat actual, com veure els resultats, com afegir-hi els codis de MLEvol i com executar el pipeline |
+| 2 | [`architecture.md`](architecture.md) | Què fa el projecte, com és cada fase (0–3), el magatzem, la interfície i on és cada cosa |
+| 3 | [`taxonomy.md`](taxonomy.md) | Els 22 codis de canvi: els 15 que detecta el motor i els 7 de MLEvol |
+| 4 | [`validacio_census_income.md`](validacio_census_income.md) | El motor de detecció de canvis: per què n'hi ha una segona versió, com està muntat i com es valida amb la Taula 1 del paper (Census Income) |
+
+Segons qui llegeix:
+
+- **Per veure els resultats:** `../README.md`, secció «Veure els resultats», i
+  `architecture.md`, secció 10 (les taules de l'esquema en estrella).
+- **Per afegir-hi els codis de MLEvol:** `../README.md`, secció «Per a MLEvol»,
+  i la decisió T-48 de `decisions_tfg.txt`.
+- **Per entendre o canviar el codi:** `architecture.md` sencer i `GIT_FLOW.md`.
 
 Altres:
 
-- `decisions_tfg.txt`: registre de totes les decisions del projecte, amb el
-  seu perquè. El codi s'hi refereix pels identificadors (T-xx, M-xx, A-xx).
-- `GIT_FLOW.md`: model de branques i convencions de commit.
+- [`decisions_tfg.txt`](decisions_tfg.txt): totes les decisions del projecte,
+  amb el seu perquè. El codi s'hi refereix pels identificadors (T-xx
+  tècniques, M-xx metodològiques, A-xx d'abast).
+- [`GIT_FLOW.md`](GIT_FLOW.md): branques, pull requests, CI i publicació.
+- [`figures/README.md`](figures/README.md): les figures de la memòria i com es
+  regeneren.
