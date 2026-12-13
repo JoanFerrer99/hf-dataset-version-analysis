@@ -5,6 +5,7 @@
   "population_scanned": 5000,
   "eligible_Criteri_A": 2,
   "eligible_Criteri_B": 1,
+  "session_gap_hours": 24.0,
   "eligible": 3,
   "ineligible": 7,
   "access_restricted": 1,

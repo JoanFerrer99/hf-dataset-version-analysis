@@ -2485,6 +2485,41 @@ Estat: Fet al codi; pendent d'una execució nova
   `TestClassifyDatasetFilters`).
 
 
+DECISIÓ T-53: les sessions se separen per més de 24 hores
+Data: desembre 2026
+Responsable: Director
+Estat: Fet al codi; pendent d'una execució nova
+
+  MOTIU: el director va fixar 24 h, i l'eina de MLEvol ja el fa servir
+  (amb un pegat en memòria, `aplicar_umbral`): amb 6 h, les versions del
+  Criteri B i els parells que compara cada eina no coincidien. La memòria
+  ja descrivia 24 h, però el codi encara tenia 6 h.
+
+  DECISIÓ: `MIN_SUBSTANTIVE_GAP_HOURS = 24.0`. És l'única definició de
+  sessió (`cluster_commit_times`) i la fan servir les Fases 0, 1 i 2.
+  Cada execució desa el valor a `funnel_summary.json`
+  (`session_gap_hours`); les execucions fins a run_15, que no el tenen,
+  van ser de 6 h. El pegat de MLEvol continua funcionant, però ja no
+  cal.
+
+  EFECTE A LES EXECUCIONS ANTERIORS (estimació sense xarxa, amb la data
+  del final de cada sessió i els seus commits, `fact_version`): dels 49
+  elegibles B, 38 continuen tenint ≥2 sessions a 24 h, 7 deixen de
+  tenir-ne (4 de LeRobot) i 4 no es poden decidir sense els commits. Les
+  164 versions de sessió passarien a entre 126 i 133. A l'estudi de
+  T-52, el 8,4% dels datasets aturats al filtre 1 són elegibles a 24 h
+  (10,1% a 6 h). La xifra exacta la donarà l'execució nova.
+
+  ALTERNATIVES DESCARTADES: un paràmetre de l'execució (`--session-gap-
+  hours`). Les Fases 0, 1 i 2 i `reprocess_runs.py` l'haurien de rebre
+  totes; amb un sol valor acordat, n'hi ha prou amb la constant, i el
+  valor queda desat a cada execució.
+
+  TESTS: `tests/test_eligibility_scan.py`
+  (`test_sessions_are_24_hours_apart_by_default`,
+  `test_report_keeps_tabular_share_and_metadata_but_not_the_commits`).
+
+
 ================================================================================
 BLOC 4 — DECISIONS D'ABAST
 ================================================================================
@@ -2822,10 +2857,10 @@ PRÒXIMES DECISIONS PENDENTS
     els passos són al `README.md`, secció «Per a MLEvol».
 [ ] Tornar a executar `validate_census_income.py` després de T-43 per
     confirmar l'efecte als C5xx (`docs/architecture.md`, secció 14.2).
-[ ] Llindar de les sessions a 24 h (decisió del director, el que fa
-    servir MLEvol): el codi encara té `MIN_SUBSTANTIVE_GAP_HOURS = 6.0`.
-[ ] Execució nova amb T-52, i decidir com conviu amb les anteriors al
-    magatzem (reprocessar la Fase 0 o separar-les per criteri).
+[x] Llindar de les sessions a 24 h, el del director i de MLEvol (T-53).
+[ ] Execució nova amb T-52 i T-53, i decidir com conviu amb les
+    anteriors al magatzem (reprocessar la Fase 0 o separar-les per
+    criteri i per llindar).
 [x] Validar l'extractibilitat mecànica del motor de diffing contra el
     ground truth del Census Income (US-304, redefinida) — FET sobre D1-D7
     (D8/D9 fora d'abast, no HF, vegeu T-07): D3/D4 encaixen EXACTAMENT amb

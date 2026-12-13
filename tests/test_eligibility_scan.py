@@ -413,9 +413,19 @@ class TestEligibilityCriterion:
     def test_the_gap_between_sessions_is_read_on_every_call(self, monkeypatch):
         base = datetime(2026, 1, 1, 12, 0, 0)
         commits = [_FakeCommit("a", created_at=base), _FakeCommit("b", created_at=base - timedelta(hours=12))]
+        monkeypatch.setattr(es, "MIN_SUBSTANTIVE_GAP_HOURS", 6.0)
         assert es.eligibility_criterion(0, commits) == "B"
         monkeypatch.setattr(es, "MIN_SUBSTANTIVE_GAP_HOURS", 24.0)
         assert es.eligibility_criterion(0, commits) is None
+
+    def test_sessions_are_24_hours_apart_by_default(self):
+        # El llindar del director i de MLEvol (T-53): 12 h és la mateixa sessió; 25 h, una altra.
+        base = datetime(2026, 1, 1, 12, 0, 0)
+        assert es.MIN_SUBSTANTIVE_GAP_HOURS == 24.0
+        same_day = [_FakeCommit("a", created_at=base), _FakeCommit("b", created_at=base - timedelta(hours=12))]
+        next_day = [_FakeCommit("a", created_at=base), _FakeCommit("b", created_at=base - timedelta(hours=25))]
+        assert es.eligibility_criterion(0, same_day) is None
+        assert es.eligibility_criterion(0, next_day) == "B"
 
 
 class TestFormatsFile:
@@ -1180,6 +1190,8 @@ class TestTabularCommitsFromPhase0:
         assert report[["num_data_files", "tabular_file_share", "created_at", "license", "downloads"]].values.tolist() == [
             [3, 0.5, "2025-03-01T00:00:00+00:00", "mit", 42]]
         assert sorted(os.listdir(tmp_path)) == ["eligibility_report.csv", "funnel_summary.json"]
+        # Cada execució diu amb quin buit entre sessions s'ha fet (T-53).
+        assert summary["session_gap_hours"] == es.MIN_SUBSTANTIVE_GAP_HOURS
         assert {"eligible", "ineligible", "access_restricted", "errors"} <= set(summary)
         assert not any(k.startswith("with_") for k in summary)
 

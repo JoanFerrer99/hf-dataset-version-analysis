@@ -23,7 +23,7 @@ treballa sobre una mostra.
    2. Els commits toquen dades tabulars prou vegades?
       - Criteri A: >=2 tags i >=2 commits que toquen dades tabulars; o
       - Criteri B: commits que toquen dades tabulars repartits en >=2
-        sessions de treball (separades per més de 6 hores), a la branca
+        sessions de treball (separades per més de 24 hores), a la branca
         principal. No cal cap branca més: les versions surten de les
         sessions de `main`.
       Per saber quins fitxers toca cada commit es fa un clon de git sense
@@ -122,7 +122,8 @@ SUBSTANTIVE_DATA_EXTENSIONS = (
     ".png", ".jpg", ".jpeg", ".webp", ".tiff", ".bmp",
 )
 
-MIN_SUBSTANTIVE_GAP_HOURS = 6.0
+# Buit entre sessions (decisió T-53): 24 h, el valor del director i de l'eina de MLEvol. Fins a run_15, 6 h.
+MIN_SUBSTANTIVE_GAP_HOURS = 24.0
 MAX_COMMITS = 50  # commits revisats per dataset, del més nou al més vell
 INTERNAL_FIELDS = ("tabular_commits",)
 MAX_JSON_PROBES = 20  # grups de JSON que es miren per dataset (`json_documents`)
@@ -945,7 +946,8 @@ def write_results(rows: list[dict], total_scanned: int,
                   durations: dict[str, float] | None = None) -> tuple[str, str, dict]:
     """
     Escriu a `OUTPUT_DIR` el report per dataset (`eligibility_report.csv`,
-    sense els camps interns) i el resum de l'embut (`funnel_summary.json`).
+    sense els camps interns) i el resum de l'embut (`funnel_summary.json`),
+    amb el buit entre sessions de l'execució (`session_gap_hours`).
 
     :param rows: files de `classify_dataset`.
     :param total_scanned: mida de la població recorreguda.
@@ -979,6 +981,7 @@ def write_results(rows: list[dict], total_scanned: int,
         "population_scanned": total_scanned,
         "eligible_Criteri_A": int(df["eligibility_reason"].str.startswith("Criteri A").sum()),
         "eligible_Criteri_B": int(df["eligibility_reason"].str.startswith("Criteri B").sum()),
+        "session_gap_hours": MIN_SUBSTANTIVE_GAP_HOURS,
         **compute_funnel_stats(counts),
         **{f"duration_{step}_s": round(seconds, 1) for step, seconds in (durations or {}).items()},
     }
