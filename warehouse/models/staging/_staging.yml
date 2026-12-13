@@ -55,7 +55,7 @@ models:
       - name: duration_sampling_s
         description: >
           Segons del mostreig (Fase 0). També `duration_eligibility_s`
-          (elegibilitat), `duration_versions_s` (Fase 1b),
+          (elegibilitat), `duration_versions_s` (Fase 1),
           `duration_classification_s` (Fase 2) i `duration_total_s` (Fases 0 a
           2). Buides si el run no les té o la fase no s'ha fet.
 

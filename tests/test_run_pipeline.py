@@ -2,8 +2,8 @@
 Tests unitaris per a `src/run_pipeline.py`.
 
 Cobreixen `eligibility_scan.new_run_dir` (numeració de carpetes `run_<id>`)
-i `run_full_pipeline`: l'ordre de crides, que el `csv_path` de la Fase 0-1
-arriba a la Fase 1b i el `versions.csv` de la Fase 1b a la Fase 2, que TOTS els outputs d'una execució es
+i `run_full_pipeline`: l'ordre de crides, que el `csv_path` de la Fase 0
+arriba a la Fase 1 i el `versions.csv` de la Fase 1 a la Fase 2, que TOTS els outputs d'una execució es
 redirigeixen a la mateixa carpeta `run_<id>/`, i els flags `--input-csv`/`--skip-*`. Cada fase
 individual (`eligibility_scan.run_sampling`, `version_extractor.
 run_extraction`, `eligibility_scan.run_classification`) ja té els seus
@@ -92,9 +92,9 @@ class TestRunFullPipeline:
         )
 
         assert [c[0] for c in calls] == ["run_sampling", "run_extraction", "run_classification"]
-        assert calls[1][1] == eligibility_csv  # Fase 1b llegeix el CSV de la Fase 0-1
-        assert calls[1][4] == {"org/ds": ["c1"]}  # i rep en memòria els commits tabulars de la Fase 0-1
-        assert calls[2][1] == calls[1][2]  # Fase 2 llegeix el versions.csv que escriu la Fase 1b
+        assert calls[1][1] == eligibility_csv  # Fase 1 llegeix el CSV de la Fase 0
+        assert calls[1][4] == {"org/ds": ["c1"]}  # i rep en memòria els commits tabulars de la Fase 0
+        assert calls[2][1] == calls[1][2]  # Fase 2 llegeix el versions.csv que escriu la Fase 1
         assert result["run_dir"] == str(tmp_path / "run_1")
         assert result["eligibility_csv"] == eligibility_csv
         assert result["eligible"] == 1
@@ -154,8 +154,8 @@ class TestRunFullPipeline:
         )
 
         files = result["generated_files"]
-        assert files["Fase 0-1 (mostreig+elegibilitat)"] == [eligibility_csv, "funnel_summary.json"]
-        assert files["Fase 1b (versions)"] == [str(tmp_path / "run_1" / "versions.csv")]
+        assert files["Fase 0 (mostreig i elegibilitat)"] == [eligibility_csv, "funnel_summary.json"]
+        assert files["Fase 1 (versions)"] == [str(tmp_path / "run_1" / "versions.csv")]
         assert files["Fase 2 (classificació de canvis)"] == [str(tmp_path / "run_1" / "change_classification.csv"),
                                                               str(tmp_path / "run_1" / "comparison_status.csv")]
 
@@ -201,11 +201,11 @@ class TestRunFullPipeline:
         )
 
         assert [c[0] for c in calls] == ["run_extraction", "run_classification"]
-        assert calls[0][4] is None  # sense Fase 0-1, la Fase 1b torna a buscar els commits
+        assert calls[0][4] is None  # sense Fase 0, la Fase 1 torna a buscar els commits
         assert result["eligibility_csv"] == str(input_csv)
         assert result["eligible"] == 1
-        # Fase 0-1 saltada -- no hi ha res a llistar per a aquesta fase.
-        assert result["generated_files"]["Fase 0-1 (mostreig+elegibilitat)"] == []
+        # Fase 0 saltada -- no hi ha res a llistar per a aquesta fase.
+        assert result["generated_files"]["Fase 0 (mostreig i elegibilitat)"] == []
 
     def test_zero_eligible_skips_extraction_and_classification(self, monkeypatch, tmp_path):
         _patch_base_output_dir(monkeypatch, tmp_path)
@@ -235,7 +235,7 @@ class TestRunFullPipeline:
             input_csv=None, skip_version_extraction=True, skip_classification=False, skip_size=False,
         )
 
-        # La Fase 2 compara les versions de la Fase 1b: sense elles, no hi ha res a comparar.
+        # La Fase 2 compara les versions de la Fase 1: sense elles, no hi ha res a comparar.
         assert [c[0] for c in calls] == ["run_sampling"]
         assert result["versions_csv"] is None
         assert result["change_classification_csv"] is None
