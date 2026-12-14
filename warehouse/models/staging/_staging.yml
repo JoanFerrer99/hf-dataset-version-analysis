@@ -17,12 +17,15 @@ models:
         description: El motiu tal com l'escriu la Fase 0 (en català).
       - name: eligibility_outcome
         description: >
-          El motiu com a codi: `A`, `B`, o el filtre on s'atura (`no_version_marks`,
-          `no_tabular_files`, `no_tabular_commits`). Buit si no s'ha pogut classificar.
+          El motiu com a codi: `A`, `B`, o el filtre on s'atura (`no_tabular_files`,
+          `too_many_commits`, `one_session`, `no_tabular_commits`, `no_tabular_change`; `no_tags`
+          amb `--tags-only`; `no_version_marks`, el filtre de les marques de versió fins a T-52).
+          Buit si no s'ha pogut classificar.
         data_tests:
           - accepted_values:
               arguments:
-                values: ["A", "B", "no_version_marks", "no_tabular_files", "no_tabular_commits"]
+                values: ["A", "B", "no_version_marks", "no_tags", "no_tabular_files", "too_many_commits",
+                         "one_session", "no_tabular_commits", "no_tabular_change"]
           - not_null:
               config:
                 where: "status = 'classified'"
@@ -32,6 +35,12 @@ models:
           - accepted_values:
               arguments:
                 values: ["classified", "access_restricted", "error"]
+      - name: num_commits
+        description: Commits de la branca principal (només candidats; T-54).
+      - name: num_versions
+        description: >
+          Versions trobades a la Fase 0 (tags o sessions), abans del límit de
+          `max_versions` (només els que compleixen A o B; T-55).
       - name: num_data_files
         description: Fitxers de dades de la versió actual (només candidats; T-25).
       - name: tabular_file_share
@@ -52,6 +61,12 @@ models:
         description: Datasets de la mostra.
         data_tests:
           - not_null
+      - name: session_gap_hours
+        description: Buit mínim entre sessions, en hores (T-53). Buit fins a run_15.
+      - name: max_commits
+        description: Commits a partir dels quals el dataset queda fora (T-54). Buit fins a run_15.
+      - name: max_versions
+        description: Versions més recents que es comparen per dataset (T-55). Buit fins a run_15.
       - name: duration_sampling_s
         description: >
           Segons del mostreig (Fase 0). També `duration_eligibility_s`

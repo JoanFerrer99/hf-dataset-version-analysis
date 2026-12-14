@@ -16,6 +16,10 @@ models:
         description: Si se n'han llegit les Fases 1 i 2 (motor actual) o només la mostra.
         data_tests:
           - not_null
+      - name: max_commits
+        description: >
+          Límits de la Fase 0 a l'execució: commits (T-54), versions (`max_versions`, T-55) i buit
+          entre sessions (`session_gap_hours`, T-53). Buits a les execucions que no els escrivien.
 
   - name: hist_eligibility_report
     description: El report de la Fase 0 de cada execució carregada, una fila per execució i dataset.

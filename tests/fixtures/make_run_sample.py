@@ -8,8 +8,9 @@ Fa servir les mateixes funcions que escriuen els fitxers reals
 perquè el format no se'n separi. Les dates són fixes: el resultat és sempre
 el mateix.
 
-12 datasets: 3 elegibles (2 pel Criteri A, 1 pel B), 4 aturats al filtre 1,
-2 al filtre 2, 1 al filtre 3, 1 inaccessible i 1 amb error.
+12 datasets: 3 elegibles (2 pel Criteri A, 1 pel B), 2 aturats al filtre 1
+(fitxers tabulars), 1 al 2 (500 commits), 2 al 3 (una sessió), 1 al 4 (commits
+tabulars), 1 al 5 (canvi tabular), 1 inaccessible i 1 amb error.
 
 Ús (des de l'arrel del repositori):
   python tests/fixtures/make_run_sample.py
@@ -42,11 +43,13 @@ def sha(label: str) -> str:
 
 
 def report_row(dataset_id, tags, branches, tabular_commits, reason, *, status="classified", error_category="",
-               error="", files=None, share=None, created_at=None, license_=None, downloads=None):
+               error="", files=None, share=None, created_at=None, license_=None, downloads=None, commits=None,
+               versions=None):
     """Una fila de `classify_dataset`, amb les claus en el mateix ordre."""
     return {
-        "dataset_id": dataset_id, "num_tags": tags, "num_branches": branches,
-        "num_tabular_commits": tabular_commits, "eligible": reason in (REASONS["A"], REASONS["B"]),
+        "dataset_id": dataset_id, "num_tags": tags, "num_branches": branches, "num_commits": commits,
+        "num_tabular_commits": tabular_commits, "num_versions": versions,
+        "eligible": reason in (REASONS["A"], REASONS["B"]),
         "eligibility_reason": reason, "status": status, "error_category": error_category, "error": error,
         "tabular_commits": [], "num_data_files": files, "tabular_file_share": share,
         "created_at": created_at, "license": license_, "downloads": downloads,
@@ -54,21 +57,26 @@ def report_row(dataset_id, tags, branches, tabular_commits, reason, *, status="c
 
 
 REPORT = [
-    report_row("org/tags-a", 3, 1, 3, REASONS["A"], files=4, share=0.5,
+    report_row("org/tags-a", 3, 1, 3, REASONS["A"], files=4, share=0.5, commits=5, versions=3,
                created_at="2024-11-02T09:00:00+00:00", license_="mit", downloads=120),
-    report_row("org/sessions-b", 0, 2, 4, REASONS["B"], files=3, share=1.0,
+    report_row("org/sessions-b", 0, 2, 4, REASONS["B"], files=3, share=1.0, commits=6, versions=2,
                created_at="2025-01-20T12:30:00+00:00", license_="cc-by-4.0", downloads=35),
-    report_row("org/tags-c", 2, 1, 2, REASONS["A"], files=1, share=1.0,
+    report_row("org/tags-c", 2, 1, 2, REASONS["A"], files=1, share=1.0, commits=2, versions=2,
                created_at="2025-04-01T08:00:00+00:00", license_=None, downloads=0),
     # les metadades surten del llistat del mostreig: tota la mostra les té, també els restringits
-    *[report_row(f"org/single-{i}", 0, 1, 0, REASONS["no_version_marks"],
-                 created_at=f"2025-0{i}-15T1{i}:00:00+00:00", license_="mit" if i % 2 else None, downloads=i * 3)
-      for i in range(1, 5)],
+    report_row("org/one-commit", 0, 1, 0, REASONS["one_session"], files=1, share=1.0, commits=1,
+               created_at="2025-01-15T11:00:00+00:00", license_="mit", downloads=3),
+    report_row("org/same-day", 1, 1, 0, REASONS["one_session"], files=2, share=1.0, commits=4,
+               created_at="2025-02-15T12:00:00+00:00", downloads=6),
+    report_row("org/bot-updates", 0, 1, 0, REASONS["too_many_commits"], files=30, share=1.0, commits=1_240,
+               created_at="2025-03-15T13:00:00+00:00", license_="mit", downloads=9),
+    report_row("org/same-data", 0, 1, 3, REASONS["no_tabular_change"], files=2, share=1.0, commits=7, versions=2,
+               created_at="2025-04-15T14:00:00+00:00", downloads=12),
     report_row("org/videos", 2, 1, 0, REASONS["no_tabular_files"], files=6, share=0.0,
                created_at="2025-02-11T10:00:00+00:00", license_="apache-2.0", downloads=7),
     report_row("org/images", 0, 3, 0, REASONS["no_tabular_files"], files=10, share=0.0,
                created_at="2025-03-03T10:00:00+00:00", license_=None, downloads=2),
-    report_row("org/one-session", 0, 2, 3, REASONS["no_tabular_commits"], files=2, share=1.0,
+    report_row("org/one-session", 0, 2, 3, REASONS["no_tabular_commits"], files=2, share=1.0, commits=9,
                created_at="2025-05-05T10:00:00+00:00", license_="mit", downloads=11),
     report_row("org/gated", 0, 0, 0, "", status="access_restricted", error_category="access_restricted",
                error="403 Client Error", created_at="2025-06-01T07:00:00+00:00", license_="other", downloads=950),

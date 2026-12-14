@@ -150,7 +150,7 @@ def test_datasets_page_adds_up_the_counts(app):
     metrics = _metrics(app)
     assert metrics["Datasets"] == "12"
     assert metrics["Versions"] == "7"
-    assert metrics["Tags"] == "7"  # 3 + 2 + 2
+    assert metrics["Tags"] == "8"  # 3 + 2 + 2, i 1 d'org/same-day
 
 
 def test_the_filters_of_several_dimensions_combine_with_and(app):

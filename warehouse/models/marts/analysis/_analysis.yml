@@ -7,13 +7,15 @@ models:
   - name: mart_funnel
     description: >
       Pregunta: quants datasets passen cada filtre de la Fase 0, i quina proporció
-      és elegible? Una fila per pas (mostra, classificats, filtres 1-3). Les
+      és elegible? Una fila per pas (mostra, classificats, filtres 1-5). Les
       proporcions són sobre els classificats, amb l'interval de Wilson al 95%.
     columns:
       - name: stage_order
-        description: Ordre del pas (1 = mostra, 5 = elegibles).
+        description: Ordre del pas (1 = mostra, 7 = elegibles).
       - name: stage
-        description: "`sample`, `classified`, `version_marks`, `tabular_files` o `eligible`."
+        description: >
+          `sample`, `classified`, `tabular_files`, `max_commits`, `two_sessions`, `criterion`
+          o `eligible`.
         data_tests:
           - unique
           - not_null
@@ -22,9 +24,9 @@ models:
       - name: n_dropped
         description: Datasets que es queden en aquest pas (al pas 2, inaccessibles i errors).
       - name: n_criterion_a
-        description: Elegibles pel Criteri A (només al pas 5).
+        description: Elegibles pel Criteri A (només al pas 7).
       - name: n_criterion_b
-        description: Elegibles pel Criteri B (només al pas 5).
+        description: Elegibles pel Criteri B (només al pas 7).
       - name: share_of_classified
         description: n_datasets / classificats.
       - name: share_low

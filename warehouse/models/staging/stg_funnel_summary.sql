@@ -9,6 +9,9 @@ with optional_columns as (
         null::double as duration_versions_s,
         null::double as duration_classification_s,
         null::double as duration_total_s,
+        null::double as session_gap_hours,
+        null::integer as max_commits,
+        null::integer as max_versions,
         null::bigint as estimated_eligible_in_scanned_population,
         null::double as attempts_per_eligible
     where false
@@ -36,6 +39,9 @@ renamed as (
         cast(eligible_proportion_of_attempts as double) as eligible_proportion_of_attempts,
         cast(estimated_eligible_in_scanned_population as bigint) as estimated_eligible_in_scanned_population,
         cast(attempts_per_eligible as double) as attempts_per_eligible,
+        cast(session_gap_hours as double) as session_gap_hours,
+        cast(max_commits as integer) as max_commits,
+        cast(max_versions as integer) as max_versions,
         cast(duration_sampling_s as double) as duration_sampling_s,
         cast(duration_eligibility_s as double) as duration_eligibility_s,
         cast(duration_versions_s as double) as duration_versions_s,
