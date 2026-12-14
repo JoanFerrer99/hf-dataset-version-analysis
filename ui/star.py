@@ -110,6 +110,19 @@ class Star:
 
 CRITERIA = {"A": "A: tags", "B": "B: commit sessions"}
 ELIGIBILITY = {"Si": "Eligible", "NoElegible": "Not eligible", "Restringit": "Restricted (403)"}
+# On s'atura cada dataset a la Fase 0 (`dim_dataset.exclusion_reason`), en l'ordre dels filtres.
+EXCLUSION = {
+    "eligible": "Eligible",
+    "no_tabular_files": "No tabular files",
+    "too_many_commits": "More than 500 commits",
+    "one_session": "All commits within 24 hours",
+    "no_tabular_commits": "Too few tabular commits",
+    "no_tabular_change": "Tabular data never changes",
+    "no_version_marks": "Fewer than 2 tags and branches (old runs)",
+    "no_tags": "Fewer than 2 tags (tags only)",
+    "restricted": "Restricted (403)",
+    "error": "Error",
+}
 DOWNLOADS = Attribute("downloads_band", "Downloads", order=("Few", "Medium", "Many"))
 LICENSE = Attribute("license", "License")
 OWNER = Attribute("owner", "Author", kind="text")
@@ -241,11 +254,14 @@ DATASETS = Star(
             t.month as created_month,
             e.eligibility,
             d.eligibility_criterion,
+            d.exclusion_reason,
             coalesce(l.license, 'Not declared') as license,
             b.downloads_band,
             f.num_tags,
             f.num_branches,
+            f.num_commits,
             f.num_tabular_commits,
+            f.num_versions_found,
             f.n_versions,
             f.initial_size_bytes,
             f.final_size_bytes,
@@ -267,6 +283,7 @@ DATASETS = Star(
         Dimension("Eligibility", ":material/verified:", (
             Attribute("eligibility", "Eligibility", labels=ELIGIBILITY, order=tuple(ELIGIBILITY)),
             Attribute("eligibility_criterion", "Criterion", labels=CRITERIA),
+            Attribute("exclusion_reason", "Why not eligible", labels=EXCLUSION, order=tuple(EXCLUSION)),
         )),
         Dimension("License", ":material/license:", (LICENSE,)),
         Dimension("Downloads", ":material/download:", (DOWNLOADS,)),
@@ -274,7 +291,9 @@ DATASETS = Star(
     measures=(
         Measure("num_tags", "Tags", "sum"),
         Measure("num_branches", "Branches", "sum"),
+        Measure("num_commits", "Commits", "sum"),
         Measure("num_tabular_commits", "Tabular commits", "sum"),
+        Measure("num_versions_found", "Versions found", "sum"),
         Measure("n_versions", "Versions", "sum"),
         Measure("initial_n_files", "Initial files", "sum"),
         Measure("final_n_files", "Final files", "sum"),

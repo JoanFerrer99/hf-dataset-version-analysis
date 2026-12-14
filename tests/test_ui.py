@@ -273,6 +273,34 @@ def test_explorer_handles_datasets_without_versions_or_out_of_the_sample(app):
     assert "not in the sample" in app.warning[0].value
 
 
+def test_explorer_says_why_a_dataset_is_not_eligible(app):
+    app.query_params["dataset"] = "org/same-data"
+    _page(app, "app_pages/explorer.py")
+
+    assert any("Why: tabular data never changes" in element.value for element in app.markdown)
+    assert _metrics(app)["Commits"] == "7"
+
+
+def test_the_datasets_can_be_filtered_by_why_they_are_not_eligible(app):
+    _page(app, "app_pages/datasets.py", filter_datasets_exclusion_reason=["one_session", "too_many_commits"])
+
+    assert _metrics(app)["Datasets"] == "3"  # org/one-commit, org/same-day i org/bot-updates
+
+
+def test_every_exclusion_reason_of_the_warehouse_has_a_label():
+    """Els valors de `dim_dataset.exclusion_reason` tenen una etiqueta a la interfície."""
+    import yaml
+
+    from star import EXCLUSION
+
+    with open(os.path.join(bw.REPO_ROOT, "warehouse", "models", "marts", "core", "_core.yml"), encoding="utf-8") as f:
+        models = {m["name"]: m for m in yaml.safe_load(f)["models"]}
+    reason = next(c for c in models["dim_dataset"]["columns"] if c["name"] == "exclusion_reason")
+    accepted = next(t["accepted_values"]["arguments"]["values"] for t in reason["data_tests"]
+                    if isinstance(t, dict) and "accepted_values" in t)
+    assert set(accepted) == set(EXCLUSION)
+
+
 def test_every_comparison_status_of_the_warehouse_has_a_label(data):
     """Els estats de `stg_comparison_status` (també `mixed_columns`, T-44) tenen una etiqueta a la interfície."""
     import yaml
