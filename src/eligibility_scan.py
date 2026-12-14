@@ -10,7 +10,7 @@ treballa sobre una mostra.
    sencera a memòria. Del mateix llistat surten les metadades de cada dataset
    de la mostra (`listing_metadata`: data de creació, llicència i
    descàrregues), que queden al report.
-2. **Elegibilitat** (`classify_dataset`), en dos filtres, del més barat al
+2. **Elegibilitat** (`classify_dataset`), en tres filtres, del més barat al
    més car; un dataset que no passa un filtre ja no arriba al següent. Abans,
    una crida a l'API (`list_repo_refs`) compta els tags, que fan falta per al
    Criteri A, i les branques, que queden al report; no filtra (decisió T-52).
@@ -20,15 +20,21 @@ treballa sobre una mostra.
       (`json_documents`): els que són documents, i no taules, no són dades.
       D'aquí surten també quina part dels fitxers de dades són tabulars
       (`tabular_file_share`).
-   2. Els commits toquen dades tabulars prou vegades?
+   2. Quants commits té? Una crida a l'API (`list_repo_commits`) els
+      llista tots, encara sense clonar. Amb més de `MAX_COMMITS` (500), el
+      dataset queda fora, com fan Castaño et al. amb els models (decisió
+      T-54): són repositoris automàtics. Amb menys de 2 commits, o tots
+      dins de 24 hores i sense 2 tags, no hi pot haver 2 versions
+      (`may_have_versions`).
+   3. Els commits toquen dades tabulars prou vegades?
       - Criteri A: >=2 tags i >=2 commits que toquen dades tabulars; o
       - Criteri B: commits que toquen dades tabulars repartits en >=2
         sessions de treball (separades per més de 24 hores), a la branca
         principal. No cal cap branca més: les versions surten de les
         sessions de `main`.
       Per saber quins fitxers toca cada commit es fa un clon de git sense
-      contingut i limitat als últims commits (`bare_clone`), i `git show`
-      en local, sense crides a l'API.
+      contingut, amb tot l'historial (`bare_clone`), i `git show` en local,
+      sense crides a l'API.
    Només compten els fitxers de dades tabulars (`is_tabular_data_path`):
    són els únics que el motor pot comparar.
 3. **Resultats** (`write_results`): el report per dataset i el resum de
@@ -65,6 +71,7 @@ import argparse
 import logging
 import subprocess
 import tempfile
+import time
 import tomllib
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
@@ -124,9 +131,11 @@ SUBSTANTIVE_DATA_EXTENSIONS = (
 
 # Buit entre sessions (decisió T-53): 24 h, el valor del director i de l'eina de MLEvol. Fins a run_15, 6 h.
 MIN_SUBSTANTIVE_GAP_HOURS = 24.0
-MAX_COMMITS = 50  # commits revisats per dataset, del més nou al més vell
+# Commits de `main` (decisió T-54): amb més, el dataset queda fora, com fan Castaño et al. (2025, §4.2.1) amb els
+# models. Fins a run_15 es miraven els últims 50 i no se n'excloïa cap.
+MAX_COMMITS = 500
 INTERNAL_FIELDS = ("tabular_commits",)
-MAX_JSON_PROBES = 20  # grups de JSON que es miren per dataset (`json_documents`)
+MAX_JSON_PROBES = 250  # grups de JSON que es miren per dataset (`json_documents`); fins a run_15, 20
 JSON_PROBE_TIMEOUT_S = 30
 COMPARISON_STATUS_FILE = "comparison_status.csv"
 MB = 1024**2
@@ -141,10 +150,13 @@ ELIGIBILITY_REASONS = {
     "no_version_marks": "no elegible: menys de 2 tags i menys de 2 branques",
     "no_tags": "no elegible: menys de 2 tags (--tags-only, només el Criteri A)",
     "no_tabular_files": "no elegible: cap fitxer de dades tabular a la versió actual",
+    "too_many_commits": f"no elegible: més de {MAX_COMMITS} commits",
+    "one_session": f"no elegible: menys de 2 commits, o tots dins de {MIN_SUBSTANTIVE_GAP_HOURS:g}h i menys de 2 tags",
     "no_tabular_commits": "no elegible: no hi ha prou commits amb dades tabulars",
 }
-GIT_CLONE_TIMEOUT_S = 30
+GIT_CLONE_TIMEOUT_S = 60
 GIT_SHOW_TIMEOUT_S = 10
+CLONE_RETRY_WAITS_S = (15, 45)  # esperes abans del 2n i del 3r intent de clonar
 
 _git_missing_warned = False
 
@@ -364,7 +376,11 @@ def classify_dataset(dataset_id: str, tags_only: bool = False, metadata: dict | 
          al pas 3, i queden al report (`json_documents`) per a les fases
          següents. Les metadades del dataset que dona la mateixa crida queden
          al report.
-      3. `list_repo_commits` i un clon sense contingut (`bare_clone`):
+      3. `list_repo_commits`, tots els commits (`num_commits`), encara sense
+         clonar: amb més de `MAX_COMMITS`, el dataset queda fora; amb menys
+         de 2, o tots dins de 24 h i sense 2 tags, no hi pot haver 2 versions
+         (`may_have_versions`).
+      4. Un clon sense contingut amb tot l'historial (`bare_clone`):
          `find_tabular_commits` troba els commits que toquen dades tabulars, i
          `eligibility_criterion` decideix si es compleix el Criteri A o el B.
          Si és elegible, aquests commits es guarden (`tabular_commits`, no
@@ -382,6 +398,7 @@ def classify_dataset(dataset_id: str, tags_only: bool = False, metadata: dict | 
         "dataset_id": dataset_id,
         "num_tags": 0,
         "num_branches": 0,
+        "num_commits": None,
         "num_tabular_commits": 0,
         "eligible": False,
         "eligibility_reason": "",
@@ -425,12 +442,23 @@ def classify_dataset(dataset_id: str, tags_only: bool = False, metadata: dict | 
             result["eligibility_reason"] = ELIGIBILITY_REASONS["no_tabular_files"]
             return result
 
-        # Pas 3: quins dels últims commits toquen dades tabulars, i quin criteri es compleix.
+        # Pas 3: tots els commits, sense clonar. Els repositoris automàtics (> MAX_COMMITS) queden fora, i
+        # també els que no poden tenir 2 versions.
         commits = list(errors.with_retry(
             list_repo_commits, repo_id=dataset_id, repo_type="dataset", token=HF_TOKEN,
             **RETRY_CONFIG,
-        ))[:MAX_COMMITS]
-        with bare_clone(dataset_id) as clone_dir:
+        ))
+        result["num_commits"] = len(commits)
+        if len(commits) > MAX_COMMITS:
+            result["eligibility_reason"] = ELIGIBILITY_REASONS["too_many_commits"]
+            return result
+        if not may_have_versions([getattr(c, "created_at", None) for c in commits], n_tags):
+            result["eligibility_reason"] = ELIGIBILITY_REASONS["one_session"]
+            return result
+
+        # Pas 4: quins commits toquen dades tabulars, i quin criteri es compleix. El clon porta tot
+        # l'historial, més un commit: sense `--depth`, alguns clons fallen.
+        with bare_clone(dataset_id, depth=len(commits) + 1) as clone_dir:
             tabular = find_tabular_commits(commits, clone_dir, documents)
         result["num_tabular_commits"] = len(tabular)
         criterion = eligibility_criterion(n_tags, tabular, tags_only)
@@ -618,28 +646,51 @@ def tabular_file_share(paths: list[str], documents: frozenset[str] = frozenset()
     return len(data), round(sum(datafiles.is_tabular_path(p, tabular_formats()) for p in data) / len(data), 4)
 
 
-@contextmanager
-def bare_clone(dataset_id: str) -> Iterator[str | None]:
+def may_have_versions(commit_times: list[datetime | None], n_tags: int) -> bool:
     """
-    Clona el repositori sense cap contingut i només amb l'historial recent:
+    Filtre previ al clon (decisió T-56): si cap criteri es pot complir amb
+    els commits que hi ha, no cal clonar. Els dos criteris demanen 2 commits
+    tabulars com a mínim. Sense 2 tags, només queda el Criteri B, i les
+    seves 2 sessions demanen dos commits separats per més de
+    `MIN_SUBSTANTIVE_GAP_HOURS`: si tots són dins d'aquest interval, no n'hi
+    pot haver.
+
+    :param commit_times: dates de tots els commits (`None` s'ignoren).
+    :param n_tags: nombre de tags del repositori.
+    :return: `False` si segur que no és elegible.
+    """
+    if len(commit_times) < 2:
+        return False
+    if n_tags >= 2:
+        return True
+    dated = [t for t in commit_times if t is not None]
+    return len(dated) >= 2 and max(dated) - min(dated) > timedelta(hours=MIN_SUBSTANTIVE_GAP_HOURS)
+
+
+class CloneFailed(ConnectionError):
+    """El clon ha fallat a tots els intents: el dataset queda com a error, no com a no elegible."""
+
+
+@contextmanager
+def bare_clone(dataset_id: str, depth: int) -> Iterator[str]:
+    """
+    Clona el repositori sense cap contingut:
 
     - `--bare`: sense còpia de treball (cap fitxer desplegat).
     - `--filter=blob:none`: sense el contingut de cap fitxer; només els
       commits i els arbres (quins fitxers hi ha a cada commit).
-    - `--depth=MAX_COMMITS + 1`: només els últims 50 commits, els que es
-      revisen, més el pare del més vell, que cal per saber què va canviar.
-      Amb un historial llarg, el clon fa la meitat de mida o menys.
+    - `--depth`: tot l'historial (els commits de `list_repo_commits` més
+      un). Sense `--depth`, el clon d'alguns repositoris falla sempre.
 
-    El token va per variables d'entorn de git, no a la línia d'ordres, perquè
-    no surti a `ps`. El directori temporal s'esborra en sortir.
+    Fa fins a 3 intents (`CLONE_RETRY_WAITS_S`). El token va per variables
+    d'entorn de git, no a la línia d'ordres, perquè no surti a `ps`. El
+    directori temporal s'esborra en sortir.
 
     :param dataset_id: dataset (`owner/name`).
-    :yield: ruta del clon, o `None` si ha fallat. Sense clon no se sap quins
-        fitxers toca cada commit, i cap commit compta. Si falta `git`, s'avisa
-        un sol cop per procés.
+    :param depth: commits que es clonen.
+    :yield: ruta del clon.
+    :raises CloneFailed: si falla a tots els intents o si falta `git` (s'avisa un sol cop per procés).
     """
-    global _git_missing_warned
-
     tmp_dir = tempfile.mkdtemp(prefix="hf_bare_clone_")
     url = f"https://huggingface.co/datasets/{dataset_id}"
     env = {
@@ -650,27 +701,42 @@ def bare_clone(dataset_id: str) -> Iterator[str | None]:
         "GIT_CONFIG_VALUE_0": f"Authorization: Bearer {HF_TOKEN}",
     }
     try:
-        result = subprocess.run(
-            ["git", "clone", "--bare", "--filter=blob:none", f"--depth={MAX_COMMITS + 1}", "--quiet", url, tmp_dir],
-            env=env, capture_output=True, timeout=GIT_CLONE_TIMEOUT_S,
-        )
-        if result.returncode != 0:
-            log.debug(f"bare_clone: git clone ha fallat per a {dataset_id} (retorn {result.returncode})")
-        yield tmp_dir if result.returncode == 0 else None
-    except FileNotFoundError:
-        if not _git_missing_warned:
-            log.error(
-                "bare_clone: 'git' no és al PATH es desactiva per a TOTA la " \
-                "resta de l'escaneig: sense clon, cap commit compta i cap dataset pot ser elegible. "
-                "Instal·la 'git' al sistema/imatge Docker."
-            )
-            _git_missing_warned = True
-        yield None
-    except (subprocess.TimeoutExpired, OSError) as exc:
-        log.debug(f"bare_clone: error clonant {dataset_id}: {exc}")
-        yield None
+        clone_with_retries(dataset_id, url, tmp_dir, depth, env)
+        yield tmp_dir
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
+def clone_with_retries(dataset_id: str, url: str, target: str, depth: int, env: dict) -> None:
+    """
+    `git clone` de `bare_clone`, amb els intents de `CLONE_RETRY_WAITS_S`.
+
+    :raises CloneFailed: si falla a tots els intents o si falta `git`.
+    """
+    global _git_missing_warned
+
+    args = ["git", "clone", "--bare", "--filter=blob:none", f"--depth={depth}", "--quiet", url, target]
+    problem = ""
+    for wait in (0, *CLONE_RETRY_WAITS_S):
+        if problem:
+            log.debug(f"bare_clone: {dataset_id}: {problem}; es torna a provar d'aquí a {wait} s")
+            time.sleep(wait)
+            shutil.rmtree(target, ignore_errors=True)
+            os.makedirs(target, exist_ok=True)
+        try:
+            result = subprocess.run(args, env=env, capture_output=True, timeout=GIT_CLONE_TIMEOUT_S)
+        except FileNotFoundError as exc:
+            if not _git_missing_warned:
+                log.error("bare_clone: 'git' no és al PATH: cap dataset es pot clonar. Instal·la 'git'.")
+                _git_missing_warned = True
+            raise CloneFailed(f"git no trobat: {exc}") from exc
+        except (subprocess.TimeoutExpired, OSError) as exc:
+            problem = f"error clonant: {exc}"
+            continue
+        if result.returncode == 0:
+            return
+        problem = f"git clone ha retornat {result.returncode}"
+    raise CloneFailed(f"no s'ha pogut clonar {dataset_id} ({problem})")
 
 
 def get_changed_files(clone_dir: str, commit_sha: str) -> list[str] | None:
@@ -947,7 +1013,8 @@ def write_results(rows: list[dict], total_scanned: int,
     """
     Escriu a `OUTPUT_DIR` el report per dataset (`eligibility_report.csv`,
     sense els camps interns) i el resum de l'embut (`funnel_summary.json`),
-    amb el buit entre sessions de l'execució (`session_gap_hours`).
+    amb el buit entre sessions de l'execució (`session_gap_hours`) i el
+    límit de commits (`max_commits`).
 
     :param rows: files de `classify_dataset`.
     :param total_scanned: mida de la població recorreguda.
@@ -982,6 +1049,7 @@ def write_results(rows: list[dict], total_scanned: int,
         "eligible_Criteri_A": int(df["eligibility_reason"].str.startswith("Criteri A").sum()),
         "eligible_Criteri_B": int(df["eligibility_reason"].str.startswith("Criteri B").sum()),
         "session_gap_hours": MIN_SUBSTANTIVE_GAP_HOURS,
+        "max_commits": MAX_COMMITS,
         **compute_funnel_stats(counts),
         **{f"duration_{step}_s": round(seconds, 1) for step, seconds in (durations or {}).items()},
     }

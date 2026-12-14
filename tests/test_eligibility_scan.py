@@ -85,7 +85,7 @@ def _failures_in_tmp(monkeypatch, tmp_path):
 
 
 @contextmanager
-def _no_git_clone(dataset_id):
+def _no_git_clone(dataset_id, depth=None):
     # Sense clon (yield None): cap commit no compta, perquè no se sap quins
     # fitxers toca. Evita una crida de xarxa real a cada test.
     yield None
@@ -105,7 +105,7 @@ def _files_by_title(monkeypatch):
 
 
 @contextmanager
-def _fake_git_clone(dataset_id):
+def _fake_git_clone(dataset_id, depth=None):
     # Com _no_git_clone, però amb un directori (fals): així `is_tabular_commit`
     # consulta `get_changed_files`, que cada test substitueix.
     yield "/fake/clone"
@@ -524,55 +524,143 @@ class TestTabularFileShare:
 class TestBareClone:
     @pytest.fixture(autouse=True)
     def _real_bare_clone(self, monkeypatch, _no_commit_listing):
-        # Aquí es prova el clon de debò (amb `subprocess.run` substituït).
+        # Aquí es prova el clon de debò (amb `subprocess.run` substituït), sense esperar entre intents.
         monkeypatch.setattr(es, "bare_clone", REAL_BARE_CLONE)
+        monkeypatch.setattr(es, "CLONE_RETRY_WAITS_S", (0, 0))
 
-    def test_clones_without_content_and_only_the_recent_history(self, monkeypatch):
+    def test_clones_without_content_and_the_whole_history(self, monkeypatch):
         captured = []
         monkeypatch.setattr(es.subprocess, "run", lambda args, **kw: captured.append(args) or _FakeCompletedProcess())
 
-        with es.bare_clone("org/ds"):
+        with es.bare_clone("org/ds", depth=7):
             pass
 
         assert "--bare" in captured[0] and "--filter=blob:none" in captured[0]
-        assert f"--depth={es.MAX_COMMITS + 1}" in captured[0]
+        assert "--depth=7" in captured[0]
 
     def test_yields_directory_on_success_and_cleans_up_after(self, monkeypatch):
         monkeypatch.setattr(es.subprocess, "run", lambda *a, **kw: _FakeCompletedProcess(returncode=0))
 
-        with es.bare_clone("org/ds") as clone_dir:
-            assert clone_dir is not None
+        with es.bare_clone("org/ds", depth=2) as clone_dir:
             assert os.path.isdir(clone_dir)
             captured_dir = clone_dir
 
         assert not os.path.exists(captured_dir)
 
-    def test_yields_none_on_nonzero_returncode(self, monkeypatch):
-        monkeypatch.setattr(es.subprocess, "run", lambda *a, **kw: _FakeCompletedProcess(returncode=128))
+    def test_a_failed_clone_is_tried_again(self, monkeypatch):
+        codes = iter([128, 0])
+        monkeypatch.setattr(es.subprocess, "run", lambda *a, **kw: _FakeCompletedProcess(returncode=next(codes)))
 
-        with es.bare_clone("org/ds") as clone_dir:
-            assert clone_dir is None
+        with es.bare_clone("org/ds", depth=2) as clone_dir:
+            assert os.path.isdir(clone_dir)
 
-    def test_yields_none_on_timeout_and_still_cleans_up(self, monkeypatch):
-        def boom(*a, **kw):
+    def test_three_failures_raise_and_still_clean_up(self, monkeypatch):
+        calls = []
+
+        def boom(args, **kw):
+            calls.append(args[-1])
             raise es.subprocess.TimeoutExpired(cmd="git clone", timeout=30)
 
         monkeypatch.setattr(es.subprocess, "run", boom)
 
-        with es.bare_clone("org/ds") as clone_dir:
-            assert clone_dir is None
+        with pytest.raises(es.CloneFailed):
+            with es.bare_clone("org/ds", depth=2):
+                pass
 
-    def test_yields_none_when_git_binary_is_missing(self, monkeypatch):
-        # Regressió: sense 'git' al PATH (p.e. una imatge Docker on s'ha
-        # oblidat instal·lar-lo), bare_clone ha de recórrer al fallback
-        # de títol per a TOTS els datasets -- no ha de petar el pipeline.
+        assert len(calls) == 3
+        assert not os.path.exists(calls[0])
+
+    def test_raises_when_git_binary_is_missing(self, monkeypatch):
+        # Sense 'git' al PATH cap dataset es pot clonar: no es torna a provar.
+        calls = []
+
         def boom(*a, **kw):
+            calls.append(a)
             raise FileNotFoundError("git no trobat")
 
         monkeypatch.setattr(es.subprocess, "run", boom)
 
-        with es.bare_clone("org/ds") as clone_dir:
-            assert clone_dir is None
+        with pytest.raises(es.CloneFailed):
+            with es.bare_clone("org/ds", depth=2):
+                pass
+        assert len(calls) == 1
+
+    def test_a_failed_clone_leaves_the_dataset_as_an_error(self, monkeypatch, tmp_path):
+        """Sense clon no se sap quins commits són tabulars: el dataset no es pot donar per no elegible."""
+        now = datetime(2026, 1, 1, 12, 0, 0)
+        monkeypatch.setattr(es, "list_repo_refs", lambda **kw: _FakeRefs())
+        monkeypatch.setattr(es, "list_repo_commits", lambda **kw: iter([
+            _FakeCommit("a", created_at=now), _FakeCommit("b", created_at=now - timedelta(days=2))]))
+        monkeypatch.setattr(es.subprocess, "run", lambda *a, **kw: _FakeCompletedProcess(returncode=128))
+
+        result = es.classify_dataset("org/ds")
+
+        assert (result["status"], result["eligible"], result["num_commits"]) == ("error", False, 2)
+        assert "clonar" in result["error"]
+
+
+class TestCommitLimits:
+    """El pas 3 de `classify_dataset`: es llisten tots els commits i, sense clonar, es descarten els datasets
+    amb massa commits i els que no poden tenir 2 versions (decisions T-54 i T-56)."""
+
+    @staticmethod
+    def _commits(n, hours_apart):
+        now = datetime(2026, 1, 1, 12, 0, 0)
+        return [_FakeCommit(f"c{i}", created_at=now - timedelta(hours=i * hours_apart)) for i in range(n)]
+
+    def _classify(self, monkeypatch, commits, tags=()):
+        clones = []
+
+        @contextmanager
+        def clone(dataset_id, depth):
+            clones.append(depth)
+            yield None
+
+        monkeypatch.setattr(es, "list_repo_refs", lambda **kw: _FakeRefs(tags=list(tags)))
+        monkeypatch.setattr(es, "list_repo_commits", lambda **kw: iter(commits))
+        monkeypatch.setattr(es, "bare_clone", clone)
+        return es.classify_dataset("org/ds"), clones
+
+    def test_more_than_max_commits_is_not_eligible_and_is_not_cloned(self, monkeypatch):
+        result, clones = self._classify(monkeypatch, self._commits(es.MAX_COMMITS + 1, 48), tags=["v1", "v2"])
+
+        assert result["eligibility_reason"] == es.ELIGIBILITY_REASONS["too_many_commits"]
+        assert (result["num_commits"], clones) == (es.MAX_COMMITS + 1, [])
+
+    def test_the_whole_history_is_cloned(self, monkeypatch):
+        result, clones = self._classify(monkeypatch, self._commits(es.MAX_COMMITS, 48))
+
+        assert clones == [es.MAX_COMMITS + 1]
+        assert result["num_commits"] == es.MAX_COMMITS
+
+    def test_commits_within_a_day_without_tags_are_one_session(self, monkeypatch):
+        result, clones = self._classify(monkeypatch, self._commits(5, 5))
+
+        assert result["eligibility_reason"] == es.ELIGIBILITY_REASONS["one_session"]
+        assert clones == []
+
+    def test_a_single_commit_is_one_session_even_with_tags(self, monkeypatch):
+        result, clones = self._classify(monkeypatch, self._commits(1, 0), tags=["v1", "v2"])
+
+        assert result["eligibility_reason"] == es.ELIGIBILITY_REASONS["one_session"]
+        assert clones == []
+
+    def test_with_two_tags_commits_within_a_day_are_cloned(self, monkeypatch):
+        _, clones = self._classify(monkeypatch, self._commits(3, 1), tags=["v1", "v2"])
+
+        assert clones == [4]
+
+    @pytest.mark.parametrize("times, n_tags, expected", [
+        ([], 0, False),
+        ([datetime(2026, 1, 1)], 2, False),
+        ([datetime(2026, 1, 1), datetime(2026, 1, 1, 23)], 0, False),
+        ([datetime(2026, 1, 1), datetime(2026, 1, 2, 1)], 0, True),
+        ([datetime(2026, 1, 1), datetime(2026, 1, 1, 1)], 2, True),
+        ([None, None], 2, True),
+        ([None, datetime(2026, 1, 3)], 0, False),
+    ])
+    def test_may_have_versions(self, times, n_tags, expected):
+        assert es.may_have_versions(times, n_tags) is expected
 
 
 # ---------------------------------------------------------------------------
@@ -689,13 +777,13 @@ class TestClassifyDatasetFilters:
 
         assert files_calls == ["org/ds"] and commit_calls == ["org/ds"]
         assert result["num_branches"] == 1
-        assert result["eligibility_reason"] == es.ELIGIBILITY_REASONS["no_tabular_commits"]
+        assert result["eligibility_reason"] == es.ELIGIBILITY_REASONS["one_session"]
 
     def test_without_tabular_files_there_is_no_commit_listing_nor_clone(self, monkeypatch, tmp_path):
         monkeypatch.setattr(es, "list_repo_refs", lambda **kw: _FakeRefs(tags=["v1", "v2"]))
         _current_files(monkeypatch, ["README.md", "videos/ep_0.mp4", "videos/ep_1.mp4"])
         monkeypatch.setattr(es, "list_repo_commits", lambda **kw: (_ for _ in ()).throw(AssertionError("no")))
-        monkeypatch.setattr(es, "bare_clone", lambda ds: (_ for _ in ()).throw(AssertionError("no")))
+        monkeypatch.setattr(es, "bare_clone", lambda ds, depth: (_ for _ in ()).throw(AssertionError("no")))
         monkeypatch.setattr(es, "FAILURES_LOG_PATH", str(tmp_path / "failures.csv"))
 
         result = es.classify_dataset("org/ds")
@@ -707,7 +795,8 @@ class TestClassifyDatasetFilters:
     def test_tabular_share_is_reported_for_candidates(self, monkeypatch, tmp_path):
         monkeypatch.setattr(es, "list_repo_refs", lambda **kw: _FakeRefs(tags=["v1", "v2"]))
         _current_files(monkeypatch, ["README.md", "data/train.csv", "videos/ep_0.mp4", "videos/ep_1.mp4"])
-        monkeypatch.setattr(es, "list_repo_commits", lambda **kw: iter([_FakeCommit("Update README")]))
+        monkeypatch.setattr(es, "list_repo_commits",
+                            lambda **kw: iter([_FakeCommit("Update README"), _FakeCommit("fix typo")]))
         _files_by_title(monkeypatch)
         monkeypatch.setattr(es, "FAILURES_LOG_PATH", str(tmp_path / "failures.csv"))
 
@@ -927,15 +1016,16 @@ class TestClassifyDatasetResultShape:
         # Patró LeRobot: desenes de commits substantius (segons la
         # heurística de títol) però tots dins d'una única sessió de pujada
         # de pocs minuts -> NO elegible via Criteri B (US-108), encara que
-        # tingui més d'una branca.
+        # tingui més d'una branca. El README de fa dies fa que es cloni.
         now = datetime(2026, 1, 1, 12, 0, 0)
         monkeypatch.setattr(es, "list_repo_refs", lambda **kw: _FakeRefs(branches=["main", "v2.0"]))
         monkeypatch.setattr(
             es, "list_repo_commits",
             lambda **kw: iter([
-                _FakeCommit("Add new episode", created_at=now),
-                _FakeCommit("Add new episode", created_at=now - timedelta(minutes=2)),
-                _FakeCommit("Add new episode", created_at=now - timedelta(minutes=5)),
+                _FakeCommit("Add new episode 3", created_at=now),
+                _FakeCommit("Add new episode 2", created_at=now - timedelta(minutes=2)),
+                _FakeCommit("Add new episode 1", created_at=now - timedelta(minutes=5)),
+                _FakeCommit("Update README", created_at=now - timedelta(days=3)),
             ]),
         )
         _files_by_title(monkeypatch)
@@ -944,7 +1034,7 @@ class TestClassifyDatasetResultShape:
         result = es.classify_dataset("org/ds")
 
         assert result["status"] == "classified"
-        assert result["eligible"] is False
+        assert result["eligibility_reason"] == es.ELIGIBILITY_REASONS["no_tabular_commits"]
 
     def test_result_has_status_key_regardless_of_path(self, monkeypatch, tmp_path):
         monkeypatch.setattr(es, "FAILURES_LOG_PATH", str(tmp_path / "failures.csv"))
@@ -1467,6 +1557,7 @@ class TestJsonDocuments:
         assert calls == []
 
     def test_only_the_first_groups_are_read_and_the_rest_are_tables(self, monkeypatch):
+        monkeypatch.setattr(es, "MAX_JSON_PROBES", 20)
         files = [f"part_{c}/data.json" for c in "abcdefghijklmnopqrstuvwxy"]  # 25 grups
         calls = _json_prefixes(monkeypatch, {f: DOCUMENT for f in files})
         documents = es.json_documents("org/ds", files)

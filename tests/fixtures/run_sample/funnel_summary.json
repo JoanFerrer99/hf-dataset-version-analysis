@@ -6,6 +6,7 @@
   "eligible_Criteri_A": 2,
   "eligible_Criteri_B": 1,
   "session_gap_hours": 24.0,
+  "max_commits": 500,
   "eligible": 3,
   "ineligible": 7,
   "access_restricted": 1,
