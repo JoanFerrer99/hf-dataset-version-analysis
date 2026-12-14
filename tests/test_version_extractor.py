@@ -107,6 +107,12 @@ class TestOrderVersionsByDate:
     def test_empty_list(self):
         assert ve.order_versions_by_date([]) == []
 
+    def test_only_the_most_recent_versions_are_kept_and_numbered_again(self):
+        versions = [{"commit_date": f"2024-01-{d:02d}T00:00:00"} for d in (5, 1, 4, 2, 3)]
+        ordered = ve.order_versions_by_date(versions, max_versions=3)
+        assert [v["commit_date"][8:10] for v in ordered] == ["03", "04", "05"]
+        assert [v["version_order"] for v in ordered] == [1, 2, 3]
+
 
 class TestSumTreeSize:
     def test_sums_file_sizes_and_ignores_folders(self):
@@ -254,6 +260,19 @@ class TestExtractVersionsForDataset:
         assert rows[0].version_source == "commit_session"
         assert rows[0].version_label == "session-1"
         assert rows[0].commit_sha == "c1"
+
+    def test_only_the_ten_most_recent_sessions_are_versions(self, monkeypatch):
+        """Decisió T-55: un dataset amb moltes sessions no domina les parelles de la Fase 2."""
+        gap = timedelta(hours=MIN_SUBSTANTIVE_GAP_HOURS + 1)
+        commits = [_tabular_commit(f"c{i}", datetime(2026, 1, 1) + i * gap) for i in range(ve.es.MAX_VERSIONS + 2)]
+
+        rows = ve.extract_versions_for_dataset(
+            "org/ds", "Criteri B: commits amb dades tabulars en >=2 sessions", "tok", ve.RETRY_CONFIG,
+            compute_size=False, tabular_commits=commits,
+        )
+        assert [r.commit_sha for r in rows] == [f"c{i}" for i in range(2, ve.es.MAX_VERSIONS + 2)]
+        assert [r.version_order for r in rows] == list(range(1, ve.es.MAX_VERSIONS + 1))
+        assert rows[0].version_label == "session-3"
 
     def test_partial_tag_metadata_failure_keeps_other_versions(self, monkeypatch):
         monkeypatch.setattr(ve, "fetch_tags", lambda *a, **kw: [_FakeTag("v1", "sha1"), _FakeTag("v2", "sha2")])
