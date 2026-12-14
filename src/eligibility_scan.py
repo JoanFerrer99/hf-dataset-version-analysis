@@ -10,7 +10,7 @@ treballa sobre una mostra.
    sencera a memòria. Del mateix llistat surten les metadades de cada dataset
    de la mostra (`listing_metadata`: data de creació, llicència i
    descàrregues), que queden al report.
-2. **Elegibilitat** (`classify_dataset`), en tres filtres, del més barat al
+2. **Elegibilitat** (`classify_dataset`), en quatre filtres, del més barat al
    més car; un dataset que no passa un filtre ja no arriba al següent. Abans,
    una crida a l'API (`list_repo_refs`) compta els tags, que fan falta per al
    Criteri A, i les branques, que queden al report; no filtra (decisió T-52).
@@ -35,6 +35,12 @@ treballa sobre una mostra.
       Per saber quins fitxers toca cada commit es fa un clon de git sense
       contingut, amb tot l'historial (`bare_clone`), i `git show` en local,
       sense crides a l'API.
+   4. Les dades tabulars canvien entre dues versions seguides? Les versions
+      són les que farà la Fase 1 (els tags, o l'últim commit de cada
+      sessió), com a màxim les `MAX_VERSIONS` més recents, i els seus
+      fitxers surten del clon (`read_tree`), sense descarregar res
+      (`has_tabular_change`, decisió T-56). Els JSON d'aquestes versions
+      que no són a l'actual també es miren (`older_json_documents`).
    Només compten els fitxers de dades tabulars (`is_tabular_data_path`):
    són els únics que el motor pot comparar.
 3. **Resultats** (`write_results`): el report per dataset i el resum de
@@ -136,6 +142,9 @@ MIN_SUBSTANTIVE_GAP_HOURS = 24.0
 MAX_COMMITS = 500
 INTERNAL_FIELDS = ("tabular_commits",)
 MAX_JSON_PROBES = 250  # grups de JSON que es miren per dataset (`json_documents`); fins a run_15, 20
+# Versions per dataset (decisió T-55): les més recents. La Fase 0 hi busca un canvi tabular, la Fase 1 les escriu
+# i la Fase 2 en compara les parelles seguides.
+MAX_VERSIONS = 10
 JSON_PROBE_TIMEOUT_S = 30
 COMPARISON_STATUS_FILE = "comparison_status.csv"
 MB = 1024**2
@@ -153,6 +162,7 @@ ELIGIBILITY_REASONS = {
     "too_many_commits": f"no elegible: més de {MAX_COMMITS} commits",
     "one_session": f"no elegible: menys de 2 commits, o tots dins de {MIN_SUBSTANTIVE_GAP_HOURS:g}h i menys de 2 tags",
     "no_tabular_commits": "no elegible: no hi ha prou commits amb dades tabulars",
+    "no_tabular_change": "no elegible: les dades tabulars no canvien entre dues versions seguides",
 }
 GIT_CLONE_TIMEOUT_S = 60
 GIT_SHOW_TIMEOUT_S = 10
@@ -386,6 +396,12 @@ def classify_dataset(dataset_id: str, tags_only: bool = False, metadata: dict | 
          Si és elegible, aquests commits es guarden (`tabular_commits`, no
          s'escriuen): la Fase 1 en fa les sessions del Criteri B sense
          tornar-los a buscar.
+      5. Amb el mateix clon, les versions que farà la Fase 1
+         (`version_commits`, `num_versions`), com a màxim les
+         `MAX_VERSIONS` més recents: les dades tabulars han de canviar
+         entre dues de seguides (`has_tabular_change`), com en una parella
+         que la Fase 2 pot comparar. Si git falla, aquest pas no exclou el
+         dataset.
 
     :param dataset_id: dataset (`owner/name`).
     :param tags_only: només permet el Criteri A.
@@ -400,6 +416,7 @@ def classify_dataset(dataset_id: str, tags_only: bool = False, metadata: dict | 
         "num_branches": 0,
         "num_commits": None,
         "num_tabular_commits": 0,
+        "num_versions": None,
         "eligible": False,
         "eligibility_reason": "",
         "status": "classified",
@@ -460,11 +477,22 @@ def classify_dataset(dataset_id: str, tags_only: bool = False, metadata: dict | 
         # l'historial, més un commit: sense `--depth`, alguns clons fallen.
         with bare_clone(dataset_id, depth=len(commits) + 1) as clone_dir:
             tabular = find_tabular_commits(commits, clone_dir, documents)
-        result["num_tabular_commits"] = len(tabular)
-        criterion = eligibility_criterion(n_tags, tabular, tags_only)
-        if criterion is None:
-            result["eligibility_reason"] = ELIGIBILITY_REASONS["no_tabular_commits"]
-            return result
+            result["num_tabular_commits"] = len(tabular)
+            criterion = eligibility_criterion(n_tags, tabular, tags_only)
+            if criterion is None:
+                result["eligibility_reason"] = ELIGIBILITY_REASONS["no_tabular_commits"]
+                return result
+
+            # Pas 5: les dades tabulars han de canviar entre dues de les versions que compararà la Fase 2. Els
+            # JSON d'aquestes versions que són documents s'afegeixen als de la versió actual.
+            result["num_versions"] = n_tags if criterion == "A" else len(session_end_commits(tabular))
+            versions = version_trees(clone_dir, version_commits(clone_dir, criterion, tabular, n_tags))
+            if versions is not None:
+                documents |= older_json_documents(dataset_id, versions, files)
+                result["json_documents"] = join_documents(documents)
+                if not has_tabular_change([tree for _, tree in versions], documents):
+                    result["eligibility_reason"] = ELIGIBILITY_REASONS["no_tabular_change"]
+                    return result
         result["eligible"] = True
         result["eligibility_reason"] = ELIGIBILITY_REASONS[criterion]
         result["tabular_commits"] = tabular
@@ -530,16 +558,17 @@ def is_tabular_data_path(path: str, documents: frozenset[str] = frozenset()) -> 
     return is_substantive_path(path) and datafiles.is_tabular_path(path, tabular_formats(), documents)
 
 
-def read_prefix(dataset_id: str, path: str) -> bytes:
+def read_prefix(dataset_id: str, path: str, revision: str | None = None) -> bytes:
     """
-    Els primers bytes d'un fitxer de la versió actual, amb una petició HTTP
-    Range: no es descarrega el fitxer sencer (també per als de LFS).
+    Els primers bytes d'un fitxer, amb una petició HTTP Range: no es
+    descarrega el fitxer sencer (també per als de LFS).
 
     :param dataset_id: dataset (`owner/name`).
     :param path: ruta del fitxer dins del repositori.
+    :param revision: commit; per defecte, la versió actual.
     :return: com a màxim `datafiles.JSON_PROBE_BYTES` bytes.
     """
-    url = hf_hub_url(dataset_id, path, repo_type="dataset")
+    url = hf_hub_url(dataset_id, path, repo_type="dataset", revision=revision)
     headers = {**build_hf_headers(token=HF_TOKEN), "Range": f"bytes=0-{datafiles.JSON_PROBE_BYTES - 1}"}
 
     def get() -> bytes:
@@ -554,33 +583,82 @@ def json_documents(dataset_id: str, files: list[str]) -> frozenset[str]:
     """
     Quins JSON de la versió actual són documents i no taules (decisió T-47).
 
-    Els `.json` i `.jsonl` que són tabulars pel nom s'agrupen per
-    `datafiles.document_pattern` i, de cada grup, es mira el principi del
-    primer fitxer en ordre natural (`read_prefix`, `datafiles.json_prefix_kind`).
-    Es miren com a màxim `MAX_JSON_PROBES` grups. Els que no es miren, els que
-    no es poden llegir i els que no es poden decidir compten com a taules: el
-    motor els tornarà a mirar sencers a la Fase 2 (T-45).
+    De cada grup de JSON (`json_groups`) es mira el principi del primer
+    fitxer (`probe_json_groups`). Es miren com a màxim `MAX_JSON_PROBES`
+    grups. Els que no es miren, els que no es poden llegir i els que no es
+    poden decidir compten com a taules: el motor els tornarà a mirar sencers
+    a la Fase 2 (T-45).
 
     :param dataset_id: dataset (`owner/name`).
     :param files: fitxers de la versió actual.
     :return: els grups que són documents.
+    """
+    groups = json_groups(files)
+    if len(groups) > MAX_JSON_PROBES:
+        log.debug(f"json_documents: {dataset_id} té {len(groups)} grups de JSON; es miren els {MAX_JSON_PROBES} primers")
+    return probe_json_groups(dataset_id, dict(list(groups.items())[:MAX_JSON_PROBES]))
+
+
+def json_groups(files: Iterable[str]) -> dict[str, str]:
+    """
+    Els `.json` i `.jsonl` que són tabulars pel nom, agrupats per
+    `datafiles.document_pattern`.
+
+    :param files: fitxers d'una versió.
+    :return: `{grup: primer fitxer del grup en ordre natural}`, en ordre natural.
     """
     candidates = sorted((p for p in files if datafiles.file_format(p) in datafiles.JSON_FORMATS
                          and is_tabular_data_path(p)), key=datafiles.natural_order)
     groups: dict[str, str] = {}
     for path in candidates:
         groups.setdefault(datafiles.document_pattern(path), path)
-    if len(groups) > MAX_JSON_PROBES:
-        log.debug(f"json_documents: {dataset_id} té {len(groups)} grups de JSON; es miren els {MAX_JSON_PROBES} primers")
+    return groups
+
+
+def probe_json_groups(dataset_id: str, groups: dict[str, str], revision: str | None = None) -> frozenset[str]:
+    """
+    Mira el principi d'un fitxer de cada grup (`read_prefix`,
+    `datafiles.json_prefix_kind`).
+
+    :param dataset_id: dataset (`owner/name`).
+    :param groups: `{grup: fitxer}` (`json_groups`).
+    :param revision: commit on són els fitxers; per defecte, la versió actual.
+    :return: els grups que són documents. Els que no es poden llegir o decidir, no.
+    """
     documents = set()
-    for pattern, path in list(groups.items())[:MAX_JSON_PROBES]:
+    for pattern, path in groups.items():
         try:
-            kind = datafiles.json_prefix_kind(read_prefix(dataset_id, path), datafiles.file_format(path))
+            kind = datafiles.json_prefix_kind(read_prefix(dataset_id, path, revision), datafiles.file_format(path))
         except Exception as exc:
-            log.debug(f"json_documents: no s'ha pogut llegir {dataset_id}/{path}: {exc}")
+            log.debug(f"json_documents: no s'ha pogut llegir {dataset_id}/{path}@{revision or 'main'}: {exc}")
             continue
         if kind == datafiles.DOCUMENT:
             documents.add(pattern)
+    return frozenset(documents)
+
+
+def older_json_documents(dataset_id: str, versions: list[tuple[str, dict[str, str]]],
+                         current_files: list[str]) -> frozenset[str]:
+    """
+    Els grups de JSON que són documents a les versions comparades però no a
+    la versió actual (decisió T-57): un fitxer que ja no hi és, o que ha
+    canviat de nom. Es miren a la seva revisió, de la versió més nova a la
+    més vella, dins del mateix límit de `MAX_JSON_PROBES` grups.
+
+    :param dataset_id: dataset (`owner/name`).
+    :param versions: `(commit, arbre)` de cada versió (`version_trees`).
+    :param current_files: fitxers de la versió actual, ja mirats (`json_documents`).
+    :return: els grups nous que són documents.
+    """
+    seen = set(json_groups(current_files))
+    budget = max(MAX_JSON_PROBES - len(seen), 0)
+    documents: set[str] = set()
+    for sha, tree in reversed(versions):
+        groups = {pattern: path for pattern, path in json_groups(tree).items() if pattern not in seen}
+        seen |= groups.keys()
+        probe = dict(list(groups.items())[:budget])
+        budget -= len(probe)
+        documents |= probe_json_groups(dataset_id, probe, revision=sha)
     return frozenset(documents)
 
 
@@ -830,6 +908,120 @@ def eligibility_criterion(n_tags: int, tabular_commits: list, tags_only: bool = 
     return None
 
 
+def version_commits(clone_dir: str | None, criterion: str, tabular_commits: list, n_tags: int) -> list[str] | None:
+    """
+    Els commits de les versions d'un dataset elegible, com els farà la Fase
+    1: el de cada tag (Criteri A) o l'últim de cada sessió (Criteri B).
+
+    :param clone_dir: clon bare, o `None`.
+    :param criterion: `"A"` o `"B"`.
+    :param tabular_commits: commits tabulars (`find_tabular_commits`).
+    :param n_tags: nombre de tags del repositori, segons l'API.
+    :return: els SHA, del més antic al més recent; `None` si no es poden
+        saber tots (sense clon, git falla o un tag no és a l'historial de `main`).
+    """
+    if criterion == "B":
+        return [c.commit_id for c in session_end_commits(tabular_commits)]
+    shas = tag_commits(clone_dir)
+    return shas if shas is not None and len(shas) == n_tags else None
+
+
+def tag_commits(clone_dir: str | None) -> list[str] | None:
+    """
+    El commit de cada tag del clon (`git for-each-ref`), ordenats per la
+    data del commit. D'un tag anotat, el commit al qual apunta (decisió T-46).
+    El clon només porta els tags dels commits de `main`.
+
+    :param clone_dir: clon bare, o `None`.
+    :return: els SHA, del més antic al més recent, o `None` si git falla.
+    """
+    if clone_dir is None:
+        return None
+    fields = "%(objecttype)%09%(objectname)%09%(*objectname)%09%(committerdate:unix)%09%(*committerdate:unix)"
+    try:
+        result = subprocess.run(["git", "for-each-ref", f"--format={fields}", "refs/tags"],
+                                cwd=clone_dir, capture_output=True, text=True, timeout=GIT_SHOW_TIMEOUT_S)
+    except (subprocess.TimeoutExpired, OSError):
+        return None
+    if result.returncode != 0:
+        return None
+    tags = []
+    for line in result.stdout.splitlines():
+        kind, sha, peeled_sha, date, peeled_date = line.split("\t")
+        if kind == "tag":
+            sha, date = peeled_sha, peeled_date
+        if sha and date:
+            tags.append((int(date), sha))
+    return [sha for _, sha in sorted(tags)]
+
+
+def read_tree(clone_dir: str, sha: str) -> dict[str, str] | None:
+    """
+    Els fitxers d'un commit, del clon (`git ls-tree`), sense descarregar res.
+
+    :param clone_dir: clon bare.
+    :param sha: commit.
+    :return: `{ruta: identificador del contingut (blob)}`, o `None` si git falla. D'un fitxer de LFS, el blob
+        és el del punter, que canvia quan canvia el contingut.
+    """
+    try:
+        result = subprocess.run(["git", "ls-tree", "-r", "-z", sha], cwd=clone_dir, capture_output=True,
+                                timeout=GIT_SHOW_TIMEOUT_S)
+    except (subprocess.TimeoutExpired, OSError):
+        return None
+    if result.returncode != 0:
+        return None
+    tree = {}
+    for record in result.stdout.split(b"\0"):
+        meta, tab, path = record.partition(b"\t")
+        if tab and meta.split(b" ")[1] == b"blob":
+            tree[path.decode("utf-8", "surrogateescape")] = meta.split(b" ")[2].decode()
+    return tree
+
+
+def version_trees(clone_dir: str | None, shas: list[str] | None) -> list[tuple[str, dict[str, str]]] | None:
+    """
+    Els fitxers de les `MAX_VERSIONS` versions més recents, sense les
+    repetides seguides (dos tags al mateix commit), com les compara la Fase 2.
+
+    :param clone_dir: clon bare, o `None`.
+    :param shas: commits de les versions, del més antic al més recent (`version_commits`), o `None`.
+    :return: `(commit, arbre)` de cada versió (`read_tree`), o `None` si no es poden llegir tots.
+    """
+    if clone_dir is None or shas is None:
+        return None
+    recent = shas[-MAX_VERSIONS:]
+    distinct = [sha for i, sha in enumerate(recent) if i == 0 or sha != recent[i - 1]]
+    versions = []
+    for sha in distinct:
+        tree = read_tree(clone_dir, sha)
+        if tree is None:
+            log.debug(f"version_trees: no s'ha pogut llegir l'arbre de {sha}")
+            return None
+        versions.append((sha, tree))
+    return versions
+
+
+def has_tabular_change(trees: list[dict[str, str]], documents: frozenset[str] = frozenset()) -> bool:
+    """
+    Hi ha alguna parella de versions seguides que la Fase 2 pugui comparar?
+    És la regla de `diffengine.pairs.pair_datasets`: les dues versions han de
+    tenir fitxers del dataset (`datafiles.dataset_files`), i els fitxers o el
+    seu contingut han de canviar.
+
+    :param trees: `{ruta: blob}` de cada versió, de la més antiga a la més recent (`read_tree`).
+    :param documents: grups de rutes que són documents JSON: no són del dataset.
+    :return: `True` si alguna parella canvia les dades tabulars.
+    """
+    datasets = [(datafiles.dataset_files(list(tree), tabular_formats(), documents).files, tree) for tree in trees]
+    for (old_files, old_tree), (new_files, new_tree) in zip(datasets, datasets[1:]):
+        if not old_files or not new_files:
+            continue
+        if old_files != new_files or any(old_tree[f] != new_tree[f] for f in old_files):
+            return True
+    return False
+
+
 def version_pairs(versions: pd.DataFrame) -> list[tuple[str, str]]:
     """
     Les parelles de revisions que es comparen a la Fase 2 (unitats de canvi,
@@ -912,6 +1104,30 @@ def cluster_commit_times(
         else:
             clusters[-1].append(t)
     return clusters
+
+
+def commit_sessions(commits: list) -> list[list]:
+    """
+    Agrupa commits en sessions (`cluster_commit_times`). Els que no tenen data s'ignoren.
+
+    :param commits: commits de `list_repo_commits`, en qualsevol ordre.
+    :return: els commits de cada sessió, en ordre cronològic.
+    """
+    by_time: dict = {}
+    for c in commits:
+        if c.created_at is not None:
+            by_time.setdefault(c.created_at, []).append(c)
+    clusters = cluster_commit_times(list(by_time))
+    return [[c for t in cluster for c in by_time[t]] for cluster in clusters]
+
+
+def session_end_commits(commits: list) -> list:
+    """
+    :param commits: commits tabulars.
+    :return: el commit més recent de cada sessió (`commit_sessions`), en ordre cronològic: les versions del
+        Criteri B.
+    """
+    return [max(session, key=lambda c: c.created_at) for session in commit_sessions(commits)]
 
 
 def classify_dataset_safe(args: tuple) -> dict | None:
@@ -1013,8 +1229,8 @@ def write_results(rows: list[dict], total_scanned: int,
     """
     Escriu a `OUTPUT_DIR` el report per dataset (`eligibility_report.csv`,
     sense els camps interns) i el resum de l'embut (`funnel_summary.json`),
-    amb el buit entre sessions de l'execució (`session_gap_hours`) i el
-    límit de commits (`max_commits`).
+    amb el buit entre sessions de l'execució (`session_gap_hours`) i els
+    límits de commits i de versions (`max_commits`, `max_versions`).
 
     :param rows: files de `classify_dataset`.
     :param total_scanned: mida de la població recorreguda.
@@ -1050,6 +1266,7 @@ def write_results(rows: list[dict], total_scanned: int,
         "eligible_Criteri_B": int(df["eligibility_reason"].str.startswith("Criteri B").sum()),
         "session_gap_hours": MIN_SUBSTANTIVE_GAP_HOURS,
         "max_commits": MAX_COMMITS,
+        "max_versions": MAX_VERSIONS,
         **compute_funnel_stats(counts),
         **{f"duration_{step}_s": round(seconds, 1) for step, seconds in (durations or {}).items()},
     }

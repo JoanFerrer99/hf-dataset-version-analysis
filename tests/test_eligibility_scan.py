@@ -11,6 +11,7 @@ Cobreixen:
 import argparse
 import os
 import random
+import subprocess
 import sys
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -60,13 +61,13 @@ def _repo_with_a_table(monkeypatch):
 @pytest.fixture(autouse=True)
 def _no_json_probe(monkeypatch):
     # Cap test llegeix el principi d'un JSON del Hub: si no el substitueix, no es pot llegir i compta com a taula.
-    monkeypatch.setattr(es, "read_prefix", lambda ds, path: (_ for _ in ()).throw(OSError("sense xarxa")))
+    monkeypatch.setattr(es, "read_prefix", lambda ds, path, revision=None: (_ for _ in ()).throw(OSError("sense xarxa")))
 
 
 def _json_prefixes(monkeypatch, prefixes: dict[str, bytes]):
     """Simula el principi de cada JSON (`read_prefix`) i en retorna les crides."""
     calls = []
-    monkeypatch.setattr(es, "read_prefix", lambda ds, path: calls.append(path) or prefixes[path])
+    monkeypatch.setattr(es, "read_prefix", lambda ds, path, revision=None: calls.append(path) or prefixes[path])
     return calls
 
 
@@ -1608,3 +1609,200 @@ class TestClassifyDatasetJsonDocuments:
         assert result["eligible"] is True
         assert [c.title for c in result["tabular_commits"]] == ["both", "data"]
         assert (result["num_data_files"], result["tabular_file_share"], result["num_json_documents"]) == (1, 1.0, 1)
+
+
+# ---------------------------------------------------------------------------
+# Pas 5 de `classify_dataset`: les dades tabulars han de canviar entre dues versions seguides (decisió T-56)
+# ---------------------------------------------------------------------------
+
+class TestHasTabularChange:
+    """La regla de `pairs.pair_datasets`, sobre els arbres del clon."""
+
+    def test_a_changed_file_is_a_change(self):
+        assert es.has_tabular_change([{"data.csv": "a", "README.md": "r"}, {"data.csv": "b", "README.md": "r"}])
+
+    def test_an_added_file_is_a_change(self):
+        assert es.has_tabular_change([{"a.csv": "a"}, {"a.csv": "a", "b.csv": "b"}])
+
+    def test_the_same_content_is_not_a_change(self):
+        assert not es.has_tabular_change([{"data.csv": "a", "README.md": "r1"}, {"data.csv": "a", "README.md": "r2"}])
+
+    def test_a_version_without_data_cannot_be_compared(self):
+        assert not es.has_tabular_change([{"README.md": "r"}, {"data.csv": "a"}])
+        assert not es.has_tabular_change([{"data.csv": "a"}, {"videos/x.mp4": "v"}])
+
+    def test_any_pair_is_enough(self):
+        assert es.has_tabular_change([{"README.md": "r"}, {"data.csv": "a"}, {"data.csv": "a"}, {"data.csv": "b"}])
+
+    def test_a_single_version_has_no_pair(self):
+        assert not es.has_tabular_change([{"data.csv": "a"}])
+
+    def test_json_documents_are_not_data(self):
+        # Les metadades (`meta/`, `stats.json`) mai no compten; un document JSON, només si se sap que ho és.
+        trees = [{"data.csv": "a", "meta/x/info.json": "1", "stats.json": "1", "labels.json": "1"},
+                 {"data.csv": "a", "meta/x/info.json": "2", "stats.json": "2", "labels.json": "2"}]
+        assert es.has_tabular_change(trees)
+        assert not es.has_tabular_change(trees, frozenset({"labels.json"}))
+
+
+class TestVersionTrees:
+    def test_repeated_versions_in_a_row_are_compared_once(self, monkeypatch):
+        monkeypatch.setattr(es, "read_tree", lambda clone_dir, sha: {"data.csv": sha})
+
+        assert [sha for sha, _ in es.version_trees("/clone", ["a", "a", "b", "a"])] == ["a", "b", "a"]
+
+    def test_only_the_most_recent_versions(self, monkeypatch):
+        monkeypatch.setattr(es, "read_tree", lambda clone_dir, sha: {})
+        shas = [f"c{i}" for i in range(es.MAX_VERSIONS + 3)]
+
+        assert [sha for sha, _ in es.version_trees("/clone", shas)] == shas[3:]
+
+    def test_without_clone_or_a_tree_there_is_no_answer(self, monkeypatch):
+        monkeypatch.setattr(es, "read_tree", lambda clone_dir, sha: None if sha == "b" else {})
+
+        assert es.version_trees(None, ["a"]) is None
+        assert es.version_trees("/clone", None) is None
+        assert es.version_trees("/clone", ["a", "b"]) is None
+
+
+class TestSessionEndCommits:
+    def test_the_last_commit_of_each_session(self):
+        t = datetime(2026, 1, 1)
+        commits = [_FakeCommit("c3", created_at=t + timedelta(days=3)), _FakeCommit("c2", created_at=t + timedelta(hours=1)),
+                   _FakeCommit("c1", created_at=t), _FakeCommit("c0", created_at=None)]
+
+        assert [c.commit_id for c in es.session_end_commits(commits)] == ["c2", "c3"]
+
+    def test_commits_at_the_same_time_are_counted_once(self):
+        t = datetime(2026, 1, 1)
+        sessions = es.commit_sessions([_FakeCommit("a", created_at=t), _FakeCommit("b", created_at=t)])
+
+        assert [[c.commit_id for c in s] for s in sessions] == [["a", "b"]]
+
+
+class _LocalRepo:
+    """Un repositori git de debò, a la carpeta del test, amb dates fixes: fa de clon."""
+
+    def __init__(self, path):
+        self.path = str(path)
+        self.git("init", "-q", "-b", "main")
+
+    def git(self, *args, date="2026-01-01T12:00:00"):
+        env = {**os.environ, "GIT_AUTHOR_DATE": date, "GIT_COMMITTER_DATE": date, "GIT_AUTHOR_NAME": "t",
+               "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+        return subprocess.run(["git", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", *args],
+                              cwd=self.path, env=env, check=True, capture_output=True, text=True).stdout.strip()
+
+    def commit(self, files, date):
+        """Escriu (o esborra, amb `None`) els fitxers i en fa un commit; en retorna un `_FakeCommit`."""
+        for name, content in files.items():
+            full = os.path.join(self.path, name)
+            if content is None:
+                os.remove(full)
+                continue
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            with open(full, "w") as f:
+                f.write(content)
+        self.git("add", "-A")
+        self.git("commit", "-q", "--no-verify", "--allow-empty", "-m", "commit", date=date.isoformat())
+        return _FakeCommit("commit", created_at=date, commit_id=self.git("rev-parse", "HEAD"))
+
+
+@pytest.mark.skipif(subprocess.run(["git", "--version"], capture_output=True).returncode != 0, reason="sense git")
+class TestVersionsInTheClone:
+    """`tag_commits`, `read_tree` i el pas 5 sencer, amb un repositori local en lloc del clon."""
+
+    DAY_1, DAY_3, DAY_5 = datetime(2026, 1, 1, 12), datetime(2026, 1, 3, 12), datetime(2026, 1, 5, 12)
+
+    def _classify(self, monkeypatch, repo, commits, tags=()):
+        @contextmanager
+        def clone(dataset_id, depth):
+            yield repo.path
+
+        _current_files(monkeypatch, ["README.md", "data.csv"])
+        monkeypatch.setattr(es, "list_repo_refs", lambda **kw: _FakeRefs(tags=list(tags)))
+        monkeypatch.setattr(es, "list_repo_commits", lambda **kw: iter(reversed(commits)))
+        monkeypatch.setattr(es, "bare_clone", clone)
+        return es.classify_dataset("org/ds")
+
+    def test_tags_are_ordered_by_date_and_annotated_tags_give_their_commit(self, tmp_path):
+        repo = _LocalRepo(tmp_path)
+        c1 = repo.commit({"data.csv": "a\n1\n"}, self.DAY_1)
+        c2 = repo.commit({"data.csv": "a\n2\n"}, self.DAY_3)
+        repo.git("tag", "-a", "v-old", "-m", "anotat", c1.commit_id)
+        repo.git("tag", "a-new", c2.commit_id)
+
+        assert es.tag_commits(repo.path) == [c1.commit_id, c2.commit_id]
+        assert es.tag_commits(None) is None
+
+    def test_read_tree_gives_the_blob_of_each_file(self, tmp_path):
+        repo = _LocalRepo(tmp_path)
+        c1 = repo.commit({"data.csv": "a\n1\n", "sub dir/x.csv": "b\n"}, self.DAY_1)
+
+        tree = es.read_tree(repo.path, c1.commit_id)
+
+        assert set(tree) == {"data.csv", "sub dir/x.csv"}
+        assert tree["data.csv"] == repo.git("rev-parse", f"{c1.commit_id}:data.csv")
+        assert es.read_tree(repo.path, "0" * 40) is None
+
+    def test_sessions_that_end_with_the_same_data_are_not_eligible(self, monkeypatch, tmp_path):
+        repo = _LocalRepo(tmp_path)
+        commits = [repo.commit({"data.csv": "a\n1\n"}, self.DAY_1),
+                   repo.commit({"data.csv": "a\n2\n"}, self.DAY_3),
+                   repo.commit({"data.csv": "a\n1\n"}, self.DAY_3 + timedelta(hours=1))]
+
+        result = self._classify(monkeypatch, repo, commits)
+
+        assert result["eligibility_reason"] == es.ELIGIBILITY_REASONS["no_tabular_change"]
+        assert (result["num_tabular_commits"], result["num_versions"], result["eligible"]) == (3, 2, False)
+
+    def test_sessions_that_change_the_data_are_eligible(self, monkeypatch, tmp_path):
+        repo = _LocalRepo(tmp_path)
+        commits = [repo.commit({"data.csv": "a\n1\n"}, self.DAY_1), repo.commit({"data.csv": "a\n2\n"}, self.DAY_3)]
+
+        result = self._classify(monkeypatch, repo, commits)
+
+        assert result["eligibility_reason"].startswith("Criteri B")
+        assert result["num_versions"] == 2
+
+    def test_two_tags_on_the_same_commit_are_not_eligible(self, monkeypatch, tmp_path):
+        repo = _LocalRepo(tmp_path)
+        commits = [repo.commit({"data.csv": "a\n1\n"}, self.DAY_1), repo.commit({"data.csv": "a\n2\n"}, self.DAY_3)]
+        repo.git("tag", "v1")
+        repo.git("tag", "v2")
+
+        result = self._classify(monkeypatch, repo, commits, tags=["v1", "v2"])
+
+        assert result["eligibility_reason"] == es.ELIGIBILITY_REASONS["no_tabular_change"]
+        assert result["num_versions"] == 2
+
+    def test_a_tag_missing_from_the_clone_does_not_exclude_the_dataset(self, monkeypatch, tmp_path):
+        # El clon només porta els tags dels commits de `main`: si en falta algun, no es pot decidir.
+        repo = _LocalRepo(tmp_path)
+        commits = [repo.commit({"data.csv": "a\n1\n"}, self.DAY_1), repo.commit({"data.csv": "a\n2\n"}, self.DAY_3)]
+        repo.git("tag", "v1")
+        repo.git("tag", "v2")
+
+        result = self._classify(monkeypatch, repo, commits, tags=["v1", "v2", "v3"])
+
+        assert result["eligibility_reason"].startswith("Criteri A")
+
+    def test_json_documents_of_older_versions_are_found_at_their_revision(self, monkeypatch, tmp_path):
+        # huggingface/label-files: els JSON d'una versió antiga, amb un altre nom, no són a la versió actual.
+        repo = _LocalRepo(tmp_path)
+        commits = [repo.commit({"data.csv": "a\n1\n", "labels/old.json": "{}"}, self.DAY_1),
+                   repo.commit({"data.csv": "a\n1\n", "labels/old.json": "{ }"}, self.DAY_3),
+                   repo.commit({"labels/old.json": None}, self.DAY_5)]
+        probes = []
+
+        def prefix(ds, path, revision=None):
+            probes.append((path, revision))
+            return DOCUMENT
+
+        monkeypatch.setattr(es, "read_prefix", prefix)
+
+        result = self._classify(monkeypatch, repo, commits)
+
+        assert probes == [("labels/old.json", commits[1].commit_id)]
+        assert es.split_documents(result["json_documents"]) == {"labels/old.json"}
+        assert result["eligibility_reason"] == es.ELIGIBILITY_REASONS["no_tabular_change"]
