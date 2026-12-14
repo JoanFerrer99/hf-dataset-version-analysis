@@ -101,14 +101,19 @@ fitxer, i el contingut real viu en un magatzem a part.
 Això ens permet una tècnica clau del projecte:
 
 ```
-git clone --bare --filter=blob:none --depth=51 https://huggingface.co/datasets/<id>
+git clone --bare --filter=blob:none --depth=<commits + 1> https://huggingface.co/datasets/<id>
 ```
 
 - `--bare`: no crea còpia de treball (no hi ha fitxers desplegats).
 - `--filter=blob:none`: no baixa el contingut de cap fitxer, només els
   commits i els arbres (la llista de fitxers de cada commit).
-- `--depth=51`: només els últims 50 commits, que són els que es revisen,
-  més el pare del més vell, que cal per saber què va canviar.
+- `--depth`: tot l'historial de la branca principal (com a màxim 500
+  commits, decisió T-54), més un. Sense `--depth`, el clon d'alguns
+  repositoris falla sempre; amb la profunditat exacta, no.
+
+Com que el clon té els arbres, també dona els fitxers de cada versió (`git
+ls-tree`) amb l'identificador del seu contingut: el del punter, en un fitxer
+de LFS, que canvia quan canvia el fitxer.
 
 Requereix `git` instal·lat al sistema.
 
@@ -213,12 +218,12 @@ Termes que defineix aquest codi:
 | **Fitxer substantiu** | Fitxer amb dades reals, no metadades ni documentació. Es decideix per la ruta i l'extensió (secció 7.3). | funció `is_substantive_path` |
 | **Fitxer de dades tabular** | Fitxer substantiu i tabular (d'un dels formats de `config/formats.toml`). És el que fa elegible un dataset i el que compara el motor. | funció `is_tabular_data_path` |
 | **Commit tabular** | Commit que modifica almenys un fitxer de dades tabular. Cal el clon per saber-ho: sense clon, no compta. | funció `is_tabular_commit` |
-| **Candidat** | Dataset de la mostra amb algun fitxer de dades tabular a la versió actual: l'únic al qual es llisten els commits i es clona (secció 7.2). Fins a la decisió T-52, calia també tenir ≥2 tags o ≥2 branques. | funció `classify_dataset` |
+| **Candidat** | Dataset de la mostra amb algun fitxer de dades tabular a la versió actual: l'únic al qual es llisten els commits. Es clona si té com a màxim 500 commits i aquests estan separats per més de 24 hores o té ≥2 tags (secció 7.2). Fins a la decisió T-52, calia també tenir ≥2 tags o ≥2 branques. | funció `classify_dataset` |
 | **Sessió de treball** | Grup de commits tabulars propers en el temps: ordenats per data, en comença una de nova quan dos consecutius estan separats per **més de 24 hores** (`MIN_SUBSTANTIVE_GAP_HOURS`, decisió T-53; fins a `run_15`, 6 hores). Evita comptar com a versions diferents els 5 commits que una eina de pujada fa en 10 minuts. És el mateix llindar que fa servir l'eina de MLEvol, i cada execució el desa a `funnel_summary.json` (`session_gap_hours`). Hi ha una sola implementació, compartida per totes les fases. | agrupat en la funció `cluster_commit_times` |
-| **Dataset elegible** | Dataset amb ≥2 versions reals, i per tant estudiable. Criteri A o B (secció 7.2). | definit a la funció `classify_dataset` |
+| **Dataset elegible** | Dataset amb ≥2 versions reals, i per tant estudiable: compleix el Criteri A o el B, i les dades tabulars canvien entre dues de les seves versions seguides (secció 7.2, decisió T-56). | definit a la funció `classify_dataset` |
 | **Criteri A** | ≥2 tags i ≥2 commits tabulars. | funció `eligibility_criterion` |
 | **Criteri B** | Commits tabulars de la branca principal repartits en ≥2 sessions. Fins a la decisió T-52, calien també ≥2 branques. | funció `eligibility_criterion` (sessions: `has_time_dispersed_substantive_commits`) |
-| **Versió** | Criteri A: cada tag. Criteri B: cada sessió (representada pel seu commit més recent). | extracció a `version_extractor.extract_versions_for_dataset` |
+| **Versió** | Criteri A: cada tag. Criteri B: cada sessió (representada pel seu commit més recent). Només es fan servir les 10 més recents (`MAX_VERSIONS`, decisió T-55). | extracció a `version_extractor.extract_versions_for_dataset` |
 | **Unitat de canvi** | Què es compara a la Fase 2: cada versió contra la següent. Criteri A: cada tag contra el tag següent. Criteri B: el final de cada sessió contra el final de la sessió següent. | funció `version_pairs` |
 | **Fitxer tabular** | D'un dels formats de l'execució (els de `config/formats.toml`, per defecte `.csv`, `.tsv`, `.parquet`, `.jsonl` i `.json`, o els de `--formats`) i fora de les carpetes de metadades (`meta/`...). L'únic tipus que es descarrega i es compara. Si una versió en té de més d'un format, tots formen el dataset (decisions T-36, T-42 i T-44). | es defineix a la funció `diffengine.datafiles.is_tabular_path` |
 | **Shard** | Fitxer amb només una part de les files d'un split. |  |
@@ -419,9 +424,10 @@ Amb 2000, el marge és ±0.51 punts.
 
 ### 7.2 Decidir l'elegibilitat (`classify_dataset`)
 
-Cada dataset de la mostra passa per tres passos, del més barat al més
+Cada dataset de la mostra passa per cinc passos, del més barat al més
 car. Si no en passa un, no és elegible, el motiu queda al report
-(`eligibility_reason`) i no es fa cap pas més.
+(`eligibility_reason`) i no es fa cap pas més. L'embut del magatzem
+(`mart_funnel`) compta quants s'aturen a cada filtre (passos 2 a 5).
 
 1. **Quantes marques de versió té?** `list_repo_refs` (una crida a l'API)
    dona el nombre de tags i de branques, que queden al report. No filtra
@@ -443,29 +449,73 @@ car. Si no en passa un, no és elegible, el motiu queda al report
    `downloads` dels últims 30 dies) surten del mateix llistat del mostreig
    (`listing_metadata`, la llicència de les etiquetes `license:*`), sense cap
    crida més: es tenen per a tota la mostra, també per als restringits.
-3. **Els commits toquen dades tabulars prou vegades?**
-   `list_repo_commits` dona els commits, del més nou al més vell, i se'n
-   revisen els 50 més recents. `bare_clone` fa el clon sense contingut
-   (secció 2.3) i, per a cada commit, `get_changed_files` mira en local
-   quins fitxers toca (`git show`). Un commit compta si toca algun fitxer
-   de dades tabular (`is_tabular_commit`, secció 7.3); un commit que només
-   toca documents JSON no compta. Elegible si es compleix:
+3. **Pot tenir dues versions?** `list_repo_commits` (una crida a l'API)
+   dona tots els commits de la branca principal, que queden al report
+   (`num_commits`). Encara sense clonar:
+   - Amb **més de 500 commits** (`MAX_COMMITS`), el dataset queda fora
+     (`too_many_commits`). Castaño et al. (2025, §4.2.1) fan el mateix amb
+     els models de Hugging Face, per no esbiaixar les distribucions amb
+     repositoris d'actualitzacions automàtiques o massives (decisió T-54).
+     Fins a `run_15` es miraven els 50 commits més recents, i no se
+     n'excloïa cap.
+   - Amb **menys de 2 commits, o tots dins de 24 hores i menys de 2 tags**
+     (`may_have_versions`), cap criteri es pot complir (`one_session`):
+     els dos demanen 2 commits tabulars, i el B, dos commits separats per
+     més de 24 hores. Es fa servir l'interval entre el commit més antic i
+     el més nou, no les dates del llistat (`createdAt` pot ser posterior al
+     primer commit). En la prova de T-56, s'estalviaven el 79% dels clons
+     sense perdre cap elegible (decisió T-56).
+4. **Els commits toquen dades tabulars prou vegades?** `bare_clone` fa el
+   clon sense contingut, amb tot l'historial (secció 2.3), i, per a cada
+   commit, `get_changed_files` mira en local quins fitxers toca (`git
+   show`). Un commit compta si toca algun fitxer de dades tabular
+   (`is_tabular_commit`, secció 7.3); un commit que només toca documents
+   JSON no compta. Es compleix:
    - **Criteri A**: ≥2 tags i ≥2 commits tabulars; o
    - **Criteri B**: els commits tabulars formen ≥2 sessions (separades
      per més de 24 hores). Els commits són els de la branca principal, i
      d'aquí surten també les versions de la Fase 1: per això no cal cap
      branca més (T-52).
 
+   Si no se'n compleix cap, `no_tabular_commits`. El clon es prova 3
+   vegades (esperant 15 i 45 s); si falla les 3, el dataset queda com a
+   error (`CloneFailed`), no com a no elegible: sense clon no se sap quins
+   commits són tabulars.
+5. **Les dades tabulars canvien entre dues versions?** Amb el mateix clon,
+   les versions que farà la Fase 1 (`version_commits`): el commit de cada
+   tag (`tag_commits`, el commit al qual apunta un tag anotat, T-46) o
+   l'últim commit de cada sessió (`session_end_commits`). Les troba totes,
+   i queden al report (`num_versions`), però només en mira les 10 més
+   recents, les que es compararan (secció 8). Els fitxers de cada versió
+   surten del clon (`read_tree`, `git ls-tree`), sense descarregar res, i
+   `has_tabular_change` aplica la regla de la Fase 2
+   (`pairs.pair_datasets`): cal una parella de versions seguides, amb
+   commits diferents, on totes dues tinguin fitxers del dataset i els
+   fitxers o el seu contingut canviïn. Si no n'hi ha cap,
+   `no_tabular_change` (decisió T-56). Abans, aquests datasets eren
+   elegibles i la Fase 2 no en podia comparar cap parella
+   (`identical_content`, `absent_old`, `absent_new`, `no_data` o dos tags
+   al mateix commit). Abans de decidir, es miren també els JSON de
+   les versions comparades que no són a la versió actual
+   (`older_json_documents`, secció 7.3). Si git falla en aquest pas, o un
+   tag no és a l'historial de la branca principal (el clon no el porta),
+   el pas no exclou el dataset.
+
    Els commits tabulars dels elegibles no s'escriuen: `run_sampling` els
    retorna en memòria i `run_pipeline.py` els passa a la Fase 1.
 
-   **Cost.** Sense el filtre de les branques, gairebé tota la mostra demana
-   la llista de fitxers, i els que tenen dades tabulars (un 68% en l'estudi
-   de T-52) es clonen. La Fase 0 triga, doncs, molt més que abans (uns 10
-   minuts per a 2.000 datasets fins a `run_13`); la xifra nova la donarà la
-   primera execució (`duration_eligibility_s` a `funnel_summary.json`).
-   Amb molts fils alhora, el límit de l'API fa fallar els clons, i un clon
-   fallit no compta cap commit (`bare_clone` no reintenta).
+   **El que no es pot saber sense descarregar.** Els passos 4 i 5 no
+   preveuen els límits del motor: un dataset massa gran (`too_large`),
+   fitxers amb columnes diferents (`mixed_columns`) o fitxers que no es
+   poden llegir (`parse_failed`). Aquests datasets són elegibles, i la Fase
+   2 en deixa l'estat a `comparison_status.csv`.
+
+   **Cost.** Gairebé tota la mostra demana la llista de fitxers, i els que
+   tenen dades tabulars llisten els commits (uns 0,4 s). Gràcies al pas 3,
+   només es clonen els que poden tenir dues versions. El clon amb tot
+   l'historial pesa entre 0,1 i 20 MB i triga entre 0,7 i 5 s; mirar els
+   fitxers de 6.000 commits en local en triga uns 40 s, però aquests
+   datasets ja queden fora al pas 3.
 
 
 ### 7.3 Quins fitxers compten (`is_tabular_data_path`)
@@ -513,7 +563,8 @@ no només l'extensió (decisió T-47):
    `audits/#.json`) formen un sol grup.
 2. De cada grup es llegeixen els primers 4 KB del primer fitxer, amb una
    petició HTTP Range (`read_prefix`): no es descarrega el fitxer sencer,
-   tampoc si és de LFS. Es miren com a màxim 20 grups per dataset.
+   tampoc si és de LFS. Es miren com a màxim 250 grups per dataset (fins a
+   `run_15`, 20; `nvidia/earth2studio-assets` en té 247).
 3. `datafiles.json_prefix_kind` aplica la mateixa regla que el motor (secció
    9.2): només és una taula una llista d'objectes.
 
@@ -539,14 +590,23 @@ Què passa amb un grup que és document:
 - **Fase 2:** no són fitxers del dataset i no es descarreguen
   (`report_documents` els llegeix del report de la mateixa carpeta).
 
-Els grups que no es miren (més de 20), els que no es poden llegir i els que
+Els grups que no es miren (més de 250), els que no es poden llegir i els que
 no es poden decidir (un fitxer buit o tallat just després de `[`) compten com
 a taules. El motor els tornarà a mirar sencers a la Fase 2.
 
+**Versions antigues** (`older_json_documents`, decisió T-57). Al pas 5 de la
+secció 7.2, els grups de JSON de les versions comparades que no són a la versió
+actual (un fitxer que ja no hi és, o que ha canviat de nom) es miren igual, amb
+la petició Range a la seva revisió, dins del mateix límit de 250 grups. Els que
+són documents s'afegeixen a `json_documents`, i les fases 1 i 2 tampoc no els
+descarreguen. Per exemple, a `huggingface/label-files` les versions antigues
+tenen fitxers d'etiquetes amb uns altres noms.
+
 **Limitacions:**
 
-- Es mira la versió actual. Una ruta que ja no hi és es decideix pel nom,
-  com abans.
+- Els commits tabulars (pas 4 de la secció 7.2) es busquen abans de mirar les
+  versions antigues: un commit que només toca un document JSON que ja no és a
+  la versió actual compta com a tabular. El pas 5 ja no el compta com a canvi.
 - Un `.json` que comença per `[{` però té elements que no són objectes passa
   la Fase 0; el motor el descarta a la Fase 2.
 - Una taula en un `.json` amb una altra forma (per columnes, o dins d'una
@@ -619,6 +679,15 @@ El concepte de versió depèn del criteri d'elegibilitat (decisió T-06):
   --input`), es tornen a buscar per a cada elegible (`tabular_commits_of`).
 
 Aquestes versions són les que compara la Fase 2 (secció 9.1).
+
+**Com a màxim 10 versions per dataset** (`MAX_VERSIONS`, decisió T-55).
+Ordenades per data, es queden les 10 més recents i es numeren de l'1 al 10
+(`order_versions_by_date`); el log diu quantes se n'han deixat. Les etiquetes
+no canvien (p.e. `session-3` pot ser la versió 1). El 95% dels datasets
+elegibles de `run_10`–`run_15` en tenien 10 o menys, però 2 datasets amb més de
+20 aportaven el 40% de les parelles. Les versions trobades abans del límit
+queden al report (`num_versions`). Per canviar-ho, n'hi ha prou amb la
+constant; la Fase 0 hi busca el canvi tabular amb el mateix límit.
 
 Cada fila porta `version_source` (`tag` o `commit_session`) perquè la
 confiança no és la mateixa: un tag és una marca deliberada del
@@ -865,18 +934,20 @@ dbt build --project-dir warehouse --profiles-dir warehouse      # fixture sintè
 | Model | Gra | Mesures i claus |
 |---|---|---|
 | `fact_version` | una versió d'un dataset elegible | `lifespan_days` (fins a la següent), `conception_days` (des de l'anterior), `data_size_bytes`, `metadata_size_bytes`, `n_data_files`, `n_metadata_files`, `session_commit_count`, `n_rows`, `n_columns`; claus `dataset_key`, `differences_key`, `commit_time_key`, `version_kind_key`, `version_order_key` |
-| `fact_dataset` | un dataset de la mostra | `num_tags`, `num_branches`, `num_tabular_commits`, `n_versions`, mida i fitxers inicials i finals, columnes i files inicials (les de les versions, només dels elegibles); claus `dataset_key`, `owner_key`, `creation_time_key`, `eligibility_key`, `license_key`, `downloads_band_key` |
+| `fact_dataset` | un dataset de la mostra | `num_tags`, `num_branches`, `num_commits`, `num_tabular_commits`, `num_versions_found` (les de la Fase 0, abans del límit), `n_versions` (les comparades), mida i fitxers inicials i finals, columnes i files inicials (les de les versions, només dels elegibles); claus `dataset_key`, `owner_key`, `creation_time_key`, `eligibility_key`, `license_key`, `downloads_band_key` |
 
 | Dimensió | Què és |
 |---|---|
-| `dim_dataset` | Tota la mostra: autor, creació, elegibilitat (`Si`, `Restringit`, `NoElegible`), criteri, llicència, descàrregues i els intervals k-means (descàrregues, mida, files i columnes inicials, versions, commits tabulars). `run_id` i `snapshot_date`: l'execució d'on surt el dataset i el seu dia, el de `downloads`. |
+| `dim_dataset` | Tota la mostra: autor, creació, elegibilitat (`Si`, `Restringit`, `NoElegible`), criteri, on s'atura a la Fase 0 (`exclusion_reason`: `eligible`, el filtre, `restricted` o `error`), llicència, descàrregues i els intervals k-means (descàrregues, mida, files i columnes inicials, versions, commits tabulars). `run_id` i `snapshot_date`: l'execució d'on surt el dataset i el seu dia, el de `downloads`. |
 | `dim_differences` | *Junk dimension*: les diferències d'una versió amb l'anterior. Una fila per combinació de codis (`C221+C421`) més `first_version`, `no_changes` i `not_compared`, amb un indicador per nivell de la taxonomia: perspectiva (`has_c2`), grup (`has_c22`) i codi (`has_c221`). |
 | `dim_time` | Hores amb alguna versió o creació: hora, dia, mes, trimestre i any. Rols: el commit i la creació. |
 | `dim_version_kind`, `dim_version_order` | `tag`/`commit`; `First`/`Intermediate`/`Last`. |
 | `dim_owner`, `dim_eligibility`, `dim_license`, `dim_downloads_band` | Les dimensions de l'estrella dels datasets. |
 | `dim_kind_of_change` | Els 22 codis (els 15 del motor i els 7 de MLEvol), amb el nom i els nivells (seed `warehouse/seeds/taxonomy.csv`). |
 
-- **Gold, marts:** una taula per pregunta (`mart_funnel`, `mart_change_units`,
+- **Gold, marts:** una taula per pregunta (`mart_funnel`, amb una fila per pas de l'embut: mostra,
+  classificats, els cinc filtres de la secció 7.2 i elegibles; els motius de les execucions antigues van al
+  filtre més proper; `mart_change_units`,
   `mart_code_frequency`, `mart_change_share`, `mart_changes_by_quarter`,
   `mart_criterion_comparison`, `mart_dataset_profile`,
   `mart_census_validation`, `mart_change_evidence`), i `mart_version_codes` (una fila per versió i
@@ -913,8 +984,8 @@ els valors dels filtres com a paràmetres.
 |---|---|
 | Home | Les xifres clau: mostra, elegibles, versions, comparacions i canvis, i les dades per descarregar. |
 | Versions | L'estrella de les versions (`fact_version`): un filtre per dimensió, gràfics en el temps (data del commit), barres per qualsevol atribut i la taula de fets. |
-| Datasets | L'estrella dels datasets (`fact_dataset`), igual, amb la data de creació. |
-| Explorer | Cerca paginada d'un dataset (`?dataset=` a l'adreça): versions, comparacions, codis i, si n'hi ha, d'on surten els codis de metadades. |
+| Datasets | L'estrella dels datasets (`fact_dataset`), igual, amb la data de creació. El filtre d'elegibilitat té també el motiu pel qual no és elegible (*Why not eligible*), i hi ha les mesures *Commits* i *Versions found*. |
+| Explorer | Cerca paginada d'un dataset (`?dataset=` a l'adreça): versions, comparacions, codis i, si n'hi ha, d'on surten els codis de metadades. D'un dataset no elegible, el filtre on s'ha aturat. |
 
 Versions i Datasets es construeixen a partir d'un model de cada estrella
 (`ui/star.py`: dimensions, atributs i mesures, amb mitjanes per a les mesures
@@ -951,8 +1022,8 @@ incremental, mai sobreescriu) i hi desa tot:
 
 | Fitxer | Fase | Contingut |
 |---|---|---|
-| `eligibility_report.csv` | 0 | Una fila per dataset de la mostra: `dataset_id, num_tags, num_branches, num_tabular_commits, eligible, eligibility_reason, status, error_category, error, num_data_files, tabular_file_share, created_at, license, downloads, num_json_documents, json_documents`. `eligibility_reason` diu el criteri que es compleix o el filtre on s'ha aturat. `status` = `classified`, `access_restricted` (403) o `error`. `num_data_files` i `tabular_file_share` només es tenen per als candidats; `created_at`, `license` i `downloads` (els dels últims 30 dies, el dia de l'execució), per a tota la mostra (secció 7.2). `num_json_documents` i `json_documents`: quants fitxers de la versió actual són documents JSON i els seus grups de rutes, units per `;` (secció 7.3); les fases 1 i 2 els llegeixen d'aquí. |
-| `funnel_summary.json` | 0 | Resum de l'embut (secció 7.4): població recorreguda, quants passen cada filtre, elegibles per criteri, inaccessibles, errors, proporcions; el buit entre sessions de l'execució (`session_gap_hours`; les execucions fins a `run_15` no el tenen i van ser de 6 h); i la durada de cada fase (`duration_*_s`, secció 6). |
+| `eligibility_report.csv` | 0 | Una fila per dataset de la mostra: `dataset_id, num_tags, num_branches, num_commits, num_tabular_commits, num_versions, eligible, eligibility_reason, status, error_category, error, num_data_files, tabular_file_share, created_at, license, downloads, num_json_documents, json_documents`. `eligibility_reason` diu el criteri que es compleix o el filtre on s'ha aturat. `status` = `classified`, `access_restricted` (403) o `error`. `num_data_files` i `tabular_file_share` només es tenen per als candidats; `num_commits`, per als que tenen dades tabulars; `num_versions` (les versions trobades, abans del límit de 10), per als que compleixen A o B; `created_at`, `license` i `downloads` (els dels últims 30 dies, el dia de l'execució), per a tota la mostra (secció 7.2). `num_json_documents` i `json_documents`: quants fitxers de la versió actual són documents JSON i els grups de rutes de tots els documents, també els de les versions antigues, units per `;` (secció 7.3); les fases 1 i 2 els llegeixen d'aquí. |
+| `funnel_summary.json` | 0 | Resum de l'embut (secció 7.4): població recorreguda, quants passen cada filtre, elegibles per criteri, inaccessibles, errors, proporcions; el buit entre sessions de l'execució (`session_gap_hours`; les execucions fins a `run_15` no el tenen i van ser de 6 h), el límit de commits (`max_commits`) i el de versions (`max_versions`); i la durada de cada fase (`duration_*_s`, secció 6). |
 | `versions.csv` | 1 | Una fila per versió: `dataset_id, version_label, version_order, version_source, commit_sha, commit_date, authors, approx_size_bytes, session_commit_count, status, data_size_bytes, metadata_size_bytes, n_data_files, n_metadata_files`. |
 | `change_classification.csv` | 2 | Una fila per parell de versions i codi: `dataset_id, version_from, version_to, code, description`. `version_from`/`version_to` són SHA de commit (els `commit_sha` de `versions.csv`). |
 | `comparison_status.csv` | 2 | Una fila per parell de versions, també sense cap codi: `dataset_id, version_from, version_to, status, n_codes, format_from, format_to, n_files_from, n_files_to, n_files_dropped_from, n_files_dropped_to, n_rows_from, n_rows_to, n_columns_from, n_columns_to, size_bytes`. `status` és l'estat de la comparació (secció 9.1); `n_codes`, quants codis diferents té, que són les seves files a `change_classification.csv`. `format_*` i `n_files_*`: els formats (p.e. `csv+parquet`) i quants fitxers té el dataset a cada versió; `n_files_dropped_*`, quants no s'han llegit perquè no són taules o repetien files d'un altre; `n_rows_*` i `n_columns_*`, la mida del dataset llegit a cada versió (buides si la comparació no l'ha llegit). `size_bytes`: la mida de les dues versions, sumades, que és la que es compara amb `--max-dataset-mb`. |
@@ -1005,11 +1076,13 @@ descàrregues es fan.
 **Fase 0** (tota la població i la mostra):
 - Recórrer la població: una passada paginada (~1M ids), temps O(total),
   memòria O(N).
-- `classify_dataset` per dataset: 1 crida `list_repo_refs`; en la
-  majoria s'acaba aquí. Per als candidats: 1 `dataset_info` (llista de fitxers)
-  i, si tenen JSON, fins a 20 lectures dels primers 4 KB d'un fitxer (HTTP
-  Range, secció 7.3). Si tenen dades tabulars: 1 `list_repo_commits` + 1 clon (51 commits, sense contingut,
-  ~1 s) + fins a 50 `git show` locals, sense xarxa.
+- `classify_dataset` per dataset: 1 crida `list_repo_refs` i 1
+  `dataset_info` (llista de fitxers); si tenen JSON, fins a 250 lectures dels
+  primers 4 KB d'un fitxer (HTTP Range, secció 7.3). Si tenen dades
+  tabulars: 1 `list_repo_commits` (tots els commits). Si poden tenir dues
+  versions: 1 clon (tot l'historial, com a màxim 500 commits, sense
+  contingut, ~1-5 s) + 1 `git show` local per commit + 1 `git ls-tree` per
+  versió (com a màxim 10), sense xarxa.
 
 **Fase 1** (només elegibles):
 - Criteri A: 1 `list_repo_refs` + per tag, 1 `list_repo_commits` i 1
@@ -1034,8 +1107,9 @@ descàrregues es fan.
   altra també fa servir un hash sense identificador, 1.000.000 de
   files es comparen en uns 70 s amb 1,9 GB.
 
-Límits fixos: 50 commits per dataset (`MAX_COMMITS` a la Fase 0), 30 s per clonar,
-10 s per `git show`. La mida màxima del dataset és un paràmetre de l'execució
+Límits fixos: 500 commits per dataset (`MAX_COMMITS` a la Fase 0, decisió T-54), 10
+versions per dataset (`MAX_VERSIONS`, decisió T-55), 250 grups de JSON per dataset
+(`MAX_JSON_PROBES`, decisió T-57), 60 s per clonar (3 intents), 10 s per `git show`. La mida màxima del dataset és un paràmetre de l'execució
 (`--max-dataset-mb` a `run_pipeline.py` i a `eligibility_scan.py --classify-versions`;
 500 MB per defecte, decisió T-35). El llindar de distribució (C530) també:
 `--min-distribution-distance`, als mateixos dos scripts (0,1 per defecte, decisió T-40).

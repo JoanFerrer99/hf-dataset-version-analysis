@@ -2520,6 +2520,160 @@ Estat: Fet al codi; pendent d'una execució nova
   `test_report_keeps_tabular_share_and_metadata_but_not_the_commits`).
 
 
+DECISIÓ T-54: tot l'historial, i fora els datasets de més de 500 commits
+Data: desembre 2026
+Responsable: Joan + Director (el límit de 50 commits es va comentar amb ell)
+Estat: Fet al codi; pendent de l'execució nova (run_16)
+
+  MOTIU: fins a run_15, la Fase 0 mirava els 50 commits més recents
+  (`MAX_COMMITS = 50`, clon amb `--depth=51`). Això tenia dos problemes:
+  - Amagava elegibles i versions. A la prova de desembre de 2026 (200
+    datasets, llavor 52), `son110904/vtb-tts-voxcpm2-data` té els
+    commits tabulars més enllà dels 50 últims: amb tot l'historial és
+    elegible pel B. I amb tot l'historial, les sessions de
+    `sayshara/openlibrary` passen de 2 a 6, i les de
+    `FudgeTechLab/LeRobot_Blue_Cube_PnP`, de 2 a 3.
+  - No limitava els repositoris automàtics. `open-llm-leaderboard/contents`
+    (3.598 commits, d'un bot) passaria de 2 a 32 sessions amb tot
+    l'historial: 31 parelles i 62 descàrregues d'un sol dataset a la Fase 2.
+  Castaño et al. (2025, "How do ML Models Change?", §4.2.1) exclouen els
+  models de Hugging Face amb més de 500 commits "to ensure the
+  representativeness of typical development practices and mitigate the
+  skewing effect of outlier repositories with an exceptionally high
+  number of commits (e.g., automated or bulk updates)". El criteri és
+  citable i del mateix grup.
+
+  COST: el clon no baixa dades, només commits i arbres. A la prova, amb
+  tot l'historial, els clons pesen de 0,1 a 20 MB i triguen de 0,7 a 5 s;
+  mirar en local els fitxers de cada commit triga fins a 42 s amb 6.180
+  commits, però aquests datasets ja queden fora abans de clonar.
+
+  DECISIÓ:
+  - `list_repo_commits` llista tots els commits (`num_commits` al report).
+    Amb més de `MAX_COMMITS = 500`, el dataset no és elegible
+    (`too_many_commits`) i no es clona. El límit queda a
+    `funnel_summary.json` (`max_commits`).
+  - Fins a 500, el clon porta tot l'historial: `--depth` = commits + 1.
+    Sense `--depth`, el clon de `risaleinur/risale-nur-grounded-multipool`
+    falla sempre ("expected 'packfile'", 3 intents); amb `--depth` de 100
+    o més, no.
+  - El clon es prova 3 vegades (esperes de 15 i 45 s). Si falla les 3, el
+    dataset queda com a error (`CloneFailed`): abans comptava com a "no
+    hi ha prou commits tabulars" (vegeu T-52, efectes).
+
+  ALTERNATIVES DESCARTADES: mantenir els 50 últims (amaga elegibles);
+  tot l'historial sense límit (els bots dominarien les parelles); un
+  límit de tags com el de RQ3 del mateix article (5 a 50), que aquí no
+  cal: el límit de versions és el de T-55.
+
+  TESTS: `tests/test_eligibility_scan.py` (`TestCommitLimits`,
+  `TestBareClone`).
+
+
+DECISIÓ T-55: es comparen les 10 versions més recents de cada dataset
+Data: desembre 2026
+Responsable: Joan
+Estat: Fet al codi; pendent de l'execució nova (run_16)
+
+  MOTIU: a run_10–run_15, els 111 datasets amb versions en tenen una
+  mediana de 2, el percentil 90 és 6, el 95 és 10,5 i el màxim, 79. Dos
+  datasets amb més de 20 versions aportaven 156 de les 392 parelles
+  (40%): pesaven més que la resta a les proporcions de canvis.
+
+  DECISIÓ: `MAX_VERSIONS = 10` (a `eligibility_scan.py`). La Fase 1 es
+  queda les 10 versions més recents, ordenades per data, i les numera de
+  l'1 al 10 (`order_versions_by_date`); com a màxim, 9 parelles per
+  dataset. La Fase 0 busca el canvi tabular de T-56 en aquestes mateixes
+  10. El dataset no s'exclou: elegible vol dir "té versions", i això no
+  depèn de quantes en tingui. Les versions trobades abans del límit
+  queden al report (`num_versions`) i el límit, a `funnel_summary.json`
+  (`max_versions`).
+
+  ALTERNATIVES DESCARTADES: excloure els datasets amb massa versions
+  (com fa l'article amb més de 50 tags): perdria els datasets més
+  actius. Triar versions repartides per tot l'historial: les parelles ja
+  no serien de versions seguides.
+
+  TESTS: `tests/test_version_extractor.py`
+  (`test_only_the_ten_most_recent_sessions_are_versions`),
+  `tests/test_eligibility_scan.py` (`TestVersionTrees`).
+
+
+DECISIÓ T-56: elegible vol dir que les dades tabulars canvien entre dues versions
+Data: desembre 2026
+Responsable: Joan
+Estat: Fet al codi; pendent de l'execució nova (run_16)
+
+  MOTIU: dels 115 elegibles comparats a run_10–run_15 i a la prova de
+  desembre, només 68 (59%) tenen alguna parella comparada. 11 (10%) no
+  en tenen cap per motius que el clon ja diu: contingut idèntic,
+  versions sense fitxers del dataset, tags al mateix commit o cap versió.
+  36 (31%) topen amb els límits del motor: `too_large` (15),
+  `mixed_columns` (14) i `parse_failed` (9).
+  A més, a la prova, el 79% dels datasets amb dades tabulars tenien tots
+  els commits dins de 24 hores (i menys de 2 tags) o menys de 2 commits:
+  no poden ser elegibles, i no cal clonar-los. Cap elegible no tenia
+  aquest perfil. Les dates del llistat (`createdAt`, `lastModified`) no
+  serveixen: `TurkuNLP/turku_hockey_data2text` (elegible) té un
+  `createdAt` posterior al seu últim commit.
+
+  DECISIÓ:
+  - Abans de clonar (`may_have_versions`): amb menys de 2 commits, o amb
+    tots dins de 24 hores i menys de 2 tags, el dataset no és elegible
+    (`one_session`).
+  - Després del criteri, amb el mateix clon: les versions de la Fase 1
+    (`version_commits`, les 10 més recents, T-55), els seus fitxers (`git
+    ls-tree`) i la regla de `pairs.pair_datasets` (`has_tabular_change`).
+    Sense cap parella de versions seguides on canviïn els fitxers del
+    dataset o el seu contingut, el dataset no és elegible
+    (`no_tabular_change`). Si git falla, o un tag no és a l'historial de
+    la branca principal, el pas no l'exclou.
+  - L'embut té cinc filtres: fitxers tabulars, 500 commits, més de 24 h o
+    2 tags, Criteri A o B, i canvi tabular (`mart_funnel`). La interfície
+    mostra per què un dataset no és elegible (*Why not eligible*).
+
+  QUÈ NO ES PREVEU: els límits del motor. `too_large` es podria saber amb
+  les mides de la Fase 1 (coincideixen amb les de la Fase 2); una prova de
+  les columnes de la versió actual encertava 10 dels 14 `mixed_columns`,
+  però marcava 7 dels 64 datasets amb parelles comparades i trigava 1,6 s
+  per dataset. Es decidirà amb les xifres de run_16.
+
+  TESTS: `tests/test_eligibility_scan.py` (`TestHasTabularChange`,
+  `TestVersionsInTheClone`, `TestCommitLimits`).
+
+
+DECISIÓ T-57: documents JSON de les versions antigues, i fins a 250 grups
+Data: desembre 2026
+Responsable: Joan
+Estat: Fet al codi; pendent de l'execució nova (run_16)
+
+  MOTIU: amb T-47 (des de run_14), encara hi ha `parse_failed`, per quatre
+  motius:
+  1. Només es mirava la versió actual. Els JSON d'una versió antiga amb
+     un altre nom arribaven a la Fase 2 (`huggingface/label-files`).
+  2. Es miraven 20 grups com a màxim; `nvidia/earth2studio-assets` en té
+     247.
+  3. Una versió feta només de documents JSON la Fase 2 la marca com a
+     `parse_failed` (T-45).
+  4. Fitxers CSV, TSV o JSONL mal formats, que només es veuen en
+     descarregar-los.
+
+  DECISIÓ: `MAX_JSON_PROBES` passa de 20 a 250. Al pas 5 de la Fase 0,
+  els grups de JSON de les versions comparades que no són a la versió
+  actual es miren a la seva revisió (`older_json_documents`, petició
+  Range amb `revision`), dins del mateix límit. Els documents s'afegeixen
+  a `json_documents`, que llegeixen les fases 1 i 2. Això resol els
+  motius 1 i 2; el 3, en part: una versió de només documents ja no té
+  fitxers del dataset, i si cap altra parella canvia, el dataset queda
+  fora (`no_tabular_change`, T-56). El 4 continua.
+
+  COST: una petició de 4 KB per grup nou; només als repositoris amb molts
+  grups de JSON.
+
+  TESTS: `tests/test_eligibility_scan.py`
+  (`test_json_documents_of_older_versions_are_found_at_their_revision`).
+
+
 ================================================================================
 BLOC 4 — DECISIONS D'ABAST
 ================================================================================
@@ -2858,9 +3012,11 @@ PRÒXIMES DECISIONS PENDENTS
 [ ] Tornar a executar `validate_census_income.py` després de T-43 per
     confirmar l'efecte als C5xx (`docs/architecture.md`, secció 14.2).
 [x] Llindar de les sessions a 24 h, el del director i de MLEvol (T-53).
-[ ] Execució nova amb T-52 i T-53, i decidir com conviu amb les
-    anteriors al magatzem (reprocessar la Fase 0 o separar-les per
-    criteri i per llindar).
+[ ] Execució nova de 2.000 amb T-52 a T-57 (run_16), que substitueix
+    les anteriors: s'esborren run_1–run_15 i el magatzem es torna a fer
+    només amb run_16.
+[ ] Amb les xifres de run_16, decidir si `too_large` i `mixed_columns`
+    es preveuen a la Fase 0 (T-56).
 [x] Validar l'extractibilitat mecànica del motor de diffing contra el
     ground truth del Census Income (US-304, redefinida) — FET sobre D1-D7
     (D8/D9 fora d'abast, no HF, vegeu T-07): D3/D4 encaixen EXACTAMENT amb
