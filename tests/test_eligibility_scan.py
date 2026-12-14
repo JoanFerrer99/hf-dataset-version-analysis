@@ -1381,6 +1381,43 @@ class TestRunClassification:
         status = pd.read_csv(tmp_path / "comparison_status.csv")
         assert status["dataset_id"].tolist() == ["org/done"]
 
+    def test_a_stopped_run_is_resumed_without_comparing_again(self, monkeypatch, tmp_path):
+        # run_16: el procés es va aturar a la Fase 2 en tancar-se la sessió; `--resume` la continua.
+        import pandas as pd
+
+        versions = _write_versions(tmp_path, {ds: [("c1", 1), ("c2", 2)] for ds in ("org/done", "org/killed")})
+        monkeypatch.setattr(es, "OUTPUT_DIR", str(tmp_path))
+        compared = []
+
+        def compare(dataset_id, units_to_compare, hf_token, retry_config, config=None, documents=frozenset()):
+            compared.append(dataset_id)
+            return ([{"dataset_id": dataset_id, "version_from": "c1", "version_to": "c2", "code": "C421"}],
+                    [{"dataset_id": dataset_id, "version_from": "c1", "version_to": "c2", "status": "ok",
+                      "n_codes": 1}])
+
+        monkeypatch.setattr(es, "compare_change_units", compare)
+        es.run_classification(versions)
+        status = pd.read_csv(tmp_path / "comparison_status.csv")
+        status[status["dataset_id"] == "org/done"].to_csv(tmp_path / "comparison_status.csv", index=False)
+        compared.clear()
+
+        es.run_classification(versions, resume=True)
+
+        assert compared == ["org/killed"]
+        assert pd.read_csv(tmp_path / "comparison_status.csv")["dataset_id"].tolist() == ["org/done", "org/killed"]
+
+    def test_resume_writes_in_the_folder_of_the_versions(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(sys, "argv", ["eligibility_scan.py", "--classify-versions", "x/versions.csv", "--resume"])
+        assert es.parse_args().resume is True
+        monkeypatch.setattr(es, "OUTPUT_DIR", es.OUTPUT_DIR)  # es restaura en acabar el test
+        assert es.use_run_dir(str(tmp_path)) == str(tmp_path)
+        assert es.FAILURES_LOG_PATH == str(tmp_path / "failures.csv")
+
+    def test_resume_needs_the_versions_to_classify(self, monkeypatch):
+        monkeypatch.setattr(sys, "argv", ["eligibility_scan.py", "--sample-size", "10", "--resume"])
+        with pytest.raises(SystemExit):
+            es.parse_args()
+
     def test_writes_one_row_per_pair_of_versions_and_code(self, monkeypatch, tmp_path):
         import pandas as pd
 

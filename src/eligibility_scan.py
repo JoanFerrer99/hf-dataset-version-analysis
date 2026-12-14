@@ -60,6 +60,7 @@ Detall: `docs/architecture.md`, seccions 7 i 9.
   python eligibility_scan.py --sample-size 2000 --threads 4 --seed 42
   python eligibility_scan.py --sample-size 200 --max-scanned 5000  # prova ràpida, esbiaixada
   python eligibility_scan.py --classify-versions ../data/run_8/versions.csv
+  python eligibility_scan.py --classify-versions ../data/run_16/versions.csv --resume  # Fase 2 aturada a mitges
 
 Output (cada execució en una carpeta nova, `data/run_<id>/`):
   eligibility_report.csv, funnel_summary.json   (mostreig)
@@ -1214,12 +1215,23 @@ def new_run_dir(parent: str | None = None) -> str:
     :param parent: on es crea (per defecte, `data/`).
     :return: la ruta de la carpeta creada.
     """
-    global OUTPUT_DIR, FAILURES_LOG_PATH
     parent = parent or DATA_DIR
     os.makedirs(parent, exist_ok=True)
     ids = [int(n[4:]) for n in os.listdir(parent) if n.startswith("run_") and n[4:].isdigit()]
     run_dir = os.path.join(parent, f"run_{max(ids, default=0) + 1}")
     os.makedirs(run_dir)
+    return use_run_dir(run_dir)
+
+
+def use_run_dir(run_dir: str) -> str:
+    """
+    Dirigeix tota la sortida d'aquest mòdul (`OUTPUT_DIR` i `FAILURES_LOG_PATH`) a una carpeta que ja existeix:
+    la d'una execució aturada a mitges que es reprèn (`--resume`).
+
+    :param run_dir: la carpeta.
+    :return: la mateixa carpeta.
+    """
+    global OUTPUT_DIR, FAILURES_LOG_PATH
     OUTPUT_DIR, FAILURES_LOG_PATH = run_dir, os.path.join(run_dir, "failures.csv")
     return run_dir
 
@@ -1378,7 +1390,7 @@ def report_documents(run_dir: str) -> dict[str, frozenset[str]]:
             if split_documents(row.json_documents)}
 
 
-def run_classification(versions_csv: str, config: EngineConfig = DEFAULT_CONFIG) -> str:
+def run_classification(versions_csv: str, config: EngineConfig = DEFAULT_CONFIG, resume: bool = False) -> str:
     """
     Fase 2: compara cada versió de `versions.csv` (Fase 1) amb la següent del
     mateix dataset i escriu a `OUTPUT_DIR`:
@@ -1396,10 +1408,13 @@ def run_classification(versions_csv: str, config: EngineConfig = DEFAULT_CONFIG)
     trobar la Fase 0 (`report_documents`) no es descarreguen. Una fallada d'un dataset
     queda a `failures.csv` i no atura la resta. Les files de cada dataset
     s'afegeixen als dos fitxers en acabar-lo: si l'execució s'atura a mitges,
-    es conserva el que ja s'havia classificat.
+    es conserva el que ja s'havia classificat, i `resume` la continua.
 
     :param versions_csv: un `versions.csv`.
-    :param config: llindars del motor (`engine_config`).
+    :param config: llindars del motor (`engine_config`); per reprendre, els mateixos de l'execució.
+    :param resume: continua els fitxers que ja hi ha a `OUTPUT_DIR`: els datasets amb alguna fila a
+        `comparison_status.csv` no es tornen a comparar. El que s'estava comparant quan es va aturar no
+        en té cap, i es compara de nou.
     :return: ruta de `change_classification.csv`.
     """
     try:
@@ -1414,9 +1429,16 @@ def run_classification(versions_csv: str, config: EngineConfig = DEFAULT_CONFIG)
 
     output_csv = os.path.join(OUTPUT_DIR, "change_classification.csv")
     status_csv = os.path.join(OUTPUT_DIR, COMPARISON_STATUS_FILE)
-    classification_frame([]).to_csv(output_csv, index=False, encoding="utf-8")
-    status_frame([]).to_csv(status_csv, index=False, encoding="utf-8")
+    done: set[str] = set()
+    if resume and os.path.exists(output_csv) and os.path.exists(status_csv):
+        done = set(pd.read_csv(status_csv, usecols=["dataset_id"])["dataset_id"])
+        log.info(f"Es reprèn la Fase 2: {len(done)} datasets ja comparats no es tornen a comparar")
+    else:
+        classification_frame([]).to_csv(output_csv, index=False, encoding="utf-8")
+        status_frame([]).to_csv(status_csv, index=False, encoding="utf-8")
     for dataset_id, dataset_versions in by_dataset:
+        if dataset_id in done:
+            continue
         units_to_compare = version_pairs(dataset_versions)
         log.info(f"  - {dataset_id}: {len(units_to_compare)} parelles de versions")
         try:
@@ -1510,6 +1532,15 @@ def parse_args() -> argparse.Namespace:
         ),
     )
     parser.add_argument(
+        "--resume", action="store_true",
+        help=(
+            "Amb --classify-versions: continua la Fase 2 d'una execució aturada a mitges, a la carpeta del "
+            "versions.csv, en lloc de fer-ne una de nova. Els datasets que ja tenen files a "
+            "comparison_status.csv no es tornen a comparar. Cal fer servir els mateixos --max-dataset-mb, "
+            "--min-distribution-distance i --formats que l'execució."
+        ),
+    )
+    parser.add_argument(
         "--max-dataset-mb", type=positive_float, default=DEFAULT_MAX_DATASET_MB, metavar="MB",
         help=(
             "Amb --classify-versions: mida màxima del dataset (1 MB = 1024² bytes), sumant els fitxers de la "
@@ -1587,7 +1618,10 @@ def parse_args() -> argparse.Namespace:
         parser.print_help()
         sys.exit(0)
 
-    return parser.parse_args()
+    args = parser.parse_args()
+    if args.resume and not args.classify_versions:
+        parser.error("--resume només es pot fer servir amb --classify-versions")
+    return args
 
 
 if __name__ == "__main__":
@@ -1606,10 +1640,14 @@ if __name__ == "__main__":
     )
 
     use_formats(args.formats)
-    new_run_dir()
+    if args.resume:
+        use_run_dir(os.path.dirname(os.path.abspath(args.classify_versions)))
+    else:
+        new_run_dir()
     if args.classify_versions:
         with timing.PhaseClock().phase("Fase 2 (classificació de canvis)"):
-            run_classification(args.classify_versions, engine_config(args.max_dataset_mb, args.min_distribution_distance))
+            run_classification(args.classify_versions, engine_config(args.max_dataset_mb, args.min_distribution_distance),
+                               resume=args.resume)
     else:
         run_sampling(
             sample_size=args.sample_size,

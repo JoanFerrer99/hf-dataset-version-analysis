@@ -376,6 +376,18 @@ té tots els fitxers de les Fases 0-2: amb `--input-csv` o amb alguna fase
 saltada, no hi és. Si falla dbt, les Fases 0-2 ja són a la carpeta i
 l'execució acaba igualment.
 
+**Reprendre la Fase 2.** Si l'execució s'atura a mitges de la Fase 2 (p.e.
+`run_16`, en tancar-se la sessió), `eligibility_scan.py --classify-versions
+data/run_<id>/versions.csv --resume` la continua a la mateixa carpeta: els
+datasets que ja tenen files a `comparison_status.csv` no es tornen a comparar,
+i el que s'estava comparant es compara de nou. Cal donar-li els mateixos
+`--max-dataset-mb`, `--min-distribution-distance` i `--formats` que a
+l'execució. Les durades de les Fases 1 i 2 no arriben a `funnel_summary.json`:
+són al log. Si una descàrrega queda penjada (a `run_16`, un fitxer servit per
+Xet va estar 6 h sense avançar), es pot reprendre amb `HF_HUB_DISABLE_XET=1`:
+`huggingface_hub` baixa llavors per HTTP, amb el temps d'espera i els
+reintents habituals. No és el valor per defecte del pipeline.
+
 **Temps.** Cada fase es cronometra (`timing.PhaseClock`): en acabar-ne una,
 el log diu quant ha durat i l'acumulat, i el resum final té una taula amb
 totes les fases (les saltades hi surten com a «saltada»). Les durades, en
