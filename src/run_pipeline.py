@@ -92,6 +92,7 @@ def run_full_pipeline(
     max_dataset_mb: float = es.DEFAULT_MAX_DATASET_MB,
     min_distribution_distance: float = es.DEFAULT_MIN_DISTRIBUTION_DISTANCE,
     formats: tuple[str, ...] | None = None,
+    max_memory_mb: float = es.DEFAULT_MAX_MEMORY_MB,
 ) -> dict:
     """
     Executa Fase 0 -> 1 -> 2 -> 3 dins d'una carpeta `run_<id>` nova
@@ -107,6 +108,8 @@ def run_full_pipeline(
         (`es.engine_config`).
     :param min_distribution_distance: per a la Fase 2: distància mínima entre
         distribucions per reportar C530 (`es.engine_config`).
+    :param max_memory_mb: per a la Fase 2: memòria real màxima de cada
+        comparació, en MB (`es.engine_config`).
     :param formats: per a les Fases 0, 1 i 2: els formats tabulars, en lloc
         dels de `config/formats.toml`
         (`es.use_formats`). `None` per fer servir els del fitxer.
@@ -172,7 +175,7 @@ def run_full_pipeline(
         log.info(f"FASE 2: Classificant canvis dels {eligible} datasets elegibles...")
         with clock.phase(PHASES["classification"]):
             change_classification_csv = es.run_classification(
-                outputs["versions_csv"], es.engine_config(max_dataset_mb, min_distribution_distance))
+                outputs["versions_csv"], es.engine_config(max_dataset_mb, min_distribution_distance, max_memory_mb))
         outputs["change_classification_csv"] = change_classification_csv
         generated_files[PHASES["classification"]] += [
             change_classification_csv,
@@ -239,6 +242,13 @@ def parse_args() -> argparse.Namespace:
         help=(
             "Es passa a la Fase 2: mida màxima del dataset (1 MB = 1024² bytes), sumant els fitxers de la versió "
             "antiga i de la nova. Els més grans no es descarreguen ni es comparen: queden amb l'estat too_large."
+        ),
+    )
+    parser.add_argument(
+        "--max-memory-mb", type=es.positive_float, default=es.DEFAULT_MAX_MEMORY_MB, metavar="MB",
+        help=(
+            "Es passa a la Fase 2: memòria real màxima de cada comparació (1 MB = 1024² bytes). Cada parella es "
+            "compara en un procés fill; si en necessita més, s'atura i queda amb l'estat memory_error."
         ),
     )
     parser.add_argument(
@@ -318,6 +328,7 @@ if __name__ == "__main__":
         max_dataset_mb=args.max_dataset_mb,
         min_distribution_distance=args.min_distribution_distance,
         formats=args.formats,
+        max_memory_mb=args.max_memory_mb,
     )
 
     print(f"\n{'=' * 65}")

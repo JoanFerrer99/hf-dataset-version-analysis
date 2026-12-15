@@ -22,6 +22,12 @@ class EngineConfig:
     antiga i de la nova. Per sobre, no es descarrega ni es compara: la
     comparació queda amb l'estat `too_large` i sense cap codi. A la Fase 2 és
     un paràmetre de l'execució (`--max-dataset-mb`, en MB; decisió T-35)."""
+    max_memory_bytes: int | None = None
+    """Memòria real màxima d'una comparació (decisió T-59). Si n'hi ha, cada
+    parella es compara en un procés fill (`memory.run_with_memory_limit`), i
+    si el fill en necessita més, s'atura i la comparació queda amb l'estat
+    `memory_error`. `None`: al mateix procés, sense límit. A la Fase 2 és un
+    paràmetre de l'execució (`--max-memory-mb`, per defecte 6.144 MB)."""
 
     # --- Pas 2: llegir el dataset ---------------------------------------------
     missing_tokens: tuple[str, ...] = ("", "?", "NA", "N/A", "n/a", "NaN", "nan", "null", "NULL", "None", "none", "-")

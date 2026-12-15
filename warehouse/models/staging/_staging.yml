@@ -135,14 +135,15 @@ models:
         description: >
           `ok`, `identical_content`, `absent_old` o `absent_new` (una de les
           versions no té cap fitxer de dades), `no_data` (cap de les dues),
-          `download_failed`, `parse_failed`, `too_large` o `mixed_columns`
-          (els fitxers d'alguna versió no tenen totes les mateixes columnes,
-          T-44).
+          `download_failed`, `parse_failed`, `too_large`, `memory_error` (la
+          comparació necessitava més memòria que el límit, T-59) o
+          `mixed_columns` (els fitxers d'alguna versió no tenen totes les
+          mateixes columnes, T-44).
         data_tests:
           - not_null
           - accepted_values:
               arguments:
-                values: ["ok", "identical_content", "absent_old", "absent_new", "no_data", "download_failed", "parse_failed", "too_large", "mixed_columns"]
+                values: ["ok", "identical_content", "absent_old", "absent_new", "no_data", "download_failed", "parse_failed", "too_large", "memory_error", "mixed_columns"]
       - name: n_codes
         description: Codis diferents; són les files de la comparació a stg_change_classification.
         data_tests:

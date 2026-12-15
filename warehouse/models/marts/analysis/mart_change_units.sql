@@ -91,7 +91,8 @@ grouped as (
         *,
         case
             when comparison_status in ('ok', 'identical_content') then 'compared'
-            when comparison_status in ('too_large', 'download_failed', 'parse_failed', 'mixed_columns') then 'not_compared'
+            when comparison_status in ('too_large', 'memory_error', 'download_failed', 'parse_failed', 'mixed_columns')
+                then 'not_compared'
             when comparison_status in ('absent_old', 'absent_new', 'no_data') then 'no_data'
             when dataset_failed then 'failed'
             else 'not_run'

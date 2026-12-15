@@ -381,8 +381,8 @@ l'execució acaba igualment.
 data/run_<id>/versions.csv --resume` la continua a la mateixa carpeta: els
 datasets que ja tenen files a `comparison_status.csv` no es tornen a comparar,
 i el que s'estava comparant es compara de nou. Cal donar-li els mateixos
-`--max-dataset-mb`, `--min-distribution-distance` i `--formats` que a
-l'execució. Les durades de les Fases 1 i 2 no arriben a `funnel_summary.json`:
+`--max-dataset-mb`, `--max-memory-mb`, `--min-distribution-distance` i
+`--formats` que a l'execució. Les durades de les Fases 1 i 2 no arriben a `funnel_summary.json`:
 són al log. Si una descàrrega queda penjada (a `run_16`, un fitxer servit per
 Xet va estar 6 h sense avançar), es pot reprendre amb `HF_HUB_DISABLE_XET=1`:
 `huggingface_hub` baixa llavors per HTTP, amb el temps d'espera i els
@@ -772,9 +772,21 @@ mostra baixaria centenars de GB).
 3. Cada comparació acaba amb un **estat** (`ok`, `identical_content`,
    `absent_old`/`absent_new` si una de les versions no té cap fitxer de
    dades, `no_data` si no en té cap de les dues, `download_failed`,
-   `parse_failed`, `too_large` o `mixed_columns` si els fitxers d'alguna
-   versió no tenen totes les mateixes columnes). Una fallada de descàrrega no es
-   converteix mai en codis. L'estat, amb quants codis té, queda a
+   `parse_failed`, `too_large`, `memory_error` o `mixed_columns` si els
+   fitxers d'alguna versió no tenen totes les mateixes columnes). Una fallada
+   de descàrrega no es converteix mai en codis.
+   **Límit de memòria** (decisió T-59). La mida dels fitxers no diu quanta
+   memòria farà falta: depèn del format (a `run_16`, 511 MB de JSON van
+   arribar a 5,6 GB i el sistema va aturar el pipeline). Per això cada
+   parella que s'ha de descarregar es compara en un procés fill
+   (`diffengine.memory.run_with_memory_limit`, amb `forkserver`). El pare en
+   mira la memòria real (RSS, de `/proc`) cada 0,2 s, i si passa de
+   `--max-memory-mb` (6.144 MB per defecte) atura el fill: la parella queda
+   com a `memory_error` i es continua amb la següent. Si el sistema es queda
+   sense memòria abans, el fill és el primer que s'atura (`oom_score_adj` =
+   1000), i la parella també queda com a `memory_error`. El límit és sobre la
+   memòria real, no sobre la virtual (`RLIMIT_AS`): el procés aturat en tenia
+   13,6 GB de virtual per 5,6 GB de real. L'estat, amb quants codis té, queda a
    `comparison_status.csv`, també el de les comparacions sense cap codi:
    així es distingeix "sense canvis" de "no s'ha pogut comparar".
 4. Les files de cada dataset s'afegeixen a `change_classification.csv` i a
@@ -1141,7 +1153,8 @@ Límits fixos: 500 commits per dataset (`MAX_COMMITS` a la Fase 0, decisió T-54
 versions per dataset (`MAX_VERSIONS`, decisió T-55), 250 grups de JSON per dataset
 (`MAX_JSON_PROBES`, decisió T-57), 60 s per clonar (3 intents), 10 s per `git show`. La mida màxima del dataset és un paràmetre de l'execució
 (`--max-dataset-mb` a `run_pipeline.py` i a `eligibility_scan.py --classify-versions`;
-500 MB per defecte, decisió T-35). El llindar de distribució (C530) també:
+500 MB per defecte, decisió T-35), i també la memòria màxima de cada comparació
+(`--max-memory-mb`, als mateixos dos scripts; 6.144 MB per defecte, decisió T-59). El llindar de distribució (C530) també:
 `--min-distribution-distance`, als mateixos dos scripts (0,1 per defecte, decisió T-40).
 I els formats tabulars: `--formats`, a `run_pipeline.py`, `eligibility_scan.py` i
 `version_extractor.py`, en lloc dels de `config/formats.toml` (decisió T-42).

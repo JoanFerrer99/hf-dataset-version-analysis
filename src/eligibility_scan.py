@@ -148,6 +148,8 @@ COMPARISON_STATUS_FILE = "comparison_status.csv"
 MB = 1024**2
 DEFAULT_MAX_DATASET_MB = DEFAULT_CONFIG.max_dataset_bytes // MB
 DEFAULT_MIN_DISTRIBUTION_DISTANCE = DEFAULT_CONFIG.c530_min_distance
+DEFAULT_MAX_MEMORY_MB = 6144
+"""Memòria real màxima d'una comparació a la Fase 2 (decisió T-59): per sobre, `memory_error`."""
 
 # Motiu que queda al report: el criteri que es compleix, o el filtre on s'atura el dataset.
 ELIGIBILITY_REASONS = {
@@ -1354,20 +1356,23 @@ def run_sampling(
 
 
 def engine_config(max_dataset_mb: float = DEFAULT_MAX_DATASET_MB,
-                  min_distribution_distance: float = DEFAULT_MIN_DISTRIBUTION_DISTANCE) -> EngineConfig:
+                  min_distribution_distance: float = DEFAULT_MIN_DISTRIBUTION_DISTANCE,
+                  max_memory_mb: float = DEFAULT_MAX_MEMORY_MB) -> EngineConfig:
     """
     Els llindars del motor per a una execució: els de `DEFAULT_CONFIG`, amb la
-    mida màxima del dataset i el llindar de distribució que es donen, i els
-    formats de l'execució (`tabular_formats`).
+    mida màxima del dataset, el llindar de distribució i el límit de memòria
+    que es donen, i els formats de l'execució (`tabular_formats`).
 
     :param max_dataset_mb: mida màxima del dataset, en MB (1 MB = 1024² bytes),
         sumant els fitxers de la versió antiga i de la nova. Per sobre, no es compara (`too_large`).
     :param min_distribution_distance: distància mínima entre les distribucions
         d'una columna per reportar-ne el canvi (C530, `c530_min_distance`).
+    :param max_memory_mb: memòria real màxima de cada comparació, en MB. Cada parella es compara en un
+        procés fill; si en necessita més, queda amb l'estat `memory_error` (T-59).
     :return: la configuració del motor.
     """
     return replace(DEFAULT_CONFIG, max_dataset_bytes=int(max_dataset_mb * MB), formats=tabular_formats(),
-                   c530_min_distance=min_distribution_distance)
+                   c530_min_distance=min_distribution_distance, max_memory_bytes=int(max_memory_mb * MB))
 
 
 def report_documents(run_dir: str) -> dict[str, frozenset[str]]:
@@ -1536,7 +1541,7 @@ def parse_args() -> argparse.Namespace:
             "Amb --classify-versions: continua la Fase 2 d'una execució aturada a mitges, a la carpeta del "
             "versions.csv, en lloc de fer-ne una de nova. Els datasets que ja tenen files a "
             "comparison_status.csv no es tornen a comparar. Cal fer servir els mateixos --max-dataset-mb, "
-            "--min-distribution-distance i --formats que l'execució."
+            "--max-memory-mb, --min-distribution-distance i --formats que l'execució."
         ),
     )
     parser.add_argument(
@@ -1545,6 +1550,13 @@ def parse_args() -> argparse.Namespace:
             "Amb --classify-versions: mida màxima del dataset (1 MB = 1024² bytes), sumant els fitxers de la "
             "versió antiga i de la nova. Els més grans no es descarreguen ni es comparen: queden amb l'estat "
             "too_large."
+        ),
+    )
+    parser.add_argument(
+        "--max-memory-mb", type=positive_float, default=DEFAULT_MAX_MEMORY_MB, metavar="MB",
+        help=(
+            "Amb --classify-versions: memòria real màxima de cada comparació (1 MB = 1024² bytes). Cada parella "
+            "es compara en un procés fill; si en necessita més, s'atura i queda amb l'estat memory_error."
         ),
     )
     parser.add_argument(
@@ -1645,7 +1657,7 @@ if __name__ == "__main__":
         new_run_dir()
     if args.classify_versions:
         with timing.PhaseClock().phase("Fase 2 (classificació de canvis)"):
-            run_classification(args.classify_versions, engine_config(args.max_dataset_mb, args.min_distribution_distance),
+            run_classification(args.classify_versions, engine_config(args.max_dataset_mb, args.min_distribution_distance, args.max_memory_mb),
                                resume=args.resume)
     else:
         run_sampling(

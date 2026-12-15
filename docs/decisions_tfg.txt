@@ -2723,6 +2723,54 @@ Estat: Fet al codi; pendent de l'execució nova (run_16)
   (`test_metadata_folders_and_names_follow_the_engine`).
 
 
+DECISIÓ T-59: cada parella es compara en un procés fill amb un límit de memòria
+Data: desembre 2026
+Responsable: Joan
+Estat: Fet al codi; pendent de tornar a fer la Fase 2 de run_16
+
+  MOTIU: la Fase 2 de run_16 es va aturar a les 23:56 del 14/12: el sistema
+  es va quedar sense memòria i va matar tot el pipeline (5,6 GB reals),
+  mentre comparava 67 MB contra 444 MB de JSON
+  (`ealvaradob/phishing-dataset`). La parella era dins del límit de mida
+  (500 MB, T-35), però la memòria depèn del format: un `.json` es llegeix
+  sencer (`json.loads` i després `pd.read_json`), cada valor és un objecte
+  de Python i les dues versions són a memòria alhora. Una sola parella no
+  pot aturar les altres (RNF2).
+
+  DECISIÓ:
+  - Si hi ha límit (`EngineConfig.max_memory_bytes`), la part que
+    descarrega, llegeix i compara (`pairs.download_and_diff`) es fa en un
+    procés fill (`diffengine.memory`, `forkserver`). Les parelles que no es
+    descarreguen (iguals, sense dades, `too_large`) no en necessiten.
+  - El pare mira la memòria real del fill (RSS, `/proc/<pid>/status`) cada
+    0,2 s. Si passa del límit, l'atura: estat nou `memory_error`. Un
+    `MemoryError` al fill, o que el sistema l'aturi (SIGKILL), també és
+    `memory_error`. El fill té `oom_score_adj` = 1000: si el sistema es
+    queda sense memòria, s'atura el fill i no el pipeline.
+  - El límit és un paràmetre de l'execució: `--max-memory-mb`, 6.144 MB per
+    defecte. El motor, sol, no en té (`None`): es compara al mateix procés.
+  - NO `RLIMIT_AS` (memòria virtual): el procés aturat en tenia 13,6 GB de
+    virtual per 5,6 GB de real (fils, reserves de pyarrow i de malloc), i
+    un límit virtual de 6 GB tallaria parelles petites.
+  - `memory_error` compta com a parella no comparada al magatzem
+    (`mart_change_units`, `not_compared`), com `too_large`.
+
+  PENDENT DE DECIDIR: baixar també `--max-dataset-mb` a 250 MB. A run_12
+  i run_13 cap parella `ok` passava de 198 MiB, però a run_10 n'hi ha una
+  de 245 MiB i a run_16 (parcial) dues de 254 i 356 MiB
+  (`joshmk/dialop-model-generations`, `CATIE-AQ/caption-floschne-xm3600-clean`),
+  que passarien a `too_large`. Amb el límit de memòria, el de mida ja no fa
+  falta per protegir el pipeline: només és un tall aproximat per no
+  descarregar.
+
+  COST: iniciar un procés fill per parella descarregada (el `forkserver`
+  ja té els mòduls carregats) i serialitzar el resultat.
+
+  TESTS: `tests/test_diffengine_memory.py` (processos fills reals: resultat,
+  error, límit, `MemoryError`, SIGKILL) i `tests/test_diffengine_pairs.py`
+  (`TestMemoryLimit`).
+
+
 ================================================================================
 BLOC 4 — DECISIONS D'ABAST
 ================================================================================
@@ -3061,7 +3109,7 @@ PRÒXIMES DECISIONS PENDENTS
 [ ] Tornar a executar `validate_census_income.py` després de T-43 per
     confirmar l'efecte als C5xx (`docs/architecture.md`, secció 14.2).
 [x] Llindar de les sessions a 24 h, el del director i de MLEvol (T-53).
-[ ] Execució nova de 2.000 amb T-52 a T-58 (run_16), que substitueix
+[ ] Execució nova de 2.000 amb T-52 a T-59 (run_16), que substitueix
     les anteriors: s'esborren run_1–run_15 i el magatzem es torna a fer
     només amb run_16.
 [ ] Amb les xifres de run_16, decidir si `too_large` i `mixed_columns`

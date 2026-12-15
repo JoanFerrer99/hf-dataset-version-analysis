@@ -1151,7 +1151,7 @@ class TestMaxTableSize:
 
         assert config.max_dataset_bytes == int(1.5 * 1024**2)
         assert replace(config, max_dataset_bytes=es.DEFAULT_CONFIG.max_dataset_bytes,
-                       formats=es.DEFAULT_CONFIG.formats) == es.DEFAULT_CONFIG
+                       formats=es.DEFAULT_CONFIG.formats, max_memory_bytes=None) == es.DEFAULT_CONFIG
 
     def test_cli_reads_the_limit(self, monkeypatch):
         monkeypatch.setattr(sys, "argv", ["eligibility_scan.py", "--classify-versions", "v.csv", "--max-dataset-mb",
@@ -1196,6 +1196,27 @@ class TestMaxTableSize:
         assert es.report_documents(str(tmp_path)) == {}
 
 
+class TestMaxMemory:
+    """T-59: la memòria màxima de cada comparació és un paràmetre de l'execució (`--max-memory-mb`)."""
+
+    def test_the_pipeline_compares_with_a_memory_limit_by_default(self):
+        assert es.DEFAULT_MAX_MEMORY_MB == 6144
+        assert es.engine_config().max_memory_bytes == 6144 * 1024**2
+        assert es.engine_config(max_memory_mb=512).max_memory_bytes == 512 * 1024**2
+
+    def test_cli_reads_the_limit(self, monkeypatch):
+        monkeypatch.setattr(sys, "argv", ["eligibility_scan.py", "--classify-versions", "v.csv", "--max-memory-mb",
+                                          "4096"])
+        assert es.parse_args().max_memory_mb == 4096
+
+    @pytest.mark.parametrize("value", ["0", "-1", "molt"])
+    def test_cli_rejects_a_limit_that_is_not_a_positive_number(self, monkeypatch, value):
+        monkeypatch.setattr(sys, "argv", ["eligibility_scan.py", "--classify-versions", "v.csv", "--max-memory-mb",
+                                          value])
+        with pytest.raises(SystemExit):
+            es.parse_args()
+
+
 class TestMinDistributionDistance:
     """El llindar de distribució (C530) és un paràmetre de l'execució (`--min-distribution-distance`)."""
 
@@ -1210,7 +1231,7 @@ class TestMinDistributionDistance:
 
         assert config.c530_min_distance == 0.25
         assert replace(config, c530_min_distance=es.DEFAULT_CONFIG.c530_min_distance,
-                       formats=es.DEFAULT_CONFIG.formats) == es.DEFAULT_CONFIG
+                       formats=es.DEFAULT_CONFIG.formats, max_memory_bytes=None) == es.DEFAULT_CONFIG
 
     def test_cli_reads_the_threshold(self, monkeypatch):
         monkeypatch.setattr(sys, "argv", ["eligibility_scan.py", "--classify-versions", "v.csv",
