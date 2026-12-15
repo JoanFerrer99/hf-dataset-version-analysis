@@ -122,9 +122,6 @@ NON_SUBSTANTIVE_FILES = {
     "changelog.json",
 }
 
-# Les mateixes carpetes de metadades que fa servir el motor per triar els fitxers del dataset.
-NON_SUBSTANTIVE_PATH_PREFIXES = datafiles.METADATA_PREFIXES
-
 NON_SUBSTANTIVE_EXTENSIONS = (".md", ".yml", ".yaml", ".toml", ".cfg", ".ini", ".lock")
 
 SUBSTANTIVE_DATA_EXTENSIONS = (
@@ -524,14 +521,16 @@ def is_substantive_path(path: str) -> bool:
     """
     Decideix si un fitxer és dades reals (i no metadada), en aquest ordre:
 
-    1. Prefix a `NON_SUBSTANTIVE_PATH_PREFIXES` -> no (fins i tot un `.parquet`).
+    1. Metadades, amb la mateixa regla que el motor (`datafiles.is_metadata_path`:
+       carpetes com `meta/` a qualsevol nivell, manifests, índexs...) -> no
+       (fins i tot un `.parquet`).
     2. Nom a `NON_SUBSTANTIVE_FILES` o extensió a `NON_SUBSTANTIVE_EXTENSIONS` -> no.
     3. Extensió a `SUBSTANTIVE_DATA_EXTENSIONS` -> sí.
     4. Qualsevol altre cas -> sí per defecte (registrat amb `log.debug`).
 
     :param path: ruta relativa dins del repositori.
     """
-    if path.startswith(NON_SUBSTANTIVE_PATH_PREFIXES):
+    if datafiles.is_metadata_path(path):
         return False
 
     basename = path.rsplit("/", 1)[-1]

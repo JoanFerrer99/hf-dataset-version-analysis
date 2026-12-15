@@ -287,6 +287,14 @@ class TestIsSubstantivePath:
         assert es.is_substantive_path("meta/episodes/chunk-000/file-000.parquet") is False
         assert es.is_substantive_path("meta_data/info.json") is False
 
+    def test_metadata_folders_and_names_follow_the_engine(self):
+        """T-58: la mateixa regla que `datafiles.is_metadata_path`, a qualsevol nivell."""
+        assert es.is_substantive_path("envs/_metadata/a/sources.json") is False
+        assert es.is_substantive_path("provenance/build.parquet") is False
+        assert es.is_substantive_path("manifest.jsonl") is False
+        assert es.is_tabular_data_path("registry.json") is False
+        assert es.is_tabular_data_path("data/train.csv") is True
+
     def test_parquet_outside_meta_is_still_substantive(self):
         # Contrast directe amb el cas anterior: el mateix format
         # (.parquet) SÍ és substantiu fora del prefix meta/.

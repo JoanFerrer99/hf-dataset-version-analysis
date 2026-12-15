@@ -225,7 +225,7 @@ Termes que defineix aquest codi:
 | **Criteri B** | Commits tabulars de la branca principal repartits en ≥2 sessions. Fins a la decisió T-52, calien també ≥2 branques. | funció `eligibility_criterion` (sessions: `has_time_dispersed_substantive_commits`) |
 | **Versió** | Criteri A: cada tag. Criteri B: cada sessió (representada pel seu commit més recent). Només es fan servir les 10 més recents (`MAX_VERSIONS`, decisió T-55). | extracció a `version_extractor.extract_versions_for_dataset` |
 | **Unitat de canvi** | Què es compara a la Fase 2: cada versió contra la següent. Criteri A: cada tag contra el tag següent. Criteri B: el final de cada sessió contra el final de la sessió següent. | funció `version_pairs` |
-| **Fitxer tabular** | D'un dels formats de l'execució (els de `config/formats.toml`, per defecte `.csv`, `.tsv`, `.parquet`, `.jsonl` i `.json`, o els de `--formats`) i fora de les carpetes de metadades (`meta/`...). L'únic tipus que es descarrega i es compara. Si una versió en té de més d'un format, tots formen el dataset (decisions T-36, T-42 i T-44). | es defineix a la funció `diffengine.datafiles.is_tabular_path` |
+| **Fitxer tabular** | D'un dels formats de l'execució (els de `config/formats.toml`, per defecte `.csv`, `.tsv`, `.parquet`, `.jsonl` i `.json`, o els de `--formats`) i que no sigui metadada (carpetes com `meta/` a qualsevol nivell, manifests, índexs...; decisió T-58). L'únic tipus que es descarrega i es compara. Si una versió en té de més d'un format, tots formen el dataset (decisions T-36, T-42 i T-44). | es defineix a la funció `diffengine.datafiles.is_tabular_path` |
 | **Shard** | Fitxer amb només una part de les files d'un split. |  |
 | **Dataset** | Un repositori del Hub. A la Fase 2, tots els seus fitxers tabulars s'uneixen en ordre i es comparen com un de sol, si tenen les mateixes columnes (secció 2.2, decisions T-37 i T-44). | funció `diffengine.datafiles.dataset_files` |
 
@@ -548,8 +548,18 @@ condicions:
 
 `is_substantive_path` decideix si un fitxer és dades, en aquest ordre:
 
-1. Ruta que comença per `meta/`, `meta_data/` o `.github/` → **no**,
-   sigui quina sigui l'extensió (un `.parquet` dins `meta/` és metadada).
+1. Metadades (`datafiles.is_metadata_path`, la mateixa regla que el motor,
+   decisió T-58) → **no**, sigui quina sigui l'extensió (un `.parquet` dins
+   `meta/` és metadada). Ho són:
+   - els fitxers dins d'una carpeta `meta/`, `meta_data/`, `_metadata/`,
+     `provenance/` o `.github/`, a qualsevol nivell;
+   - els JSON de metadades del Hub i de LeRobot (`dataset_info.json`,
+     `info.json`, `stats.json`...);
+   - els fitxers que descriuen els altres, pel nom sense l'extensió:
+     `manifest` (també `manifest_*` o `MANIFEST-*`), `registry`, `index`,
+     `checksums`, `sha256sums`, `md5sums` i `meta`. Un nom que només hi
+     comença (`manifestos.csv`, `indexed_prices.csv`) són dades, i també
+     `metadata.csv`: als datasets d'imatges (`imagefolder`) és la taula.
 2. Nom a `NON_SUBSTANTIVE_FILES` (`README.md`, `LICENSE`,
    `.gitattributes`...) o extensió de configuració/documentació (`.md`,
    `.yml`, `.toml`...) → **no**.
@@ -560,7 +570,10 @@ condicions:
 
 Es va provar de distingir per mida del fitxer i es va descartar: en
 repositoris reals hi ha metadades més grans que les dades. El prefix de
-la ruta va ser l'únic senyal consistent (decisió M-04).
+la ruta va ser l'únic senyal consistent (decisió M-04). A `run_16` (amb
+la regla d'abans) 3 dels 130 elegibles només tenien metadades com a fitxers
+tabulars (`manifest.jsonl`, `registry.json` i 10.778 `meta.json`), i 4 més
+en barrejaven amb les dades; d'aquí ve T-58.
 
 #### Els JSON: taula o document (`json_documents`)
 
@@ -569,10 +582,15 @@ configuració), i el nom no ho diu. Per això la Fase 0 en mira el contingut, i
 no només l'extensió (decisió T-47):
 
 1. Es prenen els `.json` i `.jsonl` de la versió actual que són tabulars pel
-   nom i s'agrupen pel patró de la ruta, amb els números canviats per `#`
-   (`document_pattern`). Els shards (`train-00000-of-00003.json` →
-   `train-#-of-#.json`) o un fitxer per element (`audits/17.json` →
-   `audits/#.json`) formen un sol grup.
+   nom i s'agrupen pel patró de la ruta (`document_pattern`): es queda la
+   primera carpeta i el nom del fitxer, les carpetes del mig passen a ser `*`
+   i els números, `#`. Els shards (`data/train-00000-of-00003.json` →
+   `data/train-#-of-#.json`), un fitxer per element (`web/audits/17.json` →
+   `web/*/#.json`) o el mateix fitxer a cada carpeta
+   (`objects/Chair/scene.json` → `objects/*/scene.json`) formen un sol grup.
+   Les carpetes del mig es van afegir a T-58: abans cada carpeta era un grup,
+   i un repositori amb un fitxer per objecte passava de llarg el límit de
+   grups.
 2. De cada grup es llegeixen els primers 4 KB del primer fitxer, amb una
    petició HTTP Range (`read_prefix`): no es descarrega el fitxer sencer,
    tampoc si és de LFS. Es miren com a màxim 250 grups per dataset (fins a

@@ -16,8 +16,10 @@ la revisió, amb la mateixa regla que l'elegibilitat de la Fase 0:
 - d'un dels formats de `EngineConfig.formats` (`config/formats.toml` o
   `--formats`, T-36 i T-42); si n'hi ha de més d'un, tots formen el dataset:
   cada fitxer es llegeix en un DataFrame i el format ja no importa (T-44);
-- que no siguin metadades: res de dins de `meta/`, `meta_data/` o `.github/`
-  (p.e. els índexs d'episodis de LeRobot), ni els JSON de metadades del Hub;
+- que no siguin metadades (`is_metadata_path`, decisió T-58): res de dins
+  d'una carpeta de metadades a qualsevol nivell (`meta/`, `_metadata/`,
+  `provenance/`...; p.e. els índexs d'episodis de LeRobot), ni els JSON de
+  metadades del Hub, ni els manifests, registres, índexs i sumes de control;
 - que no siguin documents JSON (decisió T-47): la Fase 0 mira el principi dels
   `.json` i `.jsonl` (`json_prefix_kind`) i guarda els grups de rutes que són
   documents (`document_pattern`). Les fases següents els reben i no els
@@ -33,12 +35,15 @@ from diffengine.config import DEFAULT_CONFIG
 READABLE_FORMATS = ("csv", "tsv", "parquet", "jsonl", "json")
 """Els formats que sap llegir el motor (`load.load_table`)."""
 
-METADATA_PREFIXES = ("meta/", "meta_data/", ".github/")
-"""Carpetes de metadades: el que hi ha a dins no és el dataset (p.e. `meta/episodes.jsonl` de LeRobot)."""
+METADATA_DIRS = frozenset({"meta", "meta_data", "_metadata", "provenance", ".github"})
+"""Carpetes de metadades, a qualsevol nivell: el que hi ha a dins no és el dataset (p.e. `meta/episodes.jsonl` de LeRobot)."""
 
 # Fitxers JSON de metadades, no de dades: del Hub/`datasets`, de LeRobot (`info.json`, `stats.json`) i altres.
 METADATA_FILES = {"dataset_info.json", "dataset_infos.json", "dataset_dict.json", "state.json", "info.json",
                   "stats.json", "changelog.json"}
+
+METADATA_STEMS = re.compile(r"(manifest([_.-].*)?|registry|index|checksums|sha256sums|md5sums|meta)", re.IGNORECASE)
+"""Noms (sense l'extensió) de fitxers que descriuen els altres: `manifest.jsonl`, `MANIFEST_SHA256.tsv`, `index.tsv`..."""
 
 _NUMBERS = re.compile(r"(\d+)")
 
@@ -80,24 +85,39 @@ def file_format(path: str) -> str:
     return os.path.splitext(path)[1].lower().lstrip(".")
 
 
+def in_metadata_dir(path: str) -> bool:
+    """
+    :param path: ruta del fitxer dins del repositori.
+    :return: `True` si alguna de les seves carpetes és de metadades (`METADATA_DIRS`).
+    """
+    return any(folder.lower() in METADATA_DIRS for folder in path.split("/")[:-1])
+
+
 def is_metadata_path(path: str) -> bool:
     """
     :param path: ruta del fitxer dins del repositori.
-    :return: `True` si és dins d'una carpeta de metadades o és un JSON de metadades conegut.
+    :return: `True` si és dins d'una carpeta de metadades, és un JSON de metadades conegut o té un nom de
+        metadades (`METADATA_STEMS`).
     """
-    return path.startswith(METADATA_PREFIXES) or os.path.basename(path) in METADATA_FILES
+    name = os.path.basename(path)
+    return in_metadata_dir(path) or name in METADATA_FILES or bool(METADATA_STEMS.fullmatch(name.split(".")[0]))
 
 
 def document_pattern(path: str) -> str:
     """
-    El grup d'una ruta: la ruta amb cada número canviat per `#`. Els shards
-    (`train-00000-of-00003.json`) o un fitxer per versió o per element formen
-    un sol grup, i n'hi ha prou de mirar-ne un.
+    El grup d'una ruta: es queda la primera carpeta i el nom del fitxer, les
+    carpetes del mig passen a ser `*` i cada número, `#`. Els shards
+    (`train-00000-of-00003.json`), un fitxer per versió o per element, o el
+    mateix fitxer a cada carpeta (`objects/<nom>/meta.json`) formen un sol
+    grup, i n'hi ha prou de mirar-ne un (decisions T-47 i T-58).
 
     :param path: ruta del fitxer dins del repositori.
-    :return: el patró (p.e. `train-#-of-#.json`).
+    :return: el patró (p.e. `data/*/train-#-of-#.json`).
     """
-    return _NUMBERS.sub("#", path)
+    parts = path.split("/")
+    if len(parts) > 2:
+        parts = [parts[0], *["*"] * (len(parts) - 2), parts[-1]]
+    return _NUMBERS.sub("#", "/".join(parts))
 
 
 def json_prefix_kind(prefix: bytes, fmt: str) -> str | None:

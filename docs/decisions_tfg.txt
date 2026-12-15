@@ -2674,6 +2674,55 @@ Estat: Fet al codi; pendent de l'execució nova (run_16)
   (`test_json_documents_of_older_versions_are_found_at_their_revision`).
 
 
+DECISIÓ T-58: metadades a qualsevol nivell, noms de metadades i grups de JSON per carpeta
+Data: desembre 2026
+Responsable: Joan
+Estat: Fet al codi; pendent de l'execució nova (run_16)
+
+  MOTIU: a la primera execució de run_16 (aturada a la Fase 2 i esborrada),
+  3 dels 130 elegibles només tenien metadades com a fitxers tabulars, i 4
+  més en barrejaven amb les dades:
+  - `SanRiiiii/ti_i2i_latent`: `manifest.jsonl`;
+  - `scalingX/lifesci-protein-design-engineering-swe-envs-nocap`:
+    `registry.json`;
+  - `g-ronimo/objects`: un `meta.json` a cadascuna de les 10.778 carpetes;
+    com que cada carpeta era un grup de JSON, només se'n miraven 250 i la
+    resta comptaven com a taules;
+  - en part: `manifest.parquet`, `_metadata/*/sources.json`, `INDEX.tsv`,
+    `MANIFEST_SHA256.tsv` i `provenance/`.
+  Els barrejats poden acabar a la Fase 2 com a `mixed_columns`.
+
+  DECISIÓ (`diffengine.datafiles`, que fan servir totes les fases):
+  1. Les carpetes de metadades compten a qualsevol nivell, i n'hi ha dues
+     de noves: `meta/`, `meta_data/`, `_metadata/`, `provenance/` i
+     `.github/` (abans, només a l'arrel; amplia M-04).
+  2. Un fitxer és metadada pel nom sense l'extensió: `manifest` (o
+     `manifest_*`, `manifest-*`), `registry`, `index`, `checksums`,
+     `sha256sums`, `md5sums` i `meta`. Ha de ser el nom sencer:
+     `manifestos.csv` o `indexed_prices.csv` són dades. `metadata/` i
+     `metadata.csv` NO són metadades: als datasets d'imatges del Hub
+     (`imagefolder`) `metadata.csv` és la taula.
+  3. `document_pattern`: les carpetes del mig passen a ser `*` (es queden
+     la primera carpeta i el nom). El mateix fitxer a cada carpeta és un
+     sol grup, i n'hi ha prou de mirar-ne un.
+  `is_substantive_path` de la Fase 0 fa servir la mateixa regla que el
+  motor (`datafiles.is_metadata_path`).
+
+  CONSEQÜÈNCIA: només pot treure elegibles, mai afegir-ne. Els
+  `json_documents` dels reports d'abans tenen els patrons vells: no
+  s'han de fer servir per tornar a fer les fases 1 i 2 amb el codi nou
+  (run_1–run_15 se substitueixen per run_16).
+  Queden fora noms massa concrets (p.e. `BENCH_FILES.tsv` de
+  `Anjielon/Thor-T-bench`).
+
+  TESTS: `tests/test_diffengine_datafiles.py`
+  (`test_metadata_folders_count_at_any_depth`,
+  `test_files_that_describe_the_others_are_metadata`,
+  `test_the_same_file_in_every_folder_is_one_group`) i
+  `tests/test_eligibility_scan.py`
+  (`test_metadata_folders_and_names_follow_the_engine`).
+
+
 ================================================================================
 BLOC 4 — DECISIONS D'ABAST
 ================================================================================
@@ -3012,7 +3061,7 @@ PRÒXIMES DECISIONS PENDENTS
 [ ] Tornar a executar `validate_census_income.py` després de T-43 per
     confirmar l'efecte als C5xx (`docs/architecture.md`, secció 14.2).
 [x] Llindar de les sessions a 24 h, el del director i de MLEvol (T-53).
-[ ] Execució nova de 2.000 amb T-52 a T-57 (run_16), que substitueix
+[ ] Execució nova de 2.000 amb T-52 a T-58 (run_16), que substitueix
     les anteriors: s'esborren run_1–run_15 i el magatzem es torna a fer
     només amb run_16.
 [ ] Amb les xifres de run_16, decidir si `too_large` i `mixed_columns`
