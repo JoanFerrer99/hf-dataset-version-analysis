@@ -29,7 +29,7 @@ publiquen models i datasets d'ML. Cada dataset és un **repositori Git** complet
 la documentació i metadades. Com qualsevol repositori Git, té:
 
 - **Commits**: cada pujada de fitxers és un commit, amb data i autor.
-- **Branques** (`branches`): com a mínim `main`; poques en tenen més.
+- **Branques** (`branches`): com a mínim `main`, que és l'única que es mira.
 - **Tags**: etiquetes que el mantenidor posa a un commit concret (p.e.
   `v1.0`). Són l'única manera explícita de marcar una "versió", i molt
   pocs datasets les fan servir.
@@ -218,11 +218,11 @@ Termes que defineix aquest codi:
 | **Fitxer substantiu** | Fitxer amb dades reals, no metadades ni documentació. Es decideix per la ruta i l'extensió (secció 7.3). | funció `is_substantive_path` |
 | **Fitxer de dades tabular** | Fitxer substantiu i tabular (d'un dels formats de `config/formats.toml`). És el que fa elegible un dataset i el que compara el motor. | funció `is_tabular_data_path` |
 | **Commit tabular** | Commit que modifica almenys un fitxer de dades tabular. Cal el clon per saber-ho: sense clon, no compta. | funció `is_tabular_commit` |
-| **Candidat** | Dataset de la mostra amb algun fitxer de dades tabular a la versió actual: l'únic al qual es llisten els commits. Es clona si té com a màxim 500 commits i aquests estan separats per més de 24 hores o té ≥2 tags (secció 7.2). Fins a la decisió T-52, calia també tenir ≥2 tags o ≥2 branques. | funció `classify_dataset` |
-| **Sessió de treball** | Grup de commits tabulars propers en el temps: ordenats per data, en comença una de nova quan dos consecutius estan separats per **més de 24 hores** (`MIN_SUBSTANTIVE_GAP_HOURS`, decisió T-53; fins a `run_15`, 6 hores). Evita comptar com a versions diferents els 5 commits que una eina de pujada fa en 10 minuts. És el mateix llindar que fa servir l'eina de MLEvol, i cada execució el desa a `funnel_summary.json` (`session_gap_hours`). Hi ha una sola implementació, compartida per totes les fases. | agrupat en la funció `cluster_commit_times` |
+| **Candidat** | Dataset de la mostra amb algun fitxer de dades tabular a la versió actual: l'únic al qual es llisten els commits. Es clona si té com a màxim 500 commits i aquests estan separats per més de 24 hores o té ≥2 tags (secció 7.2). | funció `classify_dataset` |
+| **Sessió de treball** | Grup de commits tabulars propers en el temps: ordenats per data, en comença una de nova quan dos consecutius estan separats per **més de 24 hores** (`MIN_SUBSTANTIVE_GAP_HOURS`, decisió T-53). Evita comptar com a versions diferents els 5 commits que una eina de pujada fa en 10 minuts. És el mateix llindar que fa servir l'eina de MLEvol, i cada execució el desa a `funnel_summary.json` (`session_gap_hours`). Hi ha una sola implementació, compartida per totes les fases. | agrupat en la funció `cluster_commit_times` |
 | **Dataset elegible** | Dataset amb ≥2 versions reals, i per tant estudiable: compleix el Criteri A o el B, i les dades tabulars canvien entre dues de les seves versions seguides (secció 7.2, decisió T-56). | definit a la funció `classify_dataset` |
 | **Criteri A** | ≥2 tags i ≥2 commits tabulars. | funció `eligibility_criterion` |
-| **Criteri B** | Commits tabulars de la branca principal repartits en ≥2 sessions. Fins a la decisió T-52, calien també ≥2 branques. | funció `eligibility_criterion` (sessions: `has_time_dispersed_substantive_commits`) |
+| **Criteri B** | Commits tabulars de la branca principal repartits en ≥2 sessions. | funció `eligibility_criterion` (sessions: `has_time_dispersed_substantive_commits`) |
 | **Versió** | Criteri A: cada tag. Criteri B: cada sessió (representada pel seu commit més recent). Només es fan servir les 10 més recents (`MAX_VERSIONS`, decisió T-55). | extracció a `version_extractor.extract_versions_for_dataset` |
 | **Unitat de canvi** | Què es compara a la Fase 2: cada versió contra la següent. Criteri A: cada tag contra el tag següent. Criteri B: el final de cada sessió contra el final de la sessió següent. | funció `version_pairs` |
 | **Fitxer tabular** | D'un dels formats de l'execució (els de `config/formats.toml`, per defecte `.csv`, `.tsv`, `.parquet`, `.jsonl` i `.json`, o els de `--formats`) i que no sigui metadada (carpetes com `meta/` a qualsevol nivell, manifests, índexs...; decisió T-58). L'únic tipus que es descarrega i es compara. Si una versió en té de més d'un format, tots formen el dataset (decisions T-36, T-42 i T-44). | es defineix a la funció `diffengine.datafiles.is_tabular_path` |
@@ -253,7 +253,7 @@ echo "HF_TOKEN=hf_..." > .env          # token de HF amb rol "Read"
 
 python src/run_pipeline.py --sample-size 50 --threads 4 --seed 42 --max-scanned 5000  # prova ràpida
 python src/run_pipeline.py --sample-size 2000 --threads 4 --seed 42                    # execució real
-python src/build_warehouse.py --run-dir data/run_15                                     # afegeix una execució al magatzem (Fase 3)
+python src/build_warehouse.py --run-dir data/run_16                                     # afegeix una execució al magatzem (Fase 3)
 ```
 
 - Cal `git` al sistema (la imatge Docker ja l'inclou).
@@ -291,8 +291,8 @@ docs/               Documentació (ordre de lectura: docs/README.md)
 | `errors.py` | Reintents davant els límits de l'API, classificació dels errors i registre de fallades a `failures.csv`. És una llibreria que es fa servir totes les fases. |
 | `timing.py` | La durada de cada fase (`PhaseClock`, `format_duration`). |
 | `validate_census_income.py` | Valida el motor amb la Taula 1 del paper (Census Income). |
-| `build_warehouse.py` | Fase 3: afegeix una carpeta d'execució al magatzem compartit, `data/warehouse/hf_changes.duckdb` (`--run-dir`), o el torna a fer amb totes (`--rebuild`). |
-| `reprocess_runs.py` | Torna a passar per les Fases 0-2 els elegibles de les execucions antigues, o els que una execució no va acabar (`--unfinished`), en una carpeta nova (T-49). Fa crides a Hugging Face. |
+| `build_warehouse.py` | Fase 3: afegeix una carpeta d'execució al magatzem compartit, `data/warehouse/hf_changes.duckdb` (`--run-dir`), hi afegeix els codis de metadades de l'eina de MLEvol (`--metadata-dir`), o el torna a fer amb tot (`--rebuild`). |
+| `reprocess_runs.py` | Torna a passar per les Fases 0-2 les mostres de les execucions fetes amb un altre criteri d'elegibilitat, cadascuna en una carpeta nova (T-60). Es pot aturar i reprendre. Fa crides a Hugging Face. |
 | `export_star.py` | Copia la capa gold del magatzem a `web/data/` (un DuckDB i un zip de CSV), que és el que es publica (T-50). |
 | `figures/` | Figures de la memòria: un mòdul per figura, que llegeix un mart; `make_all.py` les fa totes a `docs/figures/` |
 | `diffengine/` | El motor: compara dues versions d'un dataset en 5 passos. `engine.py` n'és l'índex. |
@@ -312,7 +312,8 @@ xarxa ni token. `conftest.py` afegeix `src/` al camí d'importació.
 | `test_validate_census_income.py`, `test_census_income_labels.py` | Puntuació contra el paper i transcripció de la Taula 1 (`fixtures/`) |
 | `test_diffengine_regressions.py` | El motor amb casos reals i coneguts, un test per cas |
 | `test_diffengine_datafiles.py`, `test_diffengine_pairs.py`, `test_diffengine_load.py` | Passos 1 i 2 del motor |
-| `test_warehouse_history.py` | El magatzem incremental amb dbt: quina execució guanya, els runs antics, tornar a carregar (T-49) |
+| `test_warehouse_history.py` | El magatzem incremental amb dbt: quina execució guanya, les d'un altre criteri queden fora, tornar a carregar, i els codis de MLEvol se sumen als del motor (T-49, T-60) |
+| `test_reprocess_runs.py` | Quines mostres s'han de refer, amb quins datasets, i com es reprèn una que es va aturar (T-60) |
 | `test_warehouse_metadata_codes.py`, `test_warehouse_seed.py`, `test_warehouse_bands.py` | Els codis de MLEvol i la seva evidència (T-48), la seed i els intervals k-means |
 | `test_ui.py`, `test_export_star.py` | Les quatre pàgines de la interfície (`AppTest`) i el que es publica |
 
@@ -422,17 +423,18 @@ la memòria és O(N): mai es carrega la població. Cal recórrer-la sencera
 **esbiaixa** la mostra (l'API no retorna els datasets en ordre aleatori):
 només per a proves. `--seed` fa el mostreig reproduïble.
 
-**Per què N = 2000** (decisió A-01): amb la proporció observada
-(p ≈ 1.37% en una primera execució de 1000), la mida necessària per a un
-marge d'error E al 95% és n = 1.96²·p·(1-p)/E²:
+**Mida de la mostra** (decisió A-01): cada execució agafa 2.000 datasets.
+Amb la proporció d'elegibles observada (p = 7,14% a `run_16`), la mida
+necessària per a un marge d'error E al 95% és n = 1,96²·p·(1-p)/E²:
 
 | Marge d'error | n necessària |
 |---|---|
-| ±1.0 punts | ~520 |
-| ±0.5 punts | ~2.070 |
-| ±0.3 punts | ~5.730 |
+| ±1,1 punts | ~2.000 (una execució) |
+| ±0,5 punts | ~10.200 |
+| ±0,3 punts | ~28.300 |
 
-Amb 2000, el marge és ±0.51 punts.
+Les execucions s'acumulen al magatzem (secció 10): la mostra és la unió de
+totes, i el marge baixa amb cada una.
 
 ### 7.2 Decidir l'elegibilitat (`classify_dataset`)
 
@@ -442,12 +444,9 @@ car. Si no en passa un, no és elegible, el motiu queda al report
 (`mart_funnel`) compta quants s'aturen a cada filtre (passos 2 a 5).
 
 1. **Quantes marques de versió té?** `list_repo_refs` (una crida a l'API)
-   dona el nombre de tags i de branques, que queden al report. No filtra
-   (decisió T-52): els tags fan falta per al Criteri A, i les branques no
-   intervenen en cap criteri. Només amb `--tags-only` s'atura aquí el
-   dataset que no té ≥2 tags. Fins a T-52 calia tenir ≥2 tags o ≥2
-   branques, i era el filtre que més en descartava: en les 14 execucions,
-   el 98,6% dels classificats.
+   dona el nombre de tags, que fan falta per al Criteri A, i queden al
+   report. No filtra. La mateixa crida dona les branques, que només són una
+   dada del report: no intervenen en cap criteri (decisió T-52).
 2. **La versió actual té dades tabulars?** `read_current_version` (una
    crida a l'API, uns 0,2 s, sense clonar) dona la llista de fitxers. Dels
    `.json` i `.jsonl` se'n mira el principi, per saber si són taules o
@@ -468,8 +467,6 @@ car. Si no en passa un, no és elegible, el motiu queda al report
      (`too_many_commits`). Castaño et al. (2025, §4.2.1) fan el mateix amb
      els models de Hugging Face, per no esbiaixar les distribucions amb
      repositoris d'actualitzacions automàtiques o massives (decisió T-54).
-     Fins a `run_15` es miraven els 50 commits més recents, i no se
-     n'excloïa cap.
    - Amb **menys de 2 commits, o tots dins de 24 hores i menys de 2 tags**
      (`may_have_versions`), cap criteri es pot complir (`one_session`):
      els dos demanen 2 commits tabulars, i el B, dos commits separats per
@@ -486,8 +483,7 @@ car. Si no en passa un, no és elegible, el motiu queda al report
    - **Criteri A**: ≥2 tags i ≥2 commits tabulars; o
    - **Criteri B**: els commits tabulars formen ≥2 sessions (separades
      per més de 24 hores). Els commits són els de la branca principal, i
-     d'aquí surten també les versions de la Fase 1: per això no cal cap
-     branca més (T-52).
+     d'aquí surten també les versions de la Fase 1.
 
    Si no se'n compleix cap, `no_tabular_commits`. El clon es prova 3
    vegades (esperant 15 i 45 s); si falla les 3, el dataset queda com a
@@ -593,8 +589,8 @@ no només l'extensió (decisió T-47):
    grups.
 2. De cada grup es llegeixen els primers 4 KB del primer fitxer, amb una
    petició HTTP Range (`read_prefix`): no es descarrega el fitxer sencer,
-   tampoc si és de LFS. Es miren com a màxim 250 grups per dataset (fins a
-   `run_15`, 20; `nvidia/earth2studio-assets` en té 247).
+   tampoc si és de LFS. Es miren com a màxim 250 grups per dataset
+   (`nvidia/earth2studio-assets` en té 247).
 3. `datafiles.json_prefix_kind` aplica la mateixa regla que el motor (secció
    9.2): només és una taula una llista d'objectes.
 
@@ -668,21 +664,22 @@ títol no diu si el fitxer tocat és tabular.
   per tenir N datasets elegibles, i per tant amb dades tabulars per
   comparar, cal una mostra d'unes N × `attempts_per_eligible`.
 
-Un possible exemple d'execució és el següent:
+L'exemple de `run_16`:
 
 ```
-eligible                                     8
-eligible_proportion                     0.0042   (8/1890)       elegibles / classificats sense error
-eligible_proportion_of_attempts         0.0040   (8/2000)       elegibles / tots els intents
-estimated_eligible_in_scanned_population  4344   (0.0040 × 1.085.939)
-attempts_per_eligible                    250.0   (2000/8)       per a 50 elegibles, ~12.500 intents
+eligible                                   136
+eligible_proportion                     0.0714   (136/1904)     elegibles / classificats sense error
+eligible_proportion_of_attempts         0.0680   (136/2000)     elegibles / tots els intents
+estimated_eligible_in_scanned_population 80457   (0.0680 × 1.183.185)
+attempts_per_eligible                     14.7   (2000/136)     per a 500 elegibles, ~7.400 intents
 ```
 
-Amb tan pocs elegibles, l'estimació té un marge ampli: l'interval de
-confiança del 95% de la proporció (Wilson) va del 0,20% al 0,79%, és a dir,
-entre 127 i 493 intents per elegible. Amb el criteri anterior, que no
-exigia dades tabulars, `run_6` en tenia 11 (181,8 intents per elegible),
-però només 3 tenien algun canvi detectat; a `run_8` en tenen 6 dels 8.
+L'interval de confiança del 95% de la proporció (Wilson) va del 6,07% al
+8,39%.
+
+A les execucions de `reprocess_runs.py` no hi ha mostreig:
+`sampling_method` diu de quina execució és la mostra
+(`same_sample_as_run_<id>`) i `population_scanned` és la d'aquella.
 
 ---
 
@@ -700,7 +697,7 @@ El concepte de versió depèn del criteri d'elegibilitat (decisió T-06):
   commit de l'historial (`git ls-remote` el mostra com a `refs/tags/v0.4`, i
   el commit com a `refs/tags/v0.4^{}`). Si la crida falla, es guarda el del
   tag, que el Hub també sap resoldre en descarregar (decisió T-46).
-- **Criteri B** (la majoria: ~70% dels elegibles no tenen cap tag):
+- **Criteri B** (la majoria: 129 dels 136 elegibles de `run_16`):
   cada sessió és una versió, representada pel seu commit més recent
   (`build_sessions_from_commits`, mateixa funció de sessions que la
   Fase 0). Les sessions es fan amb els commits tabulars que va trobar la
@@ -713,8 +710,8 @@ Aquestes versions són les que compara la Fase 2 (secció 9.1).
 **Com a màxim 10 versions per dataset** (`MAX_VERSIONS`, decisió T-55).
 Ordenades per data, es queden les 10 més recents i es numeren de l'1 al 10
 (`order_versions_by_date`); el log diu quantes se n'han deixat. Les etiquetes
-no canvien (p.e. `session-3` pot ser la versió 1). El 95% dels datasets
-elegibles de `run_10`–`run_15` en tenien 10 o menys, però 2 datasets amb més de
+no canvien (p.e. `session-3` pot ser la versió 1). El límit surt de l'estudi
+previ: el 95% dels elegibles en tenien 10 o menys, però 2 datasets amb més de
 20 aportaven el 40% de les parelles. Les versions trobades abans del límit
 queden al report (`num_versions`). Per canviar-ho, n'hi ha prou amb la
 constant; la Fase 0 hi busca el canvi tabular amb el mateix límit.
@@ -786,7 +783,13 @@ mostra baixaria centenars de GB).
    sense memòria abans, el fill és el primer que s'atura (`oom_score_adj` =
    1000), i la parella també queda com a `memory_error`. El límit és sobre la
    memòria real, no sobre la virtual (`RLIMIT_AS`): el procés aturat en tenia
-   13,6 GB de virtual per 5,6 GB de real. L'estat, amb quants codis té, queda a
+   13,6 GB de virtual per 5,6 GB de real.
+   Perquè el pipeline continuï quan el sistema atura el fill, no ha de córrer
+   dins del grup de processos d'un altre programa: systemd pot tancar el grup
+   sencer (`OOMPolicy=stop`, el cas del terminal de VS Code). Per a una
+   execució llarga, val més un servei propi:
+   `systemd-run --user --unit=<nom> --working-directory="$PWD" -p OOMPolicy=continue -p MemoryMax=4600M -p MemorySwapMax=0 "$PWD/venv/bin/python" src/eligibility_scan.py ...`
+   (`MemoryMax`, una mica per sobre de `--max-memory-mb`). L'estat, amb quants codis té, queda a
    `comparison_status.csv`, també el de les comparacions sense cap codi:
    així es distingeix "sense canvis" de "no s'ha pogut comparar".
 4. Les files de cada dataset s'afegeixen a `change_classification.csv` i a
@@ -910,7 +913,8 @@ rutes relatives a l'arrel; les taules gold porten les dades a dins):
 
 ```bash
 python src/build_warehouse.py --run-dir data/<run_id>           # l'afegeix a data/warehouse/hf_changes.duckdb
-python src/build_warehouse.py --rebuild                         # el torna a fer amb totes les de data/
+python src/build_warehouse.py --metadata-dir data/metadata_<id> # hi afegeix els codis de l'eina de MLEvol
+python src/build_warehouse.py --rebuild                         # el torna a fer amb tot el de data/
 python src/export_star.py                                       # la capa gold, a web/data/ (secció 10.4)
 dbt build --project-dir warehouse --profiles-dir warehouse      # fixture sintètica (la de la CI)
 ```
@@ -921,26 +925,35 @@ dbt build --project-dir warehouse --profiles-dir warehouse      # fixture sintè
   `run_id`); la resta es torna a calcular. El crida `run_pipeline.py`
   després de la Fase 2. Les proves amb `--max-scanned` van a un magatzem a
   part, `data/warehouse/run_<id>.duckdb`.
-- `--rebuild` carrega les execucions amb report per ordre: de cada una,
-  només els models `history`, i les estrelles un cop, amb l'última. S'escriu
-  al costat i substitueix l'anterior en acabar. Les 14 execucions actuals
-  (de run_1 a run_15; run_7 no té report) triguen uns 2 minuts.
+- **La càrrega és incremental.** Una execució nova s'afegeix a les que ja
+  hi ha i no en substitueix cap: la interfície i la pàgina publicada
+  ensenyen sempre la unió de totes.
+- **Un sol criteri d'elegibilitat** (decisió T-60). Només es carreguen
+  execucions amb el criteri actual (`has_current_criterion`: el mateix
+  `session_gap_hours`, `max_commits` i `max_versions` que el codi, que cada
+  execució desa a `funnel_summary.json`). `--run-dir` rebutja les altres, i
+  `--rebuild` les salta. Per aprofitar-ne la mostra, `reprocess_runs.py` hi
+  torna a passar les Fases 0-2 en una carpeta nova.
+- `--metadata-dir` afegeix els codis de metadades i emmagatzematge (C000,
+  C100, C610, C621, C622, C710, C720) d'una carpeta de l'eina de MLEvol
+  (secció 11). Cada codi va a la comparació amb el mateix dataset i els
+  mateixos commits; els codis del motor, les versions i els estats no
+  canvien. El log diu quants codis no troben cap comparació. Si la carpeta
+  porta codis del motor (C2xx-C5xx), es rebutja.
+- `--rebuild` carrega les execucions i les carpetes de MLEvol per ordre: de
+  cada una, només els models `history`, i les estrelles un cop, amb l'última
+  execució. S'escriu al costat i substitueix l'anterior en acabar.
 - Ni un `dbt build --full-refresh` no buida els models `history`
   (`full_refresh: false`): s'hi perdrien les altres execucions. La seed sí
   que es torna a crear a cada build.
-- Variables dbt: `run_dir` (per defecte, `tests/fixtures/run_sample/`),
-  `phases` (si es llegeixen les Fases 1 i 2; `build_warehouse.py` la posa a
-  `false` per a les execucions del motor antic) i `census_dir` (la validació
-  de Census Income, `data/census_income/run_2/`). Variable d'entorn
-  `WAREHOUSE_PATH`: on es desa el `.duckdb` (fora de git).
-- Les execucions antigues posen la mida i l'id al nom del report i del resum
-  (`eligibility_report_2000_1.csv`): les fonts els busquen amb un patró.
-  Fins a run_8, el motiu de rebuig no diu el filtre on s'atura el dataset:
-  es dedueix de les marques de versió (`stg_eligibility_report`).
-- Les columnes que els runs antics no tenen (p.e. `n_files_dropped_*`, les
-  durades, la mida de dades i de metadades o les files i columnes de cada
-  versió) surten buides o a 0: el magatzem es construeix igual, però les
-  mesures noves només les té una execució nova.
+- Variables dbt: `run_dir` (per defecte, `tests/fixtures/run_sample/`) i
+  `census_dir` (la validació de Census Income,
+  `data/census_income/run_2/`). Variable d'entorn `WAREHOUSE_PATH`: on es
+  desa el `.duckdb` (fora de git).
+- **DuckDB és suficient per a aquest volum** (decisió T-60). Simulat amb
+  `run_16` repetida: amb 26.000 datasets i 5.300 versions, el fitxer
+  publicat fa 10 MB, carregar una execució triga 10 s i una consulta, menys
+  de 10 ms; amb 10 vegades més, 43 MB, 16 s i menys de 40 ms.
 
 ### 10.2 Capes
 
@@ -953,14 +966,15 @@ dbt build --project-dir warehouse --profiles-dir warehouse      # fixture sintè
 - **History:** una taula incremental per vista de staging (`hist_runs`,
   `hist_eligibility_report`, `hist_versions`...), amb el `run_id` de cada
   fila. `hist_runs` té una fila per execució carregada, amb el dia
-  (`snapshot_date`) i si se'n van llegir les Fases 1 i 2 (`has_phases`).
+  (`snapshot_date`) i el criteri d'elegibilitat. Les carpetes de MLEvol
+  només tenen files a `hist_change_classification` i `hist_change_evidence`.
 - **Intermediate, la mostra actual:** `int_eligibility_report` té una fila
   per dataset, de l'execució que en sap més: primer les que el van poder
-  classificar i, entre aquestes, la més recent. Un elegible que només surt
-  d'execucions del motor antic no hi és fins que es reprocessa.
-  `int_versions`, `int_change_classification`, `int_comparison_status`,
-  `int_failures` i `int_change_evidence` són les files de l'execució
-  triada per a cada dataset. Tota la resta del magatzem llegeix aquests
+  classificar i, entre aquestes, la més recent.
+  `int_versions`, `int_comparison_status` i `int_failures` són les files de
+  l'execució triada per a cada dataset. `int_change_classification` i
+  `int_change_evidence` hi sumen les de les carpetes de MLEvol (la columna
+  `source` dels codis diu d'on surt cadascun). Tota la resta del magatzem llegeix aquests
   models, no els de staging.
 - **Intermediate, mesures:** `int_version_measures` (una fila per versió, amb les
   mesures i les diferències amb l'anterior), `int_dataset_measures` (una per
@@ -988,8 +1002,7 @@ dbt build --project-dir warehouse --profiles-dir warehouse      # fixture sintè
 | `dim_kind_of_change` | Els 22 codis (els 15 del motor i els 7 de MLEvol), amb el nom i els nivells (seed `warehouse/seeds/taxonomy.csv`). |
 
 - **Gold, marts:** una taula per pregunta (`mart_funnel`, amb una fila per pas de l'embut: mostra,
-  classificats, els cinc filtres de la secció 7.2 i elegibles; els motius de les execucions antigues van al
-  filtre més proper; `mart_change_units`,
+  classificats, els cinc filtres de la secció 7.2 i elegibles; `mart_change_units`,
   `mart_code_frequency`, `mart_change_share`, `mart_changes_by_quarter`,
   `mart_criterion_comparison`, `mart_dataset_profile`,
   `mart_census_validation`, `mart_change_evidence`), i `mart_version_codes` (una fila per versió i
@@ -1013,8 +1026,11 @@ dbt build --project-dir warehouse --profiles-dir warehouse      # fixture sintè
   `tests/test_warehouse_history.py`, la càrrega incremental; i
   `tests/test_run_sample_fixture.py`, que la fixture és el que escriu el
   pipeline.
-- Les files i columnes de cada versió només les tenen les execucions de
-  run_12 en endavant, i la data de creació no es té per a tots els datasets.
+- `assert_one_eligibility_criterion` comprova que totes les execucions
+  carregades tenen el mateix criteri.
+- La data de creació, la llicència i les descàrregues surten del llistat del
+  mostreig. A les mostres refetes amb `reprocess_runs.py` no n'hi ha, i es
+  demanen a cada dataset: els restringits (403) i els esborrats no en tenen.
 
 ### 10.4 Interfície i publicació
 
@@ -1050,10 +1066,9 @@ adreces de les pàgines (`/versions`, `/datasets`, `/explorer`) tornen
 Vercel publica la branca `main`, i cada branca amb push té la seva pàgina de
 prova (*preview*).
 
-Per publicar una execució nova: `build_warehouse.py --run-dir`,
-`export_star.py`, i fer commit de `web/data/`. Les carpetes de l'eina de
-MLEvol s'afegeixen igual; què han de tenir, al `README.md` (secció «Per a
-MLEvol»).
+Per publicar dades noves: `build_warehouse.py --run-dir` (una execució) o
+`--metadata-dir` (els codis de MLEvol), `export_star.py`, i fer commit de
+`web/data/`. La pàgina ensenya tot el que hi ha carregat, no només l'últim.
 
 ---
 
@@ -1065,7 +1080,7 @@ incremental, mai sobreescriu) i hi desa tot:
 | Fitxer | Fase | Contingut |
 |---|---|---|
 | `eligibility_report.csv` | 0 | Una fila per dataset de la mostra: `dataset_id, num_tags, num_branches, num_commits, num_tabular_commits, num_versions, eligible, eligibility_reason, status, error_category, error, num_data_files, tabular_file_share, created_at, license, downloads, num_json_documents, json_documents`. `eligibility_reason` diu el criteri que es compleix o el filtre on s'ha aturat. `status` = `classified`, `access_restricted` (403) o `error`. `num_data_files` i `tabular_file_share` només es tenen per als candidats; `num_commits`, per als que tenen dades tabulars; `num_versions` (les versions trobades, abans del límit de 10), per als que compleixen A o B; `created_at`, `license` i `downloads` (els dels últims 30 dies, el dia de l'execució), per a tota la mostra (secció 7.2). `num_json_documents` i `json_documents`: quants fitxers de la versió actual són documents JSON i els grups de rutes de tots els documents, també els de les versions antigues, units per `;` (secció 7.3); les fases 1 i 2 els llegeixen d'aquí. |
-| `funnel_summary.json` | 0 | Resum de l'embut (secció 7.4): població recorreguda, quants passen cada filtre, elegibles per criteri, inaccessibles, errors, proporcions; el buit entre sessions de l'execució (`session_gap_hours`; les execucions fins a `run_15` no el tenen i van ser de 6 h), el límit de commits (`max_commits`) i el de versions (`max_versions`); i la durada de cada fase (`duration_*_s`, secció 6). |
+| `funnel_summary.json` | 0 | Resum de l'embut (secció 7.4): població recorreguda, quants passen cada filtre, elegibles per criteri, inaccessibles, errors, proporcions; el buit entre sessions de l'execució (`session_gap_hours`), el límit de commits (`max_commits`) i el de versions (`max_versions`); i la durada de cada fase (`duration_*_s`, secció 6). |
 | `versions.csv` | 1 | Una fila per versió: `dataset_id, version_label, version_order, version_source, commit_sha, commit_date, authors, approx_size_bytes, session_commit_count, status, data_size_bytes, metadata_size_bytes, n_data_files, n_metadata_files`. |
 | `change_classification.csv` | 2 | Una fila per parell de versions i codi: `dataset_id, version_from, version_to, code, description`. `version_from`/`version_to` són SHA de commit (els `commit_sha` de `versions.csv`). |
 | `comparison_status.csv` | 2 | Una fila per parell de versions, també sense cap codi: `dataset_id, version_from, version_to, status, n_codes, format_from, format_to, n_files_from, n_files_to, n_files_dropped_from, n_files_dropped_to, n_rows_from, n_rows_to, n_columns_from, n_columns_to, size_bytes`. `status` és l'estat de la comparació (secció 9.1); `n_codes`, quants codis diferents té, que són les seves files a `change_classification.csv`. `format_*` i `n_files_*`: els formats (p.e. `csv+parquet`) i quants fitxers té el dataset a cada versió; `n_files_dropped_*`, quants no s'han llegit perquè no són taules o repetien files d'un altre; `n_rows_*` i `n_columns_*`, la mida del dataset llegit a cada versió (buides si la comparació no l'ha llegit). `size_bytes`: la mida de les dues versions, sumades, que és la que es compara amb `--max-dataset-mb`. |
@@ -1076,10 +1091,15 @@ incremental, mai sobreescriu) i hi desa tot:
 totes les execucions carregades. El construeix `build_warehouse.py` amb dbt
 (secció 10). El que es publica, la capa gold, és a `web/data/`.
 
-Les carpetes que escriu l'eina de MLEvol poden tenir, a més,
-`change_evidence.csv`: una fila per canvi de metadades que ha trobat,
-compti o no (`dataset_id, version_from, version_to, code, elemento,
-description, evidence, file, origin, interes`; decisió T-48).
+**Codis de MLEvol.** L'eina de MLEvol detecta els canvis de metadades i
+d'emmagatzematge de les mateixes parelles de versions. Els seus resultats van
+a una carpeta `data/metadata_<id>/` (decisió T-60), que es carrega amb
+`build_warehouse.py --metadata-dir`:
+
+| Fitxer | Contingut |
+|---|---|
+| `change_classification.csv` | Obligatori. Les mateixes columnes que el de la Fase 2, només amb els codis C000, C100, C610, C621, C622, C710 i C720. `version_from` i `version_to` han de ser els SHA de `comparison_status.csv`: són la llista de parelles que es comparen. |
+| `change_evidence.csv` | Opcional. Una fila per canvi de metadades que ha trobat, compti o no: `dataset_id, version_from, version_to, code, elemento, description, evidence, file, origin, interes` (decisió T-48). |
 
 L'únic número és el de la carpeta: a dins, els noms són fixos. Els scripts
 executats sols (`eligibility_scan.py`, `version_extractor.py`) també creen

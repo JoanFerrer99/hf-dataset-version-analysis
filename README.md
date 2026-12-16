@@ -28,8 +28,7 @@ amb una interfície web.
 Les comparacions que no es fan són, sobretot, datasets de més de 500 MB
 (`too_large`) o amb fitxers de columnes diferents (`mixed_columns`). Els
 codis de metadades i d'emmagatzematge (C000, C100, C6xx, C7xx) els detecta
-l'eina de MLEvol, i el magatzem ja els admet (secció
-[Per a MLEvol](#per-a-mlevol-afegir-els-codis-de-metadades)).
+l'eina de MLEvol, i el magatzem ja els admet.
 
 ## Veure els resultats
 
@@ -133,12 +132,15 @@ local. La resta de serveis (una fase cada un) són a `docker-compose.yml`.
 ## Magatzem, publicació i figures
 
 El magatzem és un sol fitxer, `data/warehouse/hf_changes.duckdb`, amb totes
-les execucions; cada execució nova s'hi afegeix i les anteriors no es tornen
-a llegir (decisió T-49).
+les execucions: cada execució nova s'hi afegeix i no en substitueix cap
+(decisió T-49). Totes han de tenir el mateix criteri d'elegibilitat (decisió
+T-60). Els codis de metadades de l'eina de MLEvol se sumen als del motor; què
+ha de tenir la seva carpeta, a `docs/architecture.md`, secció 11.
 
 ```bash
 python src/build_warehouse.py --run-dir data/run_<id>    # afegeix una execució (dbt build: models i tests)
-python src/build_warehouse.py --rebuild                  # el torna a fer amb totes les de data/ (~2 min)
+python src/build_warehouse.py --metadata-dir data/metadata_<id>  # hi afegeix els codis de l'eina de MLEvol
+python src/build_warehouse.py --rebuild                  # el torna a fer amb tot el de data/
 streamlit run ui/app.py                                  # la interfície sobre aquest magatzem
 python src/export_star.py                                # la capa gold a web/data/ (el que es publica)
 python src/figures/make_all.py                           # figures de la memòria a docs/figures/

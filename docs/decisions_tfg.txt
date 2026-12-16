@@ -2316,7 +2316,7 @@ Estat: Fet (el nom de C100 és pendent del director)
 DECISIÓ T-49: el magatzem s'omple execució a execució
 Data: desembre 2026
 Responsable: Joan
-Estat: Fet
+Estat: Fet; T-60 en canvia el tracte de les execucions antigues i dels codis de MLEvol
 
   MOTIU: cada execució tenia el seu magatzem (`run_<id>.duckdb`), i la
   interfície només en veia una. Per veure-les totes, calia ajuntar-les en
@@ -2430,7 +2430,7 @@ Estat: Fet
 DECISIÓ T-52: el Criteri B no demana branques
 Data: desembre 2026
 Responsable: Joan + Director (el director va preguntar si calien)
-Estat: Fet al codi; pendent d'una execució nova
+Estat: Fet (run_16; T-60 hi torna a passar les mostres anteriors)
 
   MOTIU: el requisit de ≥2 branques venia de la definició inicial (ME2,
   "a partir de les etiquetes i les branques") i feia de primer filtre
@@ -2468,10 +2468,9 @@ Estat: Fet al codi; pendent d'una execució nova
     execució nova (`duration_eligibility_s`).
   - Les execucions fins a run_15 van aturar 22.310 datasets al filtre 1:
     amb el criteri nou, d'aquests no se sap si són elegibles. Barrejar-les
-    amb les noves al magatzem compartit (T-49) dona una proporció
-    d'elegibles que no és la de cap dels dos criteris. Pendent de
-    decidir: reprocessar la Fase 0 d'aquells datasets, o separar les
-    execucions per criteri al magatzem.
+    amb les noves al magatzem compartit (T-49) donaria una proporció
+    d'elegibles que no és la de cap dels dos criteris: per això es tornen
+    a executar totes les mostres (T-60).
   - `bare_clone` no reintenta: amb molts fils, el límit de l'API fa
     fallar els clons, i un clon fallit no compta cap commit (el report no
     ho distingeix de "no hi ha prou commits"). A l'estudi, amb 8 fils, va
@@ -2488,7 +2487,7 @@ Estat: Fet al codi; pendent d'una execució nova
 DECISIÓ T-53: les sessions se separen per més de 24 hores
 Data: desembre 2026
 Responsable: Director
-Estat: Fet al codi; pendent d'una execució nova
+Estat: Fet (run_16; T-60 hi torna a passar les mostres anteriors)
 
   MOTIU: el director va fixar 24 h, i l'eina de MLEvol ja el fa servir
   (amb un pegat en memòria, `aplicar_umbral`): amb 6 h, les versions del
@@ -2726,7 +2725,7 @@ Estat: Fet al codi; pendent de l'execució nova (run_16)
 DECISIÓ T-59: cada parella es compara en un procés fill amb un límit de memòria
 Data: desembre 2026
 Responsable: Joan
-Estat: Fet al codi; pendent de tornar a fer la Fase 2 de run_16
+Estat: Fet; la Fase 2 de run_16 s'ha fet amb --max-memory-mb 4096
 
   MOTIU: la Fase 2 de run_16 es va aturar a les 23:56 del 14/12: el sistema
   es va quedar sense memòria i va matar tot el pipeline (5,6 GB reals),
@@ -2746,7 +2745,11 @@ Estat: Fet al codi; pendent de tornar a fer la Fase 2 de run_16
     0,2 s. Si passa del límit, l'atura: estat nou `memory_error`. Un
     `MemoryError` al fill, o que el sistema l'aturi (SIGKILL), també és
     `memory_error`. El fill té `oom_score_adj` = 1000: si el sistema es
-    queda sense memòria, s'atura el fill i no el pipeline.
+    queda sense memòria, el nucli atura primer el fill. Però systemd pot
+    tancar després tot el grup de processos (`OOMPolicy=stop`): el 15/12
+    va tancar VS Code i el pipeline, que hi corria a dins. Per això les
+    execucions llargues es fan en un servei propi amb
+    `OOMPolicy=continue` (`docs/architecture.md`, secció 9.1).
   - El límit és un paràmetre de l'execució: `--max-memory-mb`, 6.144 MB per
     defecte. El motor, sol, no en té (`None`): es compara al mateix procés.
   - NO `RLIMIT_AS` (memòria virtual): el procés aturat en tenia 13,6 GB de
@@ -2755,13 +2758,21 @@ Estat: Fet al codi; pendent de tornar a fer la Fase 2 de run_16
   - `memory_error` compta com a parella no comparada al magatzem
     (`mart_change_units`, `not_compared`), com `too_large`.
 
-  PENDENT DE DECIDIR: baixar també `--max-dataset-mb` a 250 MB. A run_12
+  ALTERNATIVA DESCARTADA: baixar també `--max-dataset-mb` a 250 MB. A run_12
   i run_13 cap parella `ok` passava de 198 MiB, però a run_10 n'hi ha una
   de 245 MiB i a run_16 (parcial) dues de 254 i 356 MiB
   (`joshmk/dialop-model-generations`, `CATIE-AQ/caption-floschne-xm3600-clean`),
   que passarien a `too_large`. Amb el límit de memòria, el de mida ja no fa
   falta per protegir el pipeline: només és un tall aproximat per no
-  descarregar.
+  descarregar. Tampoc no hauria evitat tots els casos: a run_16, dos
+  parquets de 241 i 246 MiB van passar de 4 GB.
+
+  RUN_16: amb 4.096 MB (l'ordinador, de 15 GB, en tenia uns 4 de
+  disponibles), 8 de les 269 parelles són `memory_error`, de 5 datasets:
+  6 de parquet, 1 de JSON i 1 de CSV, de 241 a 488 MiB. En 4 datasets
+  era l'única mena de resultat. El límit no queda a cap fitxer de
+  l'execució: és aquí. Un parquet va comprimit i pot ocupar més de 16
+  vegades la seva mida; un JSON, unes 9-11.
 
   COST: iniciar un procés fill per parella descarregada (el `forkserver`
   ja té els mòduls carregats) i serialitzar el resultat.
@@ -2769,6 +2780,80 @@ Estat: Fet al codi; pendent de tornar a fer la Fase 2 de run_16
   TESTS: `tests/test_diffengine_memory.py` (processos fills reals: resultat,
   error, límit, `MemoryError`, SIGKILL) i `tests/test_diffengine_pairs.py`
   (`TestMemoryLimit`).
+
+
+DECISIÓ T-60: un sol criteri d'elegibilitat, i les mostres anteriors tornades a executar
+Data: 16 de desembre de 2026
+Responsable: Joan (el criteri, amb el director)
+Estat: Fet al codi; les execucions, en curs
+
+  MOTIU: el magatzem compartit (T-49) suma les mostres de totes les
+  execucions. Les de run_1 a run_15 es van fer amb un criteri que demanava
+  ≥2 branques per al Criteri B, 6 h entre sessions i els últims 50 commits
+  (T-52 a T-57): amb les noves, la proporció d'elegibles no seria la de cap
+  criteri. El criteri oficial és el de run_16.
+
+  DECISIÓ:
+  - Al magatzem només hi ha execucions amb el criteri actual.
+    `build_warehouse.py` compara `session_gap_hours`, `max_commits` i
+    `max_versions` de `funnel_summary.json` amb els del codi: `--run-dir`
+    rebutja les altres i `--rebuild` les salta. Un test de dbt
+    (`assert_one_eligibility_criterion`) ho comprova.
+  - Les 12 mostres aleatòries anteriors (run_1–run_6 i run_8–run_13, 2.000
+    datasets cadascuna) es tornen a passar per les Fases 0-2 amb
+    `reprocess_runs.py`, una carpeta nova per mostra. run_14 i run_15 només
+    repetien datasets de les altres, i run_7 no té report.
+  - Es repeteix tota la mostra, i no només els 129 datasets que eren
+    elegibles: a run_16, només 9 dels 136 elegibles haurien passat el filtre
+    antic de tags i branques. Els datasets surten del `dataset_id` dels
+    reports antics; no cal cap mostreig nou, i la mostra continua sent
+    aleatòria uniforme.
+  - El codi ja no llegeix les execucions antigues: s'han tret els motius de
+    rebuig, els noms de fitxer i les columnes d'abans, la variable `phases`
+    de dbt i `warehouse/empty_phases/`. També `--tags-only`, que permetia
+    executar només amb el Criteri A: amb un magatzem compartit, una
+    execució amb un altre criteri no s'hi podria carregar.
+    `num_branches` es queda al report i a `fact_dataset` com a dada; no
+    intervé en cap criteri.
+  - La càrrega continua sent incremental: una execució nova s'afegeix, i la
+    interfície i la pàgina publicada ensenyen la unió de totes.
+  - Els codis de l'eina de MLEvol se sumen als del motor. Fins ara, de cada
+    dataset només es llegia una execució (T-49): una carpeta de MLEvol amb
+    datasets que ja hi eren n'hauria substituït els codis. Ara van a
+    `data/metadata_<id>/` i es carreguen amb `--metadata-dir`: cada codi
+    s'afegeix a la comparació amb el mateix dataset i els mateixos commits
+    (`int_change_classification`, columna `source`).
+
+  DUCKDB, ES MANTÉ: s'ha valorat si el motor es quedava curt. Simulat amb
+  run_16 repetida, amb la mida que tindrà el magatzem (26.000 datasets,
+  5.300 versions) el fitxer publicat fa 10 MB, carregar una execució triga
+  10 s i una consulta, menys de 10 ms; amb 10 vegades més, 43 MB, 16 s i
+  menys de 40 ms. La part lenta és descarregar i comparar els datasets, que
+  no depèn de la base de dades.
+
+  ALTERNATIVES DESCARTADES:
+  - Postgres o un altre servidor: la pàgina publicada no en té cap
+    (Vercel només serveix fitxers, T-50), i caldria mantenir-lo i donar-hi
+    accés. Amb aquest volum no s'hi guanya res.
+  - Parquet en lloc del fitxer DuckDB: ocupa 5 vegades menys (2 MB), però
+    caldria canviar la connexió de la interfície. És l'opció si el fitxer
+    publicat s'acosta als 100 MB, el límit de GitHub per fitxer.
+  - Refer només els elegibles antics: deixaria fora la majoria dels que ho
+    són amb el criteri actual.
+  - Guardar el criteri com una dimensió i triar-lo a la interfície: dues
+    poblacions amb dues proporcions, per a un criteri que ja no es fa servir.
+
+  RISCOS:
+  - Alguns datasets de les mostres antigues ja no existeixen (404): queden
+    com a error i no compten a la proporció. Entre 3 setmanes i 5 mesos després del
+    mostreig, els que queden poden no ser ben bé una mostra uniforme de la
+    població d'avui: hi falten els que s'han creat després.
+  - Dels restringits (403) de les mostres refetes no se sap la data de
+    creació, la llicència ni les descàrregues, que surten del llistat del
+    mostreig.
+
+  TESTS: `tests/test_reprocess_runs.py`, `tests/test_warehouse_history.py` i
+  `tests/test_run_pipeline.py` (`TestBuildWarehouse`).
 
 
 ================================================================================
@@ -3104,14 +3189,17 @@ PRÒXIMES DECISIONS PENDENTS
     i els 7 de MLEvol, amb els tres nivells (T-48).
 [ ] Nom definitiu de C100 (MLEvol l'anomena *Semantics (Internal)*) —
     pendent del director (T-48).
-[ ] Carregar la carpeta de MLEvol (188 parells) quan Carlos la tingui:
-    els passos són al `README.md`, secció «Per a MLEvol».
+[ ] Carregar la carpeta de MLEvol quan Carlos la tingui, amb
+    `build_warehouse.py --metadata-dir` (T-60). Els 188 parells que té són
+    d'execucions anteriors: els que tinguin els mateixos commits
+    s'aprofiten; per a la resta, cal passar l'eina per les parelles de
+    `comparison_status.csv` de les execucions noves.
 [ ] Tornar a executar `validate_census_income.py` després de T-43 per
     confirmar l'efecte als C5xx (`docs/architecture.md`, secció 14.2).
 [x] Llindar de les sessions a 24 h, el del director i de MLEvol (T-53).
-[ ] Execució nova de 2.000 amb T-52 a T-59 (run_16), que substitueix
-    les anteriors: s'esborren run_1–run_15 i el magatzem es torna a fer
-    només amb run_16.
+[x] Execució nova de 2.000 amb T-52 a T-59: run_16.
+[ ] Tornar a executar les mostres de run_1–run_13 amb el criteri actual
+    (T-60), tornar a fer el magatzem i publicar-lo.
 [ ] Amb les xifres de run_16, decidir si `too_large` i `mixed_columns`
     es preveuen a la Fase 0 (T-56).
 [x] Validar l'extractibilitat mecànica del motor de diffing contra el
