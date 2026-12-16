@@ -2,18 +2,13 @@
 -- `run_timestamp` és l'hora local en què es va escriure, sense zona.
 
 with optional_columns as (
-    -- durades (en segons) que els runs anteriors no tenen: hi queden buides
+    -- durades (en segons) de les fases que no s'han fet o que s'han reprès a part: hi queden buides
     select
         null::double as duration_sampling_s,
         null::double as duration_eligibility_s,
         null::double as duration_versions_s,
         null::double as duration_classification_s,
-        null::double as duration_total_s,
-        null::double as session_gap_hours,
-        null::integer as max_commits,
-        null::integer as max_versions,
-        null::bigint as estimated_eligible_in_scanned_population,
-        null::double as attempts_per_eligible
+        null::double as duration_total_s
     where false
 ),
 

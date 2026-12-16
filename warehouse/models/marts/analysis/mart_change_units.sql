@@ -9,6 +9,7 @@
 --   no_data       una de les versions (o les dues) no té cap fitxer de dades
 --   failed        la Fase 2 va fallar en aquest dataset (failures.csv)
 --   not_run       no hi ha l'estat (p.e. l'execució es va aturar abans)
+-- `n_codes` compta els codis del motor i els de metadades que s'hi hagin afegit (T-60).
 -- Les proporcions es calculen només sobre les unitats `compared`.
 
 with versions as (
@@ -42,7 +43,6 @@ comparisons as (
         version_from,
         version_to,
         status,
-        n_codes,
         format_from,
         format_to,
         n_files_from,
@@ -51,6 +51,12 @@ comparisons as (
         n_files_dropped_to,
         size_bytes
     from {{ ref('int_comparison_status') }}
+),
+
+codes as (
+    select dataset_id, version_from, version_to, count(*) as n_codes
+    from {{ ref('int_change_classification') }}
+    group by dataset_id, version_from, version_to
 ),
 
 failed_datasets as (
@@ -75,13 +81,17 @@ joined as (
         coalesce(comparisons.n_files_dropped_from, 0) as n_files_dropped_from,
         coalesce(comparisons.n_files_dropped_to, 0) as n_files_dropped_to,
         coalesce(comparisons.size_bytes, 0) as size_bytes,
-        coalesce(comparisons.n_codes, 0) as n_codes,
+        coalesce(codes.n_codes, 0) as n_codes,
         failed_datasets.dataset_id is not null as dataset_failed
     from units
     left join comparisons
         on comparisons.dataset_id = units.dataset_id
         and comparisons.version_from = units.version_from
         and comparisons.version_to = units.version_to
+    left join codes
+        on codes.dataset_id = units.dataset_id
+        and codes.version_from = units.version_from
+        and codes.version_to = units.version_to
     left join failed_datasets
         on failed_datasets.dataset_id = units.dataset_id
 ),

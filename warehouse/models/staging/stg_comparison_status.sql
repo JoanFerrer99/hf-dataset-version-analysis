@@ -1,21 +1,7 @@
 -- Fase 2: l'estat de la comparació de cada parell de versions d'un dataset,
 -- també de les que no tenen cap codi.
 
-with optional_columns as (
-    -- columnes que els runs anteriors a T-44 no tenen: hi queden buides
-    select
-        null::varchar as n_files_dropped_from,
-        null::varchar as n_files_dropped_to,
-        null::varchar as n_rows_from,
-        null::varchar as n_rows_to,
-        null::varchar as n_columns_from,
-        null::varchar as n_columns_to
-    where false
-),
-
-comparisons as (
-    select * from optional_columns
-    union all by name
+with comparisons as (
     select * from {{ source('bronze', 'comparison_status') }}
 ),
 

@@ -40,15 +40,13 @@ models:
       - name: exclusion_reason
         description: >
           On s'atura a la Fase 0: `eligible`, el filtre (`no_tabular_files`, `too_many_commits`,
-          `one_session`, `no_tabular_commits`, `no_tabular_change`, i els antics `no_version_marks`
-          i `no_tags`), `restricted` (403) o `error`.
+          `one_session`, `no_tabular_commits`, `no_tabular_change`), `restricted` (403) o `error`.
         data_tests:
           - not_null
           - accepted_values:
               arguments:
                 values: ["eligible", "no_tabular_files", "too_many_commits", "one_session",
-                         "no_tabular_commits", "no_tabular_change", "no_version_marks", "no_tags",
-                         "restricted", "error"]
+                         "no_tabular_commits", "no_tabular_change", "restricted", "error"]
       - name: num_commits
         description: Commits de la branca principal (només candidats; T-54).
       - name: num_versions_found

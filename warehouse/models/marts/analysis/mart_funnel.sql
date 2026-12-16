@@ -3,8 +3,6 @@
 -- per pas. El denominador són els classificats: els inaccessibles i els que
 -- van donar error no se sap si serien elegibles (com `eligible_proportion`).
 -- Les etiquetes són les de la figura de l'embut (`src/figures/funnel.py`).
--- Els motius de les execucions antigues van al pas més proper: el filtre de
--- les marques de versió (fins a T-52) al 3 i el `--tags-only` al 4.
 
 with report as (
     select status, eligibility_outcome
@@ -19,8 +17,8 @@ counts as (
         count(*) filter (where status = 'error') as errors,
         count(*) filter (where eligibility_outcome = 'no_tabular_files') as no_tabular_files,
         count(*) filter (where eligibility_outcome = 'too_many_commits') as too_many_commits,
-        count(*) filter (where eligibility_outcome in ('one_session', 'no_version_marks')) as one_session,
-        count(*) filter (where eligibility_outcome in ('no_tabular_commits', 'no_tags')) as no_tabular_commits,
+        count(*) filter (where eligibility_outcome = 'one_session') as one_session,
+        count(*) filter (where eligibility_outcome = 'no_tabular_commits') as no_tabular_commits,
         count(*) filter (where eligibility_outcome = 'no_tabular_change') as no_tabular_change,
         count(*) filter (where eligibility_outcome = 'A') as criterion_a,
         count(*) filter (where eligibility_outcome = 'B') as criterion_b

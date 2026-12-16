@@ -118,8 +118,6 @@ EXCLUSION = {
     "one_session": "All commits within 24 hours",
     "no_tabular_commits": "Too few tabular commits",
     "no_tabular_change": "Tabular data never changes",
-    "no_version_marks": "Fewer than 2 tags and branches (old runs)",
-    "no_tags": "Fewer than 2 tags (tags only)",
     "restricted": "Restricted (403)",
     "error": "Error",
 }

@@ -410,7 +410,6 @@ class TestEligibilityCriterion:
         one_session = [_FakeCommit("a", created_at=base), _FakeCommit("b", created_at=base - timedelta(minutes=5))]
         assert es.eligibility_criterion(0, two_sessions) == "B"
         assert es.eligibility_criterion(0, one_session) is None
-        assert es.eligibility_criterion(0, two_sessions, tags_only=True) is None
 
     def test_one_tag_and_two_sessions_is_criterion_b(self):
         # Un sol tag no fa el Criteri A, però les sessions sí que fan el B (T-52).
@@ -762,21 +761,8 @@ class _FakeCompletedProcess:
 class TestClassifyDatasetFilters:
     """Els tres filtres de `classify_dataset`, del més barat al més car."""
 
-    def test_tags_only_without_two_tags_nothing_else_is_queried(self, monkeypatch, tmp_path):
-        monkeypatch.setattr(es, "list_repo_refs", lambda **kw: _FakeRefs(tags=["v1"], branches=["main", "dev"]))
-        files_calls = _current_files(monkeypatch, ["data/train.csv"])
-        monkeypatch.setattr(es, "list_repo_commits", lambda **kw: (_ for _ in ()).throw(AssertionError("no")))
-        monkeypatch.setattr(es, "FAILURES_LOG_PATH", str(tmp_path / "failures.csv"))
-
-        result = es.classify_dataset("org/ds", tags_only=True)
-
-        assert result["eligible"] is False
-        assert result["eligibility_reason"] == es.ELIGIBILITY_REASONS["no_tags"]
-        assert files_calls == []
-        assert (result["num_data_files"], result["created_at"], result["downloads"]) == (None, None, None)
-
     def test_a_single_branch_and_no_tags_does_not_stop_the_dataset(self, monkeypatch, tmp_path):
-        # Les branques ja no filtren (T-52): es mira igualment la versió actual i els commits.
+        # Les branques no filtren: es mira igualment la versió actual i els commits.
         monkeypatch.setattr(es, "list_repo_refs", lambda **kw: _FakeRefs(branches=["main"]))
         files_calls = _current_files(monkeypatch, ["data/train.csv"])
         commit_calls = []
@@ -908,52 +894,6 @@ class TestClassifyDatasetResultShape:
         result = es.classify_dataset("org/ds")
 
         assert result["status"] == "classified"
-        assert result["eligible"] is False
-
-    def test_tags_only_still_verifies_substantive_commits_for_criteria_a(self, monkeypatch, tmp_path):
-        # tags_only=True NO evita list_repo_commits: el Criteri A es
-        # verifica amb el mateix rigor que en mode normal.
-        monkeypatch.setattr(es, "list_repo_refs", lambda **kw: _FakeRefs(tags=["v1", "v2"]))
-        monkeypatch.setattr(
-            es, "list_repo_commits",
-            lambda **kw: iter([_FakeCommit("Add new records"), _FakeCommit("Fix labeling errors")]),
-        )
-        _files_by_title(monkeypatch)
-        monkeypatch.setattr(es, "FAILURES_LOG_PATH", str(tmp_path / "failures.csv"))
-
-        result = es.classify_dataset("org/ds", tags_only=True)
-
-        assert result["eligible"] is True
-        assert result["eligibility_reason"] == "Criteri A: tags>=2 i >=2 commits amb dades tabulars"
-
-    def test_tags_only_with_insufficient_substantive_commits_is_not_eligible(self, monkeypatch, tmp_path):
-        # >=2 tags per si sols ja NO n'hi ha prou (a diferència del
-        # comportament antic de "camí ràpid").
-        monkeypatch.setattr(es, "list_repo_refs", lambda **kw: _FakeRefs(tags=["v1", "v2"]))
-        monkeypatch.setattr(
-            es, "list_repo_commits",
-            lambda **kw: iter([_FakeCommit("Update README"), _FakeCommit("Add new records")]),
-        )
-        _files_by_title(monkeypatch)
-        monkeypatch.setattr(es, "FAILURES_LOG_PATH", str(tmp_path / "failures.csv"))
-
-        result = es.classify_dataset("org/ds", tags_only=True)
-
-        assert result["eligible"] is False
-
-    def test_tags_only_never_eligible_via_criteria_b(self, monkeypatch, tmp_path):
-        # tags<2 amb tags_only=True: el Criteri B mai pot aplicar-se en
-        # aquest mode, així que el dataset s'atura al pas 1, tingui les
-        # branques que tingui (list_repo_commits no s'hauria de cridar).
-        monkeypatch.setattr(es, "list_repo_refs", lambda **kw: _FakeRefs(branches=["main", "dev"]))
-        monkeypatch.setattr(
-            es, "list_repo_commits",
-            lambda **kw: (_ for _ in ()).throw(AssertionError("no s'hauria de cridar")),
-        )
-        monkeypatch.setattr(es, "FAILURES_LOG_PATH", str(tmp_path / "failures.csv"))
-
-        result = es.classify_dataset("org/ds", tags_only=True)
-
         assert result["eligible"] is False
 
     def test_status_is_classified_when_ineligible(self, monkeypatch, tmp_path):

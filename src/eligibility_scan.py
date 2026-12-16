@@ -13,7 +13,7 @@ treballa sobre una mostra.
 2. **Elegibilitat** (`classify_dataset`), en quatre filtres, del més barat al
    més car; un dataset que no passa un filtre ja no arriba al següent. Abans,
    una crida a l'API (`list_repo_refs`) compta els tags, que fan falta per al
-   Criteri A, i les branques, que queden al report; no filtra (decisió T-52).
+   Criteri A. També compta les branques, que només són una dada del report.
    1. La versió actual té algun fitxer de dades tabular? Una crida a l'API
       (`read_current_version`) que dona la llista de fitxers, sense clonar
       res. Dels `.json` i `.jsonl` se'n llegeix el principi
@@ -30,8 +30,7 @@ treballa sobre una mostra.
       - Criteri A: >=2 tags i >=2 commits que toquen dades tabulars; o
       - Criteri B: commits que toquen dades tabulars repartits en >=2
         sessions de treball (separades per més de 24 hores), a la branca
-        principal. No cal cap branca més: les versions surten de les
-        sessions de `main`.
+        principal.
       Per saber quins fitxers toca cada commit es fa un clon de git sense
       contingut, amb tot l'historial (`bare_clone`), i `git show` en local,
       sense crides a l'API.
@@ -59,7 +58,7 @@ Detall: `docs/architecture.md`, seccions 7 i 9.
 Ús:
   python eligibility_scan.py --sample-size 2000 --threads 4 --seed 42
   python eligibility_scan.py --sample-size 200 --max-scanned 5000  # prova ràpida, esbiaixada
-  python eligibility_scan.py --classify-versions ../data/run_8/versions.csv
+  python eligibility_scan.py --classify-versions ../data/run_16/versions.csv
   python eligibility_scan.py --classify-versions ../data/run_16/versions.csv --resume  # Fase 2 aturada a mitges
 
 Output (cada execució en una carpeta nova, `data/run_<id>/`):
@@ -133,13 +132,13 @@ SUBSTANTIVE_DATA_EXTENSIONS = (
     ".png", ".jpg", ".jpeg", ".webp", ".tiff", ".bmp",
 )
 
-# Buit entre sessions (decisió T-53): 24 h, el valor del director i de l'eina de MLEvol. Fins a run_15, 6 h.
+# Buit entre sessions (decisió T-53): 24 h, el valor del director i de l'eina de MLEvol.
 MIN_SUBSTANTIVE_GAP_HOURS = 24.0
 # Commits de `main` (decisió T-54): amb més, el dataset queda fora, com fan Castaño et al. (2025, §4.2.1) amb els
-# models. Fins a run_15 es miraven els últims 50 i no se n'excloïa cap.
+# models.
 MAX_COMMITS = 500
 INTERNAL_FIELDS = ("tabular_commits",)
-MAX_JSON_PROBES = 250  # grups de JSON que es miren per dataset (`json_documents`); fins a run_15, 20
+MAX_JSON_PROBES = 250  # grups de JSON que es miren per dataset (`json_documents`)
 # Versions per dataset (decisió T-55): les més recents. La Fase 0 hi busca un canvi tabular, la Fase 1 les escriu
 # i la Fase 2 en compara les parelles seguides.
 MAX_VERSIONS = 10
@@ -155,15 +154,13 @@ DEFAULT_MAX_MEMORY_MB = 6144
 ELIGIBILITY_REASONS = {
     "A": "Criteri A: tags>=2 i >=2 commits amb dades tabulars",
     "B": f"Criteri B: commits amb dades tabulars en >=2 sessions (separades >{MIN_SUBSTANTIVE_GAP_HOURS}h)",
-    # El filtre de les marques de versió fins a T-52: ja no s'escriu, però és el de les execucions anteriors.
-    "no_version_marks": "no elegible: menys de 2 tags i menys de 2 branques",
-    "no_tags": "no elegible: menys de 2 tags (--tags-only, només el Criteri A)",
     "no_tabular_files": "no elegible: cap fitxer de dades tabular a la versió actual",
     "too_many_commits": f"no elegible: més de {MAX_COMMITS} commits",
     "one_session": f"no elegible: menys de 2 commits, o tots dins de {MIN_SUBSTANTIVE_GAP_HOURS:g}h i menys de 2 tags",
     "no_tabular_commits": "no elegible: no hi ha prou commits amb dades tabulars",
     "no_tabular_change": "no elegible: les dades tabulars no canvien entre dues versions seguides",
 }
+SAMPLING_METHOD = "reservoir_sampling_R_Vitter_uniform_no_bias"
 GIT_CLONE_TIMEOUT_S = 60
 GIT_SHOW_TIMEOUT_S = 10
 CLONE_RETRY_WAITS_S = (15, 45)  # esperes abans del 2n i del 3r intent de clonar
@@ -372,14 +369,14 @@ def reservoir_sample_dataset_ids(
     log.info(f"Escaneig completat: {n_seen} datasets vistos, {len(reservoir)} a la mostra.")
     return reservoir, n_seen
 
-def classify_dataset(dataset_id: str, tags_only: bool = False, metadata: dict | None = None) -> dict:
+def classify_dataset(dataset_id: str, metadata: dict | None = None) -> dict:
     """
     Decideix si un dataset és elegible (Fase 0).
 
     Passos, del més barat al més car (si un falla, el dataset no és elegible i
     no es fa cap pas més):
-      1. `list_repo_refs`: quants tags i branques té. No filtra: els tags fan falta per al Criteri A,
-         i les branques només queden al report. Amb `tags_only`, sense 2 tags s'atura aquí.
+      1. `list_repo_refs`: quants tags té, que fan falta per al Criteri A. No filtra. Les branques que
+         dona la mateixa crida només queden al report.
       2. `read_current_version`: la versió actual ha de tenir algun fitxer de
          dades tabular (`tabular_file_share` > 0). Abans, `json_documents`
          mira el principi dels JSON: els documents no són dades, ni aquí ni
@@ -404,7 +401,6 @@ def classify_dataset(dataset_id: str, tags_only: bool = False, metadata: dict | 
          dataset.
 
     :param dataset_id: dataset (`owner/name`).
-    :param tags_only: només permet el Criteri A.
     :param metadata: les metadades del llistat (`listing_metadata`). Si es
         donen, són les del report per a tota la mostra; si no, es prenen de
         `dataset_info` al pas 2, només per als candidats.
@@ -434,17 +430,13 @@ def classify_dataset(dataset_id: str, tags_only: bool = False, metadata: dict | 
     }
 
     try:
+        # Pas 1: els tags, per al Criteri A.
         refs = errors.with_retry(
             list_repo_refs, repo_id=dataset_id, repo_type="dataset", token=HF_TOKEN,
             **RETRY_CONFIG,
         )
         n_tags, n_branches = len(refs.tags or []), len(refs.branches or [])
         result["num_tags"], result["num_branches"] = n_tags, n_branches
-
-        # Pas 1: les branques no filtren (T-52). Només amb `tags_only` cal tenir 2 tags.
-        if tags_only and n_tags < 2:
-            result["eligibility_reason"] = ELIGIBILITY_REASONS["no_tags"]
-            return result
 
         # Pas 2: quins fitxers té la versió actual i quina part de les dades és tabular, més les
         # metadades del dataset. Sense cap fitxer de dades tabular, no cal llistar els commits ni clonar.
@@ -478,7 +470,7 @@ def classify_dataset(dataset_id: str, tags_only: bool = False, metadata: dict | 
         with bare_clone(dataset_id, depth=len(commits) + 1) as clone_dir:
             tabular = find_tabular_commits(commits, clone_dir, documents)
             result["num_tabular_commits"] = len(tabular)
-            criterion = eligibility_criterion(n_tags, tabular, tags_only)
+            criterion = eligibility_criterion(n_tags, tabular)
             if criterion is None:
                 result["eligibility_reason"] = ELIGIBILITY_REASONS["no_tabular_commits"]
                 return result
@@ -678,7 +670,7 @@ def read_current_version(dataset_id: str) -> tuple[list[str], dict]:
     """
     Fitxers i metadades de la versió actual del repositori, amb una sola
     crida a l'API (`dataset_info`), sense clonar res. Dona la mateixa llista
-    de fitxers que el clon (comprovat amb els 29 candidats de `run_8`) i
+    de fitxers que el clon i
     triga uns 0,2 s.
 
     :param dataset_id: dataset (`owner/name`).
@@ -890,22 +882,19 @@ def find_tabular_commits(commits: list, clone_dir: str | None, documents: frozen
     return [commit for commit in commits if is_tabular_commit(commit, clone_dir, documents)]
 
 
-def eligibility_criterion(n_tags: int, tabular_commits: list, tags_only: bool = False) -> str | None:
+def eligibility_criterion(n_tags: int, tabular_commits: list) -> str | None:
     """
-    Aplica els dos criteris d'elegibilitat, per ordre. El Criteri B no demana
-    branques (decisió T-52): les seves versions són les sessions de la branca
-    principal.
+    Aplica els dos criteris d'elegibilitat, per ordre: les versions són els
+    tags (Criteri A) o, si no n'hi ha prou, les sessions de commits de la
+    branca principal (Criteri B).
 
     :param n_tags: nombre de tags del repositori.
     :param tabular_commits: commits que toquen dades tabulars.
-    :param tags_only: només permet el Criteri A.
     :return: `"A"`, `"B"` o `None` (no elegible).
     """
     if n_tags >= 2 and len(tabular_commits) >= 2:
         return "A"
-    if not tags_only and has_time_dispersed_substantive_commits(
-        [getattr(c, "created_at", None) for c in tabular_commits]
-    ):
+    if has_time_dispersed_substantive_commits([getattr(c, "created_at", None) for c in tabular_commits]):
         return "B"
     return None
 
@@ -1137,12 +1126,12 @@ def classify_dataset_safe(args: tuple) -> dict | None:
     `classify_dataset` per al pool de threads: captura qualsevol excepció
     no prevista perquè no aturi el pool.
 
-    :param args: `(idx, dataset_id, tags_only)` o `(idx, dataset_id, tags_only, metadades del llistat)`.
+    :param args: `(idx, dataset_id)` o `(idx, dataset_id, metadades del llistat)`.
     :return: la fila, o `None` si hi ha hagut una excepció inesperada.
     """
-    idx, dataset_id, tags_only, *rest = args
+    idx, dataset_id, *rest = args
     try:
-        return classify_dataset(dataset_id, tags_only=tags_only, metadata=rest[0] if rest else None)
+        return classify_dataset(dataset_id, metadata=rest[0] if rest else None)
     except Exception as exc:
         log.warning(f"[{idx}] Error inesperat classificant {dataset_id}: {exc}")
         return None
@@ -1237,8 +1226,8 @@ def use_run_dir(run_dir: str) -> str:
     return run_dir
 
 
-def write_results(rows: list[dict], total_scanned: int,
-                  durations: dict[str, float] | None = None) -> tuple[str, str, dict]:
+def write_results(rows: list[dict], total_scanned: int, durations: dict[str, float] | None = None,
+                  sampling_method: str = SAMPLING_METHOD) -> tuple[str, str, dict]:
     """
     Escriu a `OUTPUT_DIR` el report per dataset (`eligibility_report.csv`,
     sense els camps interns) i el resum de l'embut (`funnel_summary.json`),
@@ -1249,6 +1238,7 @@ def write_results(rows: list[dict], total_scanned: int,
     :param total_scanned: mida de la població recorreguda.
     :param durations: durada de cada pas de la Fase 0, en segons (p.e.
         `{"sampling": 61.2, "eligibility": 1803.4}`); al JSON, `duration_<pas>_s`.
+    :param sampling_method: d'on surt la mostra.
     :return: `(csv_path, json_path, summary)`.
     """
     df = pd.DataFrame(rows)
@@ -1272,7 +1262,7 @@ def write_results(rows: list[dict], total_scanned: int,
 
     summary = {
         "timestamp": datetime.now().isoformat(),
-        "sampling_method": "reservoir_sampling_R_Vitter_uniform_no_bias",
+        "sampling_method": sampling_method,
         "sample_size": total,
         "population_scanned": total_scanned,
         "eligible_Criteri_A": int(df["eligibility_reason"].str.startswith("Criteri A").sum()),
@@ -1295,8 +1285,31 @@ def write_results(rows: list[dict], total_scanned: int,
 # Orquestrador — Mode mostreig
 # ---------------------------------------------------------------------------
 
+def classify_sample(entries: list[tuple[str, dict | None]], num_threads: int) -> list[dict]:
+    """
+    Classifica els datasets d'una mostra en paral·lel (`classify_dataset`).
+
+    :param entries: `(dataset_id, metadades del llistat)`; sense metadades, `None`.
+    :param num_threads: threads.
+    :return: una fila per dataset, en l'ordre en què s'acaben.
+    """
+    rows: list[dict] = []
+    with ThreadPoolExecutor(max_workers=num_threads) as executor:
+        futures = [executor.submit(classify_dataset_safe, (i, dataset_id, metadata))
+                   for i, (dataset_id, metadata) in enumerate(entries)]
+        with tqdm(total=len(futures), desc="Classificant datasets", unit=" ds") as pbar:
+            for future in as_completed(futures):
+                result = future.result()
+                if result is not None:
+                    rows.append(result)
+                pbar.update(1)
+                pbar.set_postfix({"elegibles": sum(1 for r in rows if r["eligible"])})
+    log.info(f"Classificació completada: {len(rows)} datasets processats.")
+    return rows
+
+
 def run_sampling(
-    sample_size: int, max_scanned: int | None, num_threads: int, tags_only: bool = False
+    sample_size: int, max_scanned: int | None, num_threads: int
 ) -> tuple[str, str, dict, dict[str, list]]:
     """
     Fase 0 completa: mostreig, classificació d'elegibilitat en paral·lel i
@@ -1305,7 +1318,6 @@ def run_sampling(
     :param sample_size: mida de la mostra.
     :param max_scanned: límit de població a recórrer (proves).
     :param num_threads: threads per a la classificació.
-    :param tags_only: es passa a `classify_dataset`.
     :return: `(csv_path, json_path, summary)` de `write_results`, més els
         commits tabulars de cada elegible (`dataset_id -> commits`), per a la Fase 1.
     """
@@ -1317,22 +1329,10 @@ def run_sampling(
         )
     log.info(f"Mostra obtinguda: {len(sample)} datasets de {total_scanned} escanejats.")
 
-    log.info(f"FASE 2: Classificant elegibilitat ({num_threads} threads, tags_only={tags_only})...")
+    log.info(f"FASE 2: Classificant elegibilitat ({num_threads} threads)...")
     entries = [entry if isinstance(entry, tuple) else (entry, None) for entry in sample]
-    indexed = [(i, ds_id, tags_only, metadata) for i, (ds_id, metadata) in enumerate(entries)]
-    rows: list[dict] = []
-
-    with clock.phase("Elegibilitat"), ThreadPoolExecutor(max_workers=num_threads) as executor:
-        futures = {executor.submit(classify_dataset_safe, item): item for item in indexed}
-        with tqdm(total=len(indexed), desc="Classificant datasets", unit=" ds") as pbar:
-            for future in as_completed(futures):
-                result = future.result()
-                if result is not None:
-                    rows.append(result)
-                pbar.update(1)
-                pbar.set_postfix({"elegibles": sum(1 for r in rows if r["eligible"])})
-
-    log.info(f"Classificació completada: {len(rows)} datasets processats.")
+    with clock.phase("Elegibilitat"):
+        rows = classify_sample(entries, num_threads)
 
     log.info("FASE 3: Escrivint resultats...")
     csv_path, json_path, summary = write_results(
@@ -1529,7 +1529,7 @@ def parse_args() -> argparse.Namespace:
         help=(
             "Classifica els canvis (C210-C530) entre versions consecutives "
             "d'aquest versions.csv (Fase 1) EN LLOC de fer un mostreig nou -- "
-            "ignora --sample-size/--max-scanned/--threads/--seed/--tags-only. "
+            "ignora --sample-size/--max-scanned/--threads/--seed. "
             "Útil per reclassificar les versions d'un run previ sense tornar a "
             "mostrejar; per encadenar mostreig+extracció+classificació en una "
             "sola execució, useu src/run_pipeline.py en lloc d'aquest flag."
@@ -1568,21 +1568,13 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--formats", type=format_list, default=None, metavar="F1,F2,...", help=FORMATS_HELP)
     parser.add_argument(
-        "--tags-only", action="store_true",
-        help=(
-            "Nomes permet elegibilitat via Criteri A (tags); el Criteri B mai "
-            "s'avalua. Els datasets amb menys de 2 tags s'aturen al primer pas. "
-            "Segueix verificant els commits substantius del Criteri A."
-        ),
-    )
-    parser.add_argument(
         "--sample-size", "-n",
         type=int,
         default=2000,
         help=(
             "Nombre de datasets a incloure a la mostra final (reservoir size). "
-            "Per defecte 2000: marge d'error ±0.51pp a 95%% de confiança, "
-            "assumint p=0.0137 (proporció real observada, vegeu README)."
+            "Per defecte 2000: marge d'error ±1.1pp a 95%% de confiança, "
+            "amb la proporció d'elegibles observada a run_16 (p=0.071)."
         ),
     )
     parser.add_argument(
@@ -1664,5 +1656,4 @@ if __name__ == "__main__":
             sample_size=args.sample_size,
             max_scanned=args.max_scanned,
             num_threads=args.threads,
-            tags_only=args.tags_only,
         )

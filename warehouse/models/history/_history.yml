@@ -8,18 +8,22 @@ models:
       altres. `src/build_warehouse.py --rebuild` el torna a fer des de zero.
     columns:
       - name: run_id
-        description: Nom de la carpeta (p.e. `run_13`).
+        description: Nom de la carpeta (p.e. `run_16`).
         data_tests:
           - unique
           - not_null
-      - name: has_phases
-        description: Si se n'han llegit les Fases 1 i 2 (motor actual) o només la mostra.
+      - name: session_gap_hours
+        description: Buit mínim entre sessions, en hores (T-53).
         data_tests:
           - not_null
       - name: max_commits
-        description: >
-          Límits de la Fase 0 a l'execució: commits (T-54), versions (`max_versions`, T-55) i buit
-          entre sessions (`session_gap_hours`, T-53). Buits a les execucions que no els escrivien.
+        description: Commits a partir dels quals un dataset queda fora (T-54).
+        data_tests:
+          - not_null
+      - name: max_versions
+        description: Versions més recents que es comparen per dataset (T-55).
+        data_tests:
+          - not_null
 
   - name: hist_eligibility_report
     description: El report de la Fase 0 de cada execució carregada, una fila per execució i dataset.
@@ -46,14 +50,13 @@ models:
                 field: run_id
 
   - name: hist_change_classification
-    description: Els codis de la Fase 2 de cada execució carregada.
+    description: >
+      Els codis de la Fase 2 de cada execució carregada, i els de les carpetes de l'eina de MLEvol,
+      que no són execucions i no surten a `hist_runs` (T-60).
     columns:
       - name: run_id
         data_tests:
-          - relationships:
-              arguments:
-                to: ref('hist_runs')
-                field: run_id
+          - not_null
 
   - name: hist_comparison_status
     description: Els estats de la Fase 2 de cada execució carregada.

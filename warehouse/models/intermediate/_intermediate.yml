@@ -4,8 +4,7 @@ models:
   - name: int_eligibility_report
     description: >
       La mostra actual, una fila per dataset: la de l'execució que en sap més
-      (classificada i, després, la més recent). Sense els elegibles de les
-      execucions del motor antic, pendents de reprocessar (T-49).
+      (classificada i, després, la més recent; T-49).
     columns:
       - name: dataset_id
         data_tests:
@@ -33,11 +32,20 @@ models:
                 field: dataset_id
 
   - name: int_change_classification
-    description: Els codis dels elegibles, de l'execució triada.
+    description: >
+      Els codis dels elegibles: els del motor, de l'execució triada, i els de metadades i
+      emmagatzematge que hi afegeix l'eina de MLEvol (T-60).
     data_tests:
       - unique_combination:
           arguments:
             columns: [dataset_id, version_from, version_to, code]
+    columns:
+      - name: source
+        description: "`run` (la carpeta de l'execució) o `metadata` (una carpeta de l'eina de MLEvol)."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["run", "metadata"]
 
   - name: int_comparison_status
     description: Els estats de les comparacions dels elegibles, de l'execució triada.
@@ -47,7 +55,7 @@ models:
             columns: [dataset_id, version_from, version_to]
 
   - name: int_change_evidence
-    description: La procedència dels codis de metadades dels elegibles, de l'execució triada (T-48).
+    description: La procedència dels codis de metadades dels elegibles (T-48), també els que s'hi afegeixen a part.
 
   - name: int_failures
     description: Les fallades de l'execució triada per a cada dataset.

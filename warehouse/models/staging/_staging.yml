@@ -18,14 +18,13 @@ models:
       - name: eligibility_outcome
         description: >
           El motiu com a codi: `A`, `B`, o el filtre on s'atura (`no_tabular_files`,
-          `too_many_commits`, `one_session`, `no_tabular_commits`, `no_tabular_change`; `no_tags`
-          amb `--tags-only`; `no_version_marks`, el filtre de les marques de versió fins a T-52).
+          `too_many_commits`, `one_session`, `no_tabular_commits`, `no_tabular_change`).
           Buit si no s'ha pogut classificar.
         data_tests:
           - accepted_values:
               arguments:
-                values: ["A", "B", "no_version_marks", "no_tags", "no_tabular_files", "too_many_commits",
-                         "one_session", "no_tabular_commits", "no_tabular_change"]
+                values: ["A", "B", "no_tabular_files", "too_many_commits", "one_session",
+                         "no_tabular_commits", "no_tabular_change"]
           - not_null:
               config:
                 where: "status = 'classified'"
@@ -62,11 +61,11 @@ models:
         data_tests:
           - not_null
       - name: session_gap_hours
-        description: Buit mínim entre sessions, en hores (T-53). Buit fins a run_15.
+        description: Buit mínim entre sessions, en hores (T-53).
       - name: max_commits
-        description: Commits a partir dels quals el dataset queda fora (T-54). Buit fins a run_15.
+        description: Commits a partir dels quals el dataset queda fora (T-54).
       - name: max_versions
-        description: Versions més recents que es comparen per dataset (T-55). Buit fins a run_15.
+        description: Versions més recents que es comparen per dataset (T-55).
       - name: duration_sampling_s
         description: >
           Segons del mostreig (Fase 0). També `duration_eligibility_s`

@@ -12,13 +12,13 @@ mostra de tota la població: va a un magatzem a part.
 Ús:
   python run_pipeline.py --sample-size 50 --threads 4 --seed 42 --max-scanned 5000  # prova ràpida
   python run_pipeline.py --sample-size 2000 --threads 4 --seed 42                    # execució principal
-  python run_pipeline.py --input-csv ../data/run_8/eligibility_report.csv            # salta la Fase 0, reutilitza un CSV existent
+  python run_pipeline.py --input-csv ../data/run_16/eligibility_report.csv           # salta la Fase 0, reutilitza un CSV existent
   python run_pipeline.py --sample-size 2000 --skip-classification                    # només Fases 0 i 1
   python run_pipeline.py --sample-size 2000 --skip-warehouse                         # sense Fase 3
   python run_pipeline.py --sample-size 2000 --max-dataset-mb 1000                    # datasets de fins a 1 GB
   python run_pipeline.py --sample-size 2000 --min-distribution-distance 0.2          # C530 amb canvis més grans
   python run_pipeline.py --sample-size 2000 --formats json,csv                       # només JSON i CSV
-  python eligibility_scan.py --classify-versions ../data/run_8/versions.csv          # només Fase 2
+  python eligibility_scan.py --classify-versions ../data/run_16/versions.csv         # només Fase 2
 
 Output: tot dins d'una carpeta nova, `data/run_<id>/` (mai sobreescriu):
   eligibility_report.csv, funnel_summary.json (Fase 0)
@@ -83,7 +83,6 @@ def run_full_pipeline(
     sample_size: int,
     max_scanned: int | None,
     num_threads: int,
-    tags_only: bool,
     input_csv: str | None,
     skip_version_extraction: bool,
     skip_classification: bool,
@@ -98,7 +97,7 @@ def run_full_pipeline(
     Executa Fase 0 -> 1 -> 2 -> 3 dins d'una carpeta `run_<id>` nova
     (`es.new_run_dir`).
 
-    :param sample_size, max_scanned, num_threads, tags_only: per a la Fase 0.
+    :param sample_size, max_scanned, num_threads: per a la Fase 0.
     :param input_csv: si es dona, salta la Fase 0 i usa aquest CSV.
     :param skip_version_extraction: omet la Fase 1 i, per tant, la 2.
     :param skip_classification: omet la Fase 2.
@@ -140,7 +139,7 @@ def run_full_pipeline(
     else:
         with clock.phase(PHASES["phase_0"]):
             eligibility_csv, funnel_summary_json, summary, tabular_commits = es.run_sampling(
-                sample_size=sample_size, max_scanned=max_scanned, num_threads=num_threads, tags_only=tags_only,
+                sample_size=sample_size, max_scanned=max_scanned, num_threads=num_threads,
             )
         eligible = summary["eligible"]
         generated_files[PHASES["phase_0"]] += [eligibility_csv, funnel_summary_json]
@@ -218,7 +217,7 @@ def parse_args() -> argparse.Namespace:
         help=(
             "Salta la Fase 0 (mostreig i elegibilitat) i reutilitza aquest CSV "
             "(eligibility_report_*.csv) per a la Fases 1 i 2 -- ignora "
-            "--sample-size/--max-scanned/--threads/--seed/--tags-only."
+            "--sample-size/--max-scanned/--threads/--seed."
         ),
     )
     parser.add_argument(
@@ -260,10 +259,6 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--formats", type=es.format_list, default=None, metavar="F1,F2,...",
                         help="Es passa a les Fases 0, 1 i 2. " + es.FORMATS_HELP)
-    parser.add_argument(
-        "--tags-only", action="store_true",
-        help="Es passa a la Fase 0 (vegeu eligibility_scan.py --tags-only).",
-    )
     parser.add_argument(
         "--sample-size", "-n", type=int, default=2000,
         help="Mida de la mostra per a la Fase 0 (ignorat amb --input-csv).",
@@ -319,7 +314,6 @@ if __name__ == "__main__":
         sample_size=args.sample_size,
         max_scanned=args.max_scanned,
         num_threads=args.threads,
-        tags_only=args.tags_only,
         input_csv=args.input_csv,
         skip_version_extraction=args.skip_version_extraction,
         skip_classification=args.skip_classification,
