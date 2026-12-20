@@ -147,7 +147,9 @@ def _has_removal_rule(ctx: Context, cols: list[str], removed: np.ndarray, kept: 
     Entrena un arbre de decisió de profunditat 2 que separi les files eliminades
     de les conservades. Si l'encerta gairebé sempre, la regla explica l'eliminació.
     Amb més de `max_rule_rows` files conservades, s'entrena amb una mostra
-    d'aquestes, i cada fila de la mostra pesa per les que representa.
+    d'aquestes, i cada fila de la mostra pesa per les que representa. L'arbre
+    treballa en `float32`: els infinits i els valors més grans es limiten al
+    màxim de `float32`.
 
     :param ctx: context de la comparació: les dues taules, els aparellaments i els llindars.
     :param cols: columnes que pot fer servir la regla.
@@ -165,10 +167,12 @@ def _has_removal_rule(ctx: Context, cols: list[str], removed: np.ndarray, kept: 
     weight = np.where(y == 1, 1.0, len(kept) / len(sample))
 
     df = ctx.old.values[cols]
+    limit = float(np.finfo(np.float32).max)
     feats = []
     for c in cols:
         if ctx.old.columns[c].kind == NUMERIC:
-            feats.append(df[c].iloc[idx].fillna(df[c].median()).rename(c))
+            x = df[c].astype(float).clip(-limit, limit)
+            feats.append(x.iloc[idx].fillna(x.median()).rename(c))
         elif ctx.old.columns[c].kind != TEXT:
             # Un predicat només pot fer servir valors de les files eliminades: els 20 més freqüents.
             values = df[c].iloc[idx].fillna(NULL_TOKEN)
