@@ -19,7 +19,7 @@ l'eina de MLEvol, en una carpeta a part (`data/metadata_<id>/`, amb
 als codis de les comparacions que ja hi ha al magatzem, sense substituir-los.
 
 Ús:
-  python build_warehouse.py --run-dir ../data/run_16            # afegeix una execució
+  python build_warehouse.py --run-dir ../data/run_1            # afegeix una execució
   python build_warehouse.py --metadata-dir ../data/metadata_1   # afegeix els codis de MLEvol
   python build_warehouse.py --rebuild                           # el torna a fer amb tot el de data/
 

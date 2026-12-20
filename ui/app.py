@@ -7,7 +7,7 @@ triada a Python. Sota, la capçalera de la pàgina.
 
 Ús (des de l'arrel del repositori):
   streamlit run ui/app.py                                              # totes les execucions
-  WAREHOUSE_PATH=data/warehouse/run_16.duckdb streamlit run ui/app.py  # una de sola
+  WAREHOUSE_PATH=data/warehouse/run_1.duckdb streamlit run ui/app.py  # una de sola
 """
 
 import streamlit as st

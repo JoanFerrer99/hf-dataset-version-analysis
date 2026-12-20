@@ -54,8 +54,8 @@ Detall: `docs/architecture.md`, seccions 7 i 9.
 Ús:
   python eligibility_scan.py --sample-size 2000 --threads 4 --seed 42
   python eligibility_scan.py --sample-size 200 --max-scanned 5000  # prova ràpida, esbiaixada
-  python eligibility_scan.py --classify-versions ../data/run_16/versions.csv
-  python eligibility_scan.py --classify-versions ../data/run_16/versions.csv --resume  # Fase 2 aturada a mitges
+  python eligibility_scan.py --classify-versions ../data/run_1/versions.csv
+  python eligibility_scan.py --classify-versions ../data/run_1/versions.csv --resume  # Fase 2 aturada a mitges
 
 Output (cada execució en una carpeta nova, `data/run_<id>/`):
   eligibility_report.csv, funnel_summary.json   (mostreig)
@@ -1539,7 +1539,7 @@ def parse_args() -> argparse.Namespace:
         help=(
             "Nombre de datasets a incloure a la mostra final (reservoir size). "
             "Per defecte 2000: marge d'error ±1.1pp a 95%% de confiança, "
-            "amb la proporció d'elegibles observada a run_16 (p=0.071)."
+            "amb la proporció d'elegibles observada a run_1 (p=0.071)."
         ),
     )
     parser.add_argument(

@@ -12,13 +12,13 @@ mostra de tota la població: va a un magatzem a part.
 Ús:
   python run_pipeline.py --sample-size 50 --threads 4 --seed 42 --max-scanned 5000  # prova ràpida
   python run_pipeline.py --sample-size 2000 --threads 4 --seed 42                    # execució principal
-  python run_pipeline.py --input-csv ../data/run_16/eligibility_report.csv           # salta la Fase 0, reutilitza un CSV existent
+  python run_pipeline.py --input-csv ../data/run_1/eligibility_report.csv           # salta la Fase 0, reutilitza un CSV existent
   python run_pipeline.py --sample-size 2000 --skip-classification                    # només Fases 0 i 1
   python run_pipeline.py --sample-size 2000 --skip-warehouse                         # sense Fase 3
   python run_pipeline.py --sample-size 2000 --max-dataset-mb 1000                    # datasets de fins a 1 GB
   python run_pipeline.py --sample-size 2000 --min-distribution-distance 0.2          # C530 amb canvis més grans
   python run_pipeline.py --sample-size 2000 --formats json,csv                       # només JSON i CSV
-  python eligibility_scan.py --classify-versions ../data/run_16/versions.csv         # només Fase 2
+  python eligibility_scan.py --classify-versions ../data/run_1/versions.csv         # només Fase 2
 
 Output: tot dins d'una carpeta nova, `data/run_<id>/` (mai sobreescriu):
   eligibility_report.csv, funnel_summary.json (Fase 0)

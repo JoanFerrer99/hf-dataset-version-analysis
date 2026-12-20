@@ -5,7 +5,7 @@
 # cada versió i dataset, i els intervals k-means;
 # gold = les dues estrelles (marts/core) i els marts de consulta (marts/analysis).
 # S'executa des de l'arrel del repositori:
-#   dbt build --project-dir warehouse --profiles-dir warehouse --vars '{run_dir: data/run_16}'
+#   dbt build --project-dir warehouse --profiles-dir warehouse --vars '{run_dir: data/run_1}'
 name: hf_changes
 version: "1.0.0"
 config-version: 2

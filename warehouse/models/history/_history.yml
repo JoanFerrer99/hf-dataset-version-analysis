@@ -8,7 +8,7 @@ models:
       altres. `src/build_warehouse.py --rebuild` el torna a fer des de zero.
     columns:
       - name: run_id
-        description: Nom de la carpeta (p.e. `run_16`).
+        description: Nom de la carpeta (p.e. `run_1`).
         data_tests:
           - unique
           - not_null

@@ -56,7 +56,7 @@ class TestFormats:
         assert not datafiles.is_tabular_path("changelog.json")
 
     def test_metadata_folders_count_at_any_depth(self):
-        """T-58: `ThisIsSoMe/science_agent_envs_v0.1` i `supanthadey1/glycorpus` (run_16)."""
+        """T-58: `ThisIsSoMe/science_agent_envs_v0.1` i `supanthadey1/glycorpus` (run_1)."""
         assert datafiles.in_metadata_dir("envs/_metadata/a/sources.json")
         assert datafiles.in_metadata_dir("data/Provenance/runs.tsv")
         assert not datafiles.in_metadata_dir("meta.csv")
@@ -67,7 +67,7 @@ class TestFormats:
                                       "registry.json", "REPORTS/INDEX.tsv", "objects/chair/meta.json",
                                       "sha256sums.csv"])
     def test_files_that_describe_the_others_are_metadata(self, path):
-        """T-58: els manifests, registres, índexs i sumes de control de run_16."""
+        """T-58: els manifests, registres, índexs i sumes de control de run_1."""
         assert datafiles.is_metadata_path(path)
         assert not datafiles.is_tabular_path(path)
 
@@ -101,7 +101,7 @@ class TestJsonContent:
         assert datafiles.document_pattern("labels.json") == "labels.json"
 
     def test_the_same_file_in_every_folder_is_one_group(self):
-        """T-58: `g-ronimo/objects` (run_16) té un `meta.json` a cadascuna de les 10.778 carpetes."""
+        """T-58: `g-ronimo/objects` (run_1) té un `meta.json` a cadascuna de les 10.778 carpetes."""
         patterns = {datafiles.document_pattern(p) for p in
                     ["google-scanned-objects/Chair/scene.json", "google-scanned-objects/Mug_2/scene.json",
                      "google-scanned-objects/a/b/scene.json"]}

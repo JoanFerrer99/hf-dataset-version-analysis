@@ -1365,7 +1365,7 @@ class TestRunClassification:
         assert status["dataset_id"].tolist() == ["org/done"]
 
     def test_a_stopped_run_is_resumed_without_comparing_again(self, monkeypatch, tmp_path):
-        # run_16: el procés es va aturar a la Fase 2 en tancar-se la sessió; `--resume` la continua.
+        # run_1: el procés es va aturar a la Fase 2 en tancar-se la sessió; `--resume` la continua.
         import pandas as pd
 
         versions = _write_versions(tmp_path, {ds: [("c1", 1), ("c2", 2)] for ds in ("org/done", "org/killed")})

@@ -13,7 +13,7 @@
 
 
 {% macro run_id() %}
-  {#- El nom de la carpeta que es llegeix (p.e. `run_16`). -#}
+  {#- El nom de la carpeta que es llegeix (p.e. `run_1`). -#}
   {{- var('run_dir').rstrip('/').split('/')[-1] -}}
 {% endmacro %}
 

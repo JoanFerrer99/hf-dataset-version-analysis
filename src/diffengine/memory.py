@@ -3,7 +3,7 @@ Pas 1 (tercera part): comparar una parella amb un límit de memòria (decisió T
 
 La memòria que fa servir una comparació no depèn només de la mida dels
 fitxers, sinó també del format: un `.json` es llegeix sencer i cada valor
-passa a ser un objecte de Python. A `run_16`, una parella de 511 MB de JSON
+passa a ser un objecte de Python. A `run_1`, una parella de 511 MB de JSON
 va arribar a 5,6 GB, i el sistema va aturar tot el pipeline.
 
 Per això, quan hi ha límit (`EngineConfig.max_memory_bytes`), cada parella es
@@ -11,7 +11,7 @@ compara en un procés fill (`run_with_memory_limit`). Si el fill passa del
 límit, s'atura només el fill, i la parella queda amb l'estat `memory_error`.
 
 - El límit és sobre la memòria real del fill (RSS, de `/proc`). No es fa
-  servir la memòria virtual (`RLIMIT_AS`): el procés aturat a `run_16` en
+  servir la memòria virtual (`RLIMIT_AS`): el procés aturat a `run_1` en
   tenia 13,6 GB per 5,6 GB de reals (fils, reserves de pyarrow i de malloc),
   i un límit virtual tallaria parelles petites.
 - La memòria es mira cada `POLL_S` segons. Si el fill creix més de pressa i
