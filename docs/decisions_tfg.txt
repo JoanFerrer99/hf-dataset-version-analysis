@@ -2621,7 +2621,7 @@ Estat: Fet al codi; pendent de l'execució nova (run_16)
     tots dins de 24 hores i menys de 2 tags, el dataset no és elegible
     (`one_session`).
   - Després del criteri, amb el mateix clon: les versions de la Fase 1
-    (`version_commits`, les 10 més recents, T-55), els seus fitxers (`git
+    (`find_versions`, les 10 més recents, T-55), els seus fitxers (`git
     ls-tree`) i la regla de `pairs.pair_datasets` (`has_tabular_change`).
     Sense cap parella de versions seguides on canviïn els fitxers del
     dataset o el seu contingut, el dataset no és elegible
@@ -2637,8 +2637,18 @@ Estat: Fet al codi; pendent de l'execució nova (run_16)
   però marcava 7 dels 64 datasets amb parelles comparades i trigava 1,6 s
   per dataset. Es decidirà amb les xifres de run_16.
 
+  REORGANITZACIÓ (20 de desembre de 2026): el codi explica l'elegibilitat
+  en dos passos, descartar sense clonar i decidir amb el clon. Abans, el
+  criteri (`eligibility_criterion`) i les versions (`version_commits`)
+  es calculaven per separat i les sessions es comptaven dues vegades;
+  ara `find_versions` dona el criteri i les versions alhora. El resultat
+  no canvia: amb els 281 datasets que es van clonar a run_16, els dos
+  codis, amb les mateixes respostes de Hugging Face i el mateix clon,
+  donen el mateix report en tots els camps (273 classificats, 133
+  elegibles; 8 errors de xarxa o 404, iguals en tots dos).
+
   TESTS: `tests/test_eligibility_scan.py` (`TestHasTabularChange`,
-  `TestVersionsInTheClone`, `TestCommitLimits`).
+  `TestVersionsInTheClone`, `TestCommitLimits`, `TestFindVersions`).
 
 
 DECISIÓ T-57: documents JSON de les versions antigues, i fins a 250 grups
@@ -2785,7 +2795,7 @@ Estat: Fet; la Fase 2 de run_16 s'ha fet amb --max-memory-mb 4096
 DECISIÓ T-60: un sol criteri d'elegibilitat, i les mostres anteriors tornades a executar
 Data: 16 de desembre de 2026
 Responsable: Joan (el criteri, amb el director)
-Estat: Fet al codi; les execucions, en curs
+Estat: Fet; les 12 mostres anteriors són run_2–run_13 (numeració del 20/12)
 
   MOTIU: el magatzem compartit (T-49) suma les mostres de totes les
   execucions. Les de run_1 a run_15 es van fer amb un criteri que demanava
@@ -2852,8 +2862,79 @@ Estat: Fet al codi; les execucions, en curs
     creació, la llicència ni les descàrregues, que surten del llistat del
     mostreig.
 
+  EXECUCIÓ (16-20 de desembre de 2026): les 12 mostres es van passar amb
+  `reprocess_runs.py` en un servei de l'usuari. L'ordinador es va suspendre
+  diverses vegades, i una Fase 0 es va quedar penjada per una connexió
+  morta (T-61): es va tornar a fer des del principi. Van quedar 7 datasets
+  per refer a la Fase 2: 4 per errors de xarxa i 2 per un valor infinit
+  que feia petar la regla de les files eliminades (corregit amb un test),
+  i 1 que no es va poder baixar. Es van refer amb el codi corregit i la
+  mateixa configuració, després de treure'n les files si en tenien, i se'n
+  van treure les fallades velles de `failures.csv`.
+
+  NUMERACIÓ: en acabar, es van esborrar run_1–run_15, fetes amb el criteri
+  antic (són a l'historial de git, fins al commit a4ba355), i les noves es
+  van numerar des de l'1:
+
+    Ara     Abans   Mostra
+    run_1   run_16  mostra nova (14/12)
+    run_2   run_17  la de l'antiga run_1
+    run_3   run_18  la de l'antiga run_2
+    run_4   run_19  la de l'antiga run_3
+    run_5   run_20  la de l'antiga run_4
+    run_6   run_21  la de l'antiga run_5
+    run_7   run_22  la de l'antiga run_6
+    run_8   run_23  la de l'antiga run_8
+    run_9   run_24  la de l'antiga run_9
+    run_10  run_25  la de l'antiga run_10
+    run_11  run_26  la de l'antiga run_11
+    run_12  run_27  la de l'antiga run_12
+    run_13  run_28  la de l'antiga run_13
+
+  `sampling_method` (`same_sample_as_run_<id>`, a `funnel_summary.json`) i
+  les decisions i documents d'abans del 20 de desembre fan servir la
+  numeració antiga. Des de run_8, el número nou és el de la mostra antiga.
+
   TESTS: `tests/test_reprocess_runs.py`, `tests/test_warehouse_history.py` i
   `tests/test_run_pipeline.py` (`TestBuildWarehouse`).
+
+
+DECISIÓ T-61: temps límit a les crides a Hugging Face
+Data: 20 de desembre de 2026
+Responsable: Joan
+Estat: Fet
+
+  MOTIU: durant les execucions de T-60, l'ordinador es va suspendre
+  diverses vegades amb peticions obertes. Dues connexions van quedar
+  mortes, i la Fase 0 d'una mostra es va quedar un dia i mig esperant
+  la resposta, a 1.998 de 2.000 datasets. huggingface_hub (1.18) crea
+  el client HTTP amb `timeout=None`: les descàrregues porten un temps
+  límit propi, però les crides a l'API (`list_repo_refs`,
+  `list_repo_commits`, `dataset_info`, `list_repo_tree`) no.
+
+  DECISIÓ:
+  - `errors.py` canvia el client de huggingface_hub
+    (`set_client_factory`) pel mateix d'abans amb 30 s per connectar
+    i 60 s sense rebre res (`HTTP_TIMEOUT`). Passat el temps, la crida
+    dona `httpx.TimeoutException`, que és un error de xarxa: `with_retry`
+    la reintenta i, si s'esgoten els intents, el dataset queda com a
+    `transient`, com amb una connexió tallada.
+  - Es fa en importar `errors.py`, perquè l'importen totes les fases i
+    també els processos fills de la Fase 2 (`forkserver` carrega el
+    programa principal).
+  - 60 s és molt més del que triga qualsevol resposta de l'API (les
+    llistes van paginades), i el límit és el temps sense rebre res, no la
+    durada total.
+
+  ALTERNATIVA DESCARTADA: passar `timeout` a cada crida. huggingface_hub no
+  ho permet a la majoria de funcions de `HfApi`.
+
+  RISC: `default_client_factory` és d'un mòdul intern de huggingface_hub
+  (`utils._http`). La versió està fixada a `requirements.txt`, i un test
+  comprova que el client té el temps límit i conserva el seu
+  `event_hook`.
+
+  TESTS: `tests/test_errors.py` (`TestHttpTimeout`).
 
 
 ================================================================================
@@ -3197,11 +3278,14 @@ PRÒXIMES DECISIONS PENDENTS
 [ ] Tornar a executar `validate_census_income.py` després de T-43 per
     confirmar l'efecte als C5xx (`docs/architecture.md`, secció 14.2).
 [x] Llindar de les sessions a 24 h, el del director i de MLEvol (T-53).
-[x] Execució nova de 2.000 amb T-52 a T-59: run_16.
-[ ] Tornar a executar les mostres de run_1–run_13 amb el criteri actual
-    (T-60), tornar a fer el magatzem i publicar-lo.
-[ ] Amb les xifres de run_16, decidir si `too_large` i `mixed_columns`
-    es preveuen a la Fase 0 (T-56).
+[x] Execució nova de 2.000 amb T-52 a T-59: run_16 (ara run_1).
+[x] Tornar a executar les mostres de run_1–run_13 amb el criteri actual
+    (T-60), tornar a fer el magatzem i publicar-lo: run_2–run_13, i
+    `web/data` amb les 13 execucions (20 de desembre de 2026). Falta
+    publicar-ho a `main`.
+[ ] Amb les xifres de les 13 execucions, decidir si `too_large` i
+    `mixed_columns` es preveuen a la Fase 0 (T-56): són 770 i 708 de les
+    3.320 comparacions.
 [x] Validar l'extractibilitat mecànica del motor de diffing contra el
     ground truth del Census Income (US-304, redefinida) — FET sobre D1-D7
     (D8/D9 fora d'abast, no HF, vegeu T-07): D3/D4 encaixen EXACTAMENT amb

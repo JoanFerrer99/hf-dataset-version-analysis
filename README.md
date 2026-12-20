@@ -15,15 +15,18 @@ amb una interfície web.
 > classifies each difference with a change taxonomy. The results live in a
 > DuckDB star schema with a read-only web interface.
 
-## Estat actual (13 de desembre de 2026)
+## Estat actual (20 de desembre de 2026)
+
+13 execucions de 2.000 datasets aleatoris, totes amb el mateix criteri
+d'elegibilitat (`data/run_1` a `data/run_13`):
 
 | | |
 |---|---|
-| Datasets de la mostra | 23.731 |
-| Elegibles (amb ≥2 versions reals) | 95 |
-| Versions | 358 |
-| Comparacions (cada versió amb la següent) | 264 |
-| Comparacions fetes | 95, i 59 tenen algun canvi (62%) |
+| Datasets de la mostra | 25.683 |
+| Elegibles (amb ≥2 versions reals) | 1.832 (7,6%): 65 pel Criteri A i 1.767 pel B |
+| Versions | 5.153 |
+| Comparacions (cada versió amb la següent) | 3.320 |
+| Comparacions fetes | 1.677, i 1.498 tenen algun canvi (89%) |
 
 Les comparacions que no es fan són, sobretot, datasets de més de 500 MB
 (`too_large`) o amb fitxers de columnes diferents (`mixed_columns`). Els
@@ -32,7 +35,7 @@ l'eina de MLEvol, i el magatzem ja els admet.
 
 ## Veure els resultats
 
-**Al navegador, sense instal·lar res:** la pàgina publicada a Vercel
+**Al navegador, sense instal·lar res:** [la pàgina publicada a Vercel](https://hf-dataset-version-analysis.vercel.app/)
 
 **En local,** amb les dades publicades que ja hi ha al repositori
 (`web/data/`). No cal cap token:

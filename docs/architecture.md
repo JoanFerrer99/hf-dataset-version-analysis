@@ -221,8 +221,8 @@ Termes que defineix aquest codi:
 | **Candidat** | Dataset de la mostra amb algun fitxer de dades tabular a la versió actual: l'únic al qual es llisten els commits. Es clona si té com a màxim 500 commits i aquests estan separats per més de 24 hores o té ≥2 tags (secció 7.2). | funció `classify_dataset` |
 | **Sessió de treball** | Grup de commits tabulars propers en el temps: ordenats per data, en comença una de nova quan dos consecutius estan separats per **més de 24 hores** (`MIN_SUBSTANTIVE_GAP_HOURS`, decisió T-53). Evita comptar com a versions diferents els 5 commits que una eina de pujada fa en 10 minuts. És el mateix llindar que fa servir l'eina de MLEvol, i cada execució el desa a `funnel_summary.json` (`session_gap_hours`). Hi ha una sola implementació, compartida per totes les fases. | agrupat en la funció `cluster_commit_times` |
 | **Dataset elegible** | Dataset amb ≥2 versions reals, i per tant estudiable: compleix el Criteri A o el B, i les dades tabulars canvien entre dues de les seves versions seguides (secció 7.2, decisió T-56). | definit a la funció `classify_dataset` |
-| **Criteri A** | ≥2 tags i ≥2 commits tabulars. | funció `eligibility_criterion` |
-| **Criteri B** | Commits tabulars de la branca principal repartits en ≥2 sessions. | funció `eligibility_criterion` (sessions: `has_time_dispersed_substantive_commits`) |
+| **Criteri A** | ≥2 tags i ≥2 commits tabulars. | funció `find_versions` |
+| **Criteri B** | Commits tabulars de la branca principal repartits en ≥2 sessions. | funció `find_versions` (sessions: `session_end_commits`) |
 | **Versió** | Criteri A: cada tag. Criteri B: cada sessió (representada pel seu commit més recent). Només es fan servir les 10 més recents (`MAX_VERSIONS`, decisió T-55). | extracció a `version_extractor.extract_versions_for_dataset` |
 | **Unitat de canvi** | Què es compara a la Fase 2: cada versió contra la següent. Criteri A: cada tag contra el tag següent. Criteri B: el final de cada sessió contra el final de la sessió següent. | funció `version_pairs` |
 | **Fitxer tabular** | D'un dels formats de l'execució (els de `config/formats.toml`, per defecte `.csv`, `.tsv`, `.parquet`, `.jsonl` i `.json`, o els de `--formats`) i que no sigui metadada (carpetes com `meta/` a qualsevol nivell, manifests, índexs...; decisió T-58). L'únic tipus que es descarrega i es compara. Si una versió en té de més d'un format, tots formen el dataset (decisions T-36, T-42 i T-44). | es defineix a la funció `diffengine.datafiles.is_tabular_path` |
@@ -253,7 +253,7 @@ echo "HF_TOKEN=hf_..." > .env          # token de HF amb rol "Read"
 
 python src/run_pipeline.py --sample-size 50 --threads 4 --seed 42 --max-scanned 5000  # prova ràpida
 python src/run_pipeline.py --sample-size 2000 --threads 4 --seed 42                    # execució real
-python src/build_warehouse.py --run-dir data/run_16                                     # afegeix una execució al magatzem (Fase 3)
+python src/build_warehouse.py --run-dir data/run_1                                     # afegeix una execució al magatzem (Fase 3)
 ```
 
 - Cal `git` al sistema (la imatge Docker ja l'inclou).
@@ -378,13 +378,13 @@ saltada, no hi és. Si falla dbt, les Fases 0-2 ja són a la carpeta i
 l'execució acaba igualment.
 
 **Reprendre la Fase 2.** Si l'execució s'atura a mitges de la Fase 2 (p.e.
-`run_16`, en tancar-se la sessió), `eligibility_scan.py --classify-versions
+`run_1`, en tancar-se la sessió), `eligibility_scan.py --classify-versions
 data/run_<id>/versions.csv --resume` la continua a la mateixa carpeta: els
 datasets que ja tenen files a `comparison_status.csv` no es tornen a comparar,
 i el que s'estava comparant es compara de nou. Cal donar-li els mateixos
 `--max-dataset-mb`, `--max-memory-mb`, `--min-distribution-distance` i
 `--formats` que a l'execució. Les durades de les Fases 1 i 2 no arriben a `funnel_summary.json`:
-són al log. Si una descàrrega queda penjada (a `run_16`, un fitxer servit per
+són al log. Si una descàrrega queda penjada (a `run_1`, un fitxer servit per
 Xet va estar 6 h sense avançar), es pot reprendre amb `HF_HUB_DISABLE_XET=1`:
 `huggingface_hub` baixa llavors per HTTP, amb el temps d'espera i els
 reintents habituals. No és el valor per defecte del pipeline.
@@ -424,7 +424,7 @@ la memòria és O(N): mai es carrega la població. Cal recórrer-la sencera
 només per a proves. `--seed` fa el mostreig reproduïble.
 
 **Mida de la mostra** (decisió A-01): cada execució agafa 2.000 datasets.
-Amb la proporció d'elegibles observada (p = 7,14% a `run_16`), la mida
+Amb la proporció d'elegibles observada (p = 7,14% a `run_1`), la mida
 necessària per a un marge d'error E al 95% és n = 1,96²·p·(1-p)/E²:
 
 | Marge d'error | n necessària |
@@ -438,10 +438,21 @@ totes, i el marge baixa amb cada una.
 
 ### 7.2 Decidir l'elegibilitat (`classify_dataset`)
 
-Cada dataset de la mostra passa per cinc passos, del més barat al més
-car. Si no en passa un, no és elegible, el motiu queda al report
-(`eligibility_reason`) i no es fa cap pas més. L'embut del magatzem
-(`mart_funnel`) compta quants s'aturen a cada filtre (passos 2 a 5).
+Un dataset és elegible si té almenys dues versions (els tags, Criteri A,
+o les sessions de commits, Criteri B) i les seves dades tabulars no són
+idèntiques en totes. Es decideix en dos passos, del més barat al més car:
+
+- **Descartar sense clonar** (punts 1 a 3): amb crides a l'API, queden fora
+  els que no tenen dades tabulars, els repositoris automàtics i els que
+  segur que no poden tenir dues versions. Només estalvia clons: aquí
+  encara no se sap quins fitxers toca cada commit.
+- **Decidir amb el clon** (punts 4 i 5): el clon diu quins commits toquen
+  dades tabulars; d'aquí surten les versions (`find_versions`), i alguna
+  ha de canviar les dades de l'anterior.
+
+Si un dataset queda fora en un punt, el motiu queda al report
+(`eligibility_reason`) i no es fa cap punt més. L'embut del magatzem
+(`mart_funnel`) compta quants s'aturen a cada filtre (punts 2 a 5).
 
 1. **Quantes marques de versió té?** `list_repo_refs` (una crida a l'API)
    dona el nombre de tags, que fan falta per al Criteri A, i queden al
@@ -485,12 +496,13 @@ car. Si no en passa un, no és elegible, el motiu queda al report
      per més de 24 hores). Els commits són els de la branca principal, i
      d'aquí surten també les versions de la Fase 1.
 
-   Si no se'n compleix cap, `no_tabular_commits`. El clon es prova 3
+   `find_versions` decideix el criteri i en dona les versions. Si no se'n
+   compleix cap, `no_tabular_commits`. El clon es prova 3
    vegades (esperant 15 i 45 s); si falla les 3, el dataset queda com a
    error (`CloneFailed`), no com a no elegible: sense clon no se sap quins
    commits són tabulars.
 5. **Les dades tabulars canvien entre dues versions?** Amb el mateix clon,
-   les versions que farà la Fase 1 (`version_commits`): el commit de cada
+   les versions que farà la Fase 1 (`find_versions`): el commit de cada
    tag (`tag_commits`, el commit al qual apunta un tag anotat, T-46) o
    l'últim commit de cada sessió (`session_end_commits`). Les troba totes,
    i queden al report (`num_versions`), però només en mira les 10 més
@@ -512,18 +524,18 @@ car. Si no en passa un, no és elegible, el motiu queda al report
    Els commits tabulars dels elegibles no s'escriuen: `run_sampling` els
    retorna en memòria i `run_pipeline.py` els passa a la Fase 1.
 
-   **El que no es pot saber sense descarregar.** Els passos 4 i 5 no
+   **El que no es pot saber sense descarregar.** Els punts 4 i 5 no
    preveuen els límits del motor: un dataset massa gran (`too_large`),
    fitxers amb columnes diferents (`mixed_columns`) o fitxers que no es
    poden llegir (`parse_failed`). Aquests datasets són elegibles, i la Fase
    2 en deixa l'estat a `comparison_status.csv`.
 
    **Cost.** Gairebé tota la mostra demana la llista de fitxers, i els que
-   tenen dades tabulars llisten els commits (uns 0,4 s). Gràcies al pas 3,
+   tenen dades tabulars llisten els commits (uns 0,4 s). Gràcies al punt 3,
    només es clonen els que poden tenir dues versions. El clon amb tot
    l'historial pesa entre 0,1 i 20 MB i triga entre 0,7 i 5 s; mirar els
    fitxers de 6.000 commits en local en triga uns 40 s, però aquests
-   datasets ja queden fora al pas 3.
+   datasets ja queden fora al punt 3.
 
 
 ### 7.3 Quins fitxers compten (`is_tabular_data_path`)
@@ -566,7 +578,7 @@ condicions:
 
 Es va provar de distingir per mida del fitxer i es va descartar: en
 repositoris reals hi ha metadades més grans que les dades. El prefix de
-la ruta va ser l'únic senyal consistent (decisió M-04). A `run_16` (amb
+la ruta va ser l'únic senyal consistent (decisió M-04). A `run_1` (amb
 la regla d'abans) 3 dels 130 elegibles només tenien metadades com a fitxers
 tabulars (`manifest.jsonl`, `registry.json` i 10.778 `meta.json`), i 4 més
 en barrejaven amb les dades; d'aquí ve T-58.
@@ -664,7 +676,7 @@ títol no diu si el fitxer tocat és tabular.
   per tenir N datasets elegibles, i per tant amb dades tabulars per
   comparar, cal una mostra d'unes N × `attempts_per_eligible`.
 
-L'exemple de `run_16`:
+L'exemple de `run_1`:
 
 ```
 eligible                                   136
@@ -697,7 +709,7 @@ El concepte de versió depèn del criteri d'elegibilitat (decisió T-06):
   commit de l'historial (`git ls-remote` el mostra com a `refs/tags/v0.4`, i
   el commit com a `refs/tags/v0.4^{}`). Si la crida falla, es guarda el del
   tag, que el Hub també sap resoldre en descarregar (decisió T-46).
-- **Criteri B** (la majoria: 129 dels 136 elegibles de `run_16`):
+- **Criteri B** (la majoria: 129 dels 136 elegibles de `run_1`):
   cada sessió és una versió, representada pel seu commit més recent
   (`build_sessions_from_commits`, mateixa funció de sessions que la
   Fase 0). Les sessions es fan amb els commits tabulars que va trobar la
@@ -773,7 +785,7 @@ mostra baixaria centenars de GB).
    fitxers d'alguna versió no tenen totes les mateixes columnes). Una fallada
    de descàrrega no es converteix mai en codis.
    **Límit de memòria** (decisió T-59). La mida dels fitxers no diu quanta
-   memòria farà falta: depèn del format (a `run_16`, 511 MB de JSON van
+   memòria farà falta: depèn del format (a `run_1`, 511 MB de JSON van
    arribar a 5,6 GB i el sistema va aturar el pipeline). Per això cada
    parella que s'ha de descarregar es compara en un procés fill
    (`diffengine.memory.run_with_memory_limit`, amb `forkserver`). El pare en
@@ -951,7 +963,7 @@ dbt build --project-dir warehouse --profiles-dir warehouse      # fixture sintè
   `data/census_income/run_2/`). Variable d'entorn `WAREHOUSE_PATH`: on es
   desa el `.duckdb` (fora de git).
 - **DuckDB és suficient per a aquest volum** (decisió T-60). Simulat amb
-  `run_16` repetida: amb 26.000 datasets i 5.300 versions, el fitxer
+  `run_1` repetida: amb 26.000 datasets i 5.300 versions, el fitxer
   publicat fa 10 MB, carregar una execució triga 10 s i una consulta, menys
   de 10 ms; amb 10 vegades més, 43 MB, 16 s i menys de 40 ms.
 
@@ -1114,6 +1126,11 @@ La validació de Census Income escriu a `data/census_income/run_<id>/`.
 
 - `with_retry(fn, ...)` embolcalla **totes** les crides a HF. Reintenta
   només els 429 i els errors de xarxa, fins a 5 intents, amb espera. Qualsevol altre error es propaga a la primera. Configurable amb `--retry-*`.
+- Les crides tenen temps límit: 30 s per connectar i 60 s sense rebre res
+  (`HTTP_TIMEOUT`). huggingface_hub no en posa cap a les crides a l'API, i una
+  connexió que mor (p. ex. en una suspensió de l'ordinador) deixava el fil
+  esperant per sempre. Passat el temps, és un error de xarxa i es reintenta
+  (T-61).
 - `classify_error` tradueix l'excepció final a una categoria:
   `rate_limited`, `access_restricted`, `not_found`, `transient`,
   `unknown`.
