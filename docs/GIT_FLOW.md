@@ -38,7 +38,7 @@ En anglès, curts i amb prefix (àmbit opcional): `feat`, `fix`, `docs`,
 ```
 feat(ui): rebuild the interface in English with four pages
 fix(errors): write the failures file from one thread at a time
-chore(data): add run_15 and publish the data of every run
+chore(data): add run_16 and publish the data of every run
 ```
 
 ## CI (`.github/workflows/ci.yml`)

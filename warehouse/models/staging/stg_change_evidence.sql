@@ -3,7 +3,7 @@
 -- el canvi compta, que és quan el seu interès comença per «sí»; si no, l'interès
 -- diu per què. Buit si la carpeta no té el fitxer, com totes les del pipeline.
 
-{% if bronze_file_exists('change_evidence.csv') and var('phases', true) %}
+{% if bronze_file_exists('change_evidence.csv') %}
 with evidence as (
     select * from {{ source('bronze', 'change_evidence') }}
 ),

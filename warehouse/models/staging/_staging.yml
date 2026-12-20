@@ -17,12 +17,14 @@ models:
         description: El motiu tal com l'escriu la Fase 0 (en català).
       - name: eligibility_outcome
         description: >
-          El motiu com a codi: `A`, `B`, o el filtre on s'atura (`no_version_marks`,
-          `no_tabular_files`, `no_tabular_commits`). Buit si no s'ha pogut classificar.
+          El motiu com a codi: `A`, `B`, o el filtre on s'atura (`no_tabular_files`,
+          `too_many_commits`, `one_session`, `no_tabular_commits`, `no_tabular_change`).
+          Buit si no s'ha pogut classificar.
         data_tests:
           - accepted_values:
               arguments:
-                values: ["A", "B", "no_version_marks", "no_tabular_files", "no_tabular_commits"]
+                values: ["A", "B", "no_tabular_files", "too_many_commits", "one_session",
+                         "no_tabular_commits", "no_tabular_change"]
           - not_null:
               config:
                 where: "status = 'classified'"
@@ -32,6 +34,12 @@ models:
           - accepted_values:
               arguments:
                 values: ["classified", "access_restricted", "error"]
+      - name: num_commits
+        description: Commits de la branca principal (només candidats; T-54).
+      - name: num_versions
+        description: >
+          Versions trobades a la Fase 0 (tags o sessions), abans del límit de
+          `max_versions` (només els que compleixen A o B; T-55).
       - name: num_data_files
         description: Fitxers de dades de la versió actual (només candidats; T-25).
       - name: tabular_file_share
@@ -52,6 +60,12 @@ models:
         description: Datasets de la mostra.
         data_tests:
           - not_null
+      - name: session_gap_hours
+        description: Buit mínim entre sessions, en hores (T-53).
+      - name: max_commits
+        description: Commits a partir dels quals el dataset queda fora (T-54).
+      - name: max_versions
+        description: Versions més recents que es comparen per dataset (T-55).
       - name: duration_sampling_s
         description: >
           Segons del mostreig (Fase 0). També `duration_eligibility_s`
@@ -120,14 +134,15 @@ models:
         description: >
           `ok`, `identical_content`, `absent_old` o `absent_new` (una de les
           versions no té cap fitxer de dades), `no_data` (cap de les dues),
-          `download_failed`, `parse_failed`, `too_large` o `mixed_columns`
-          (els fitxers d'alguna versió no tenen totes les mateixes columnes,
-          T-44).
+          `download_failed`, `parse_failed`, `too_large`, `memory_error` (la
+          comparació necessitava més memòria que el límit, T-59) o
+          `mixed_columns` (els fitxers d'alguna versió no tenen totes les
+          mateixes columnes, T-44).
         data_tests:
           - not_null
           - accepted_values:
               arguments:
-                values: ["ok", "identical_content", "absent_old", "absent_new", "no_data", "download_failed", "parse_failed", "too_large", "mixed_columns"]
+                values: ["ok", "identical_content", "absent_old", "absent_new", "no_data", "download_failed", "parse_failed", "too_large", "memory_error", "mixed_columns"]
       - name: n_codes
         description: Codis diferents; són les files de la comparació a stg_change_classification.
         data_tests:

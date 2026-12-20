@@ -2316,7 +2316,7 @@ Estat: Fet (el nom de C100 és pendent del director)
 DECISIÓ T-49: el magatzem s'omple execució a execució
 Data: desembre 2026
 Responsable: Joan
-Estat: Fet
+Estat: Fet; T-60 en canvia el tracte de les execucions antigues i dels codis de MLEvol
 
   MOTIU: cada execució tenia el seu magatzem (`run_<id>.duckdb`), i la
   interfície només en veia una. Per veure-les totes, calia ajuntar-les en
@@ -2425,6 +2425,516 @@ Estat: Fet
   execució en deixaria fora la majoria d'elegibles.
 
   TESTS: `tests/test_figures.py`.
+
+
+DECISIÓ T-52: el Criteri B no demana branques
+Data: desembre 2026
+Responsable: Joan + Director (el director va preguntar si calien)
+Estat: Fet (run_16; T-60 hi torna a passar les mostres anteriors)
+
+  MOTIU: el requisit de ≥2 branques venia de la definició inicial (ME2,
+  "a partir de les etiquetes i les branques") i feia de primer filtre
+  barat, però no forma part de la definició de versió: les versions del
+  Criteri B són les sessions dels commits de la branca principal, i la
+  segona branca no es mira mai. Estudi de desembre de 2026 (només
+  lectura a l'API, fora de `data/`):
+  - Mostra aleatòria (llavor 42) de 600 datasets aturats al filtre 1 a
+    run_10–run_13; 596 vàlids. Amb els passos 2 i 3 tal com són, el 68%
+    té dades tabulars a la versió actual, i el 10,1% (60; IC 95% Wilson
+    7,9–12,7%) té commits tabulars en ≥2 sessions de 6 h. Amb 24 h, el
+    8,4% (50). Fins ara, els elegibles eren el 0,42% dels classificats.
+  - Comparant amb el motor les dues últimes sessions de 17 d'aquests
+    datasets (24 h): 7 parells comparats, 6 amb canvis (C421/C422, C221,
+    C322, C410, C530...); la resta, `mixed_columns` (10) o `too_large`
+    (3). Són versions reals, no pujades repetides.
+  - La segona branca dels 49 elegibles B de les 14 execucions gairebé
+    mai és una versió del dataset: 24 són datasets de LeRobot amb la
+    branca de còpia que deixa la conversió de format (`v1.4`, `v1.6`,
+    `v2.0`, `v2.1`), 4 tenen la branca `script` del Hub, 4 una branca per
+    configuració d'experiment, i la resta, branques de PR, `raw` o
+    `backup`. Només 5 en tenen una amb nom de versió (`v1`, `v2.0`,
+    `original-v1`). El requisit esbiaixava el Criteri B cap a la
+    robòtica: entre els 60 nous, només 3 ho són.
+
+  DECISIÓ: `eligibility_criterion` ja no rep les branques, i el pas 1 de
+  `classify_dataset` (`list_repo_refs`) ja no filtra: compta els tags per
+  al Criteri A i les branques per al report. Només `--tags-only` atura
+  al pas 1 els datasets amb menys de 2 tags (motiu `no_tags`). El motiu
+  `no_version_marks` es manté per a les execucions anteriors.
+
+  EFECTES:
+  - La Fase 0 és molt més cara: gairebé tota la mostra demana la llista
+    de fitxers, i dos terços es clonen. Cal mesurar-ho a la primera
+    execució nova (`duration_eligibility_s`).
+  - Les execucions fins a run_15 van aturar 22.310 datasets al filtre 1:
+    amb el criteri nou, d'aquests no se sap si són elegibles. Barrejar-les
+    amb les noves al magatzem compartit (T-49) donaria una proporció
+    d'elegibles que no és la de cap dels dos criteris: per això es tornen
+    a executar totes les mostres (T-60).
+  - `bare_clone` no reintenta: amb molts fils, el límit de l'API fa
+    fallar els clons, i un clon fallit no compta cap commit (el report no
+    ho distingeix de "no hi ha prou commits"). A l'estudi, amb 8 fils, va
+    passar a partir del dataset 150.
+
+  ALTERNATIVES DESCARTADES: mantenir el filtre pel cost. Era barat, però
+  deixava fora uns 9 de cada 10 datasets amb versions reals, i els que
+  hi entraven no eren representatius.
+
+  TESTS: `tests/test_eligibility_scan.py` (`TestEligibilityCriterion`,
+  `TestClassifyDatasetFilters`).
+
+
+DECISIÓ T-53: les sessions se separen per més de 24 hores
+Data: desembre 2026
+Responsable: Director
+Estat: Fet (run_16; T-60 hi torna a passar les mostres anteriors)
+
+  MOTIU: el director va fixar 24 h, i l'eina de MLEvol ja el fa servir
+  (amb un pegat en memòria, `aplicar_umbral`): amb 6 h, les versions del
+  Criteri B i els parells que compara cada eina no coincidien. La memòria
+  ja descrivia 24 h, però el codi encara tenia 6 h.
+
+  DECISIÓ: `MIN_SUBSTANTIVE_GAP_HOURS = 24.0`. És l'única definició de
+  sessió (`cluster_commit_times`) i la fan servir les Fases 0, 1 i 2.
+  Cada execució desa el valor a `funnel_summary.json`
+  (`session_gap_hours`); les execucions fins a run_15, que no el tenen,
+  van ser de 6 h. El pegat de MLEvol continua funcionant, però ja no
+  cal.
+
+  EFECTE A LES EXECUCIONS ANTERIORS (estimació sense xarxa, amb la data
+  del final de cada sessió i els seus commits, `fact_version`): dels 49
+  elegibles B, 38 continuen tenint ≥2 sessions a 24 h, 7 deixen de
+  tenir-ne (4 de LeRobot) i 4 no es poden decidir sense els commits. Les
+  164 versions de sessió passarien a entre 126 i 133. A l'estudi de
+  T-52, el 8,4% dels datasets aturats al filtre 1 són elegibles a 24 h
+  (10,1% a 6 h). La xifra exacta la donarà l'execució nova.
+
+  ALTERNATIVES DESCARTADES: un paràmetre de l'execució (`--session-gap-
+  hours`). Les Fases 0, 1 i 2 i `reprocess_runs.py` l'haurien de rebre
+  totes; amb un sol valor acordat, n'hi ha prou amb la constant, i el
+  valor queda desat a cada execució.
+
+  TESTS: `tests/test_eligibility_scan.py`
+  (`test_sessions_are_24_hours_apart_by_default`,
+  `test_report_keeps_tabular_share_and_metadata_but_not_the_commits`).
+
+
+DECISIÓ T-54: tot l'historial, i fora els datasets de més de 500 commits
+Data: desembre 2026
+Responsable: Joan + Director (el límit de 50 commits es va comentar amb ell)
+Estat: Fet al codi; pendent de l'execució nova (run_16)
+
+  MOTIU: fins a run_15, la Fase 0 mirava els 50 commits més recents
+  (`MAX_COMMITS = 50`, clon amb `--depth=51`). Això tenia dos problemes:
+  - Amagava elegibles i versions. A la prova de desembre de 2026 (200
+    datasets, llavor 52), `son110904/vtb-tts-voxcpm2-data` té els
+    commits tabulars més enllà dels 50 últims: amb tot l'historial és
+    elegible pel B. I amb tot l'historial, les sessions de
+    `sayshara/openlibrary` passen de 2 a 6, i les de
+    `FudgeTechLab/LeRobot_Blue_Cube_PnP`, de 2 a 3.
+  - No limitava els repositoris automàtics. `open-llm-leaderboard/contents`
+    (3.598 commits, d'un bot) passaria de 2 a 32 sessions amb tot
+    l'historial: 31 parelles i 62 descàrregues d'un sol dataset a la Fase 2.
+  Castaño et al. (2025, "How do ML Models Change?", §4.2.1) exclouen els
+  models de Hugging Face amb més de 500 commits "to ensure the
+  representativeness of typical development practices and mitigate the
+  skewing effect of outlier repositories with an exceptionally high
+  number of commits (e.g., automated or bulk updates)". El criteri és
+  citable i del mateix grup.
+
+  COST: el clon no baixa dades, només commits i arbres. A la prova, amb
+  tot l'historial, els clons pesen de 0,1 a 20 MB i triguen de 0,7 a 5 s;
+  mirar en local els fitxers de cada commit triga fins a 42 s amb 6.180
+  commits, però aquests datasets ja queden fora abans de clonar.
+
+  DECISIÓ:
+  - `list_repo_commits` llista tots els commits (`num_commits` al report).
+    Amb més de `MAX_COMMITS = 500`, el dataset no és elegible
+    (`too_many_commits`) i no es clona. El límit queda a
+    `funnel_summary.json` (`max_commits`).
+  - Fins a 500, el clon porta tot l'historial: `--depth` = commits + 1.
+    Sense `--depth`, el clon de `risaleinur/risale-nur-grounded-multipool`
+    falla sempre ("expected 'packfile'", 3 intents); amb `--depth` de 100
+    o més, no.
+  - El clon es prova 3 vegades (esperes de 15 i 45 s). Si falla les 3, el
+    dataset queda com a error (`CloneFailed`): abans comptava com a "no
+    hi ha prou commits tabulars" (vegeu T-52, efectes).
+
+  ALTERNATIVES DESCARTADES: mantenir els 50 últims (amaga elegibles);
+  tot l'historial sense límit (els bots dominarien les parelles); un
+  límit de tags com el de RQ3 del mateix article (5 a 50), que aquí no
+  cal: el límit de versions és el de T-55.
+
+  TESTS: `tests/test_eligibility_scan.py` (`TestCommitLimits`,
+  `TestBareClone`).
+
+
+DECISIÓ T-55: es comparen les 10 versions més recents de cada dataset
+Data: desembre 2026
+Responsable: Joan
+Estat: Fet al codi; pendent de l'execució nova (run_16)
+
+  MOTIU: a run_10–run_15, els 111 datasets amb versions en tenen una
+  mediana de 2, el percentil 90 és 6, el 95 és 10,5 i el màxim, 79. Dos
+  datasets amb més de 20 versions aportaven 156 de les 392 parelles
+  (40%): pesaven més que la resta a les proporcions de canvis.
+
+  DECISIÓ: `MAX_VERSIONS = 10` (a `eligibility_scan.py`). La Fase 1 es
+  queda les 10 versions més recents, ordenades per data, i les numera de
+  l'1 al 10 (`order_versions_by_date`); com a màxim, 9 parelles per
+  dataset. La Fase 0 busca el canvi tabular de T-56 en aquestes mateixes
+  10. El dataset no s'exclou: elegible vol dir "té versions", i això no
+  depèn de quantes en tingui. Les versions trobades abans del límit
+  queden al report (`num_versions`) i el límit, a `funnel_summary.json`
+  (`max_versions`).
+
+  ALTERNATIVES DESCARTADES: excloure els datasets amb massa versions
+  (com fa l'article amb més de 50 tags): perdria els datasets més
+  actius. Triar versions repartides per tot l'historial: les parelles ja
+  no serien de versions seguides.
+
+  TESTS: `tests/test_version_extractor.py`
+  (`test_only_the_ten_most_recent_sessions_are_versions`),
+  `tests/test_eligibility_scan.py` (`TestVersionTrees`).
+
+
+DECISIÓ T-56: elegible vol dir que les dades tabulars canvien entre dues versions
+Data: desembre 2026
+Responsable: Joan
+Estat: Fet al codi; pendent de l'execució nova (run_16)
+
+  MOTIU: dels 115 elegibles comparats a run_10–run_15 i a la prova de
+  desembre, només 68 (59%) tenen alguna parella comparada. 11 (10%) no
+  en tenen cap per motius que el clon ja diu: contingut idèntic,
+  versions sense fitxers del dataset, tags al mateix commit o cap versió.
+  36 (31%) topen amb els límits del motor: `too_large` (15),
+  `mixed_columns` (14) i `parse_failed` (9).
+  A més, a la prova, el 79% dels datasets amb dades tabulars tenien tots
+  els commits dins de 24 hores (i menys de 2 tags) o menys de 2 commits:
+  no poden ser elegibles, i no cal clonar-los. Cap elegible no tenia
+  aquest perfil. Les dates del llistat (`createdAt`, `lastModified`) no
+  serveixen: `TurkuNLP/turku_hockey_data2text` (elegible) té un
+  `createdAt` posterior al seu últim commit.
+
+  DECISIÓ:
+  - Abans de clonar (`may_have_versions`): amb menys de 2 commits, o amb
+    tots dins de 24 hores i menys de 2 tags, el dataset no és elegible
+    (`one_session`).
+  - Després del criteri, amb el mateix clon: les versions de la Fase 1
+    (`find_versions`, les 10 més recents, T-55), els seus fitxers (`git
+    ls-tree`) i la regla de `pairs.pair_datasets` (`has_tabular_change`).
+    Sense cap parella de versions seguides on canviïn els fitxers del
+    dataset o el seu contingut, el dataset no és elegible
+    (`no_tabular_change`). Si git falla, o un tag no és a l'historial de
+    la branca principal, el pas no l'exclou.
+  - L'embut té cinc filtres: fitxers tabulars, 500 commits, més de 24 h o
+    2 tags, Criteri A o B, i canvi tabular (`mart_funnel`). La interfície
+    mostra per què un dataset no és elegible (*Why not eligible*).
+
+  QUÈ NO ES PREVEU: els límits del motor. `too_large` es podria saber amb
+  les mides de la Fase 1 (coincideixen amb les de la Fase 2); una prova de
+  les columnes de la versió actual encertava 10 dels 14 `mixed_columns`,
+  però marcava 7 dels 64 datasets amb parelles comparades i trigava 1,6 s
+  per dataset. Es decidirà amb les xifres de run_16.
+
+  REORGANITZACIÓ (20 de desembre de 2026): el codi explica l'elegibilitat
+  en dos passos, descartar sense clonar i decidir amb el clon. Abans, el
+  criteri (`eligibility_criterion`) i les versions (`version_commits`)
+  es calculaven per separat i les sessions es comptaven dues vegades;
+  ara `find_versions` dona el criteri i les versions alhora. El resultat
+  no canvia: amb els 281 datasets que es van clonar a run_16, els dos
+  codis, amb les mateixes respostes de Hugging Face i el mateix clon,
+  donen el mateix report en tots els camps (273 classificats, 133
+  elegibles; 8 errors de xarxa o 404, iguals en tots dos).
+
+  TESTS: `tests/test_eligibility_scan.py` (`TestHasTabularChange`,
+  `TestVersionsInTheClone`, `TestCommitLimits`, `TestFindVersions`).
+
+
+DECISIÓ T-57: documents JSON de les versions antigues, i fins a 250 grups
+Data: desembre 2026
+Responsable: Joan
+Estat: Fet al codi; pendent de l'execució nova (run_16)
+
+  MOTIU: amb T-47 (des de run_14), encara hi ha `parse_failed`, per quatre
+  motius:
+  1. Només es mirava la versió actual. Els JSON d'una versió antiga amb
+     un altre nom arribaven a la Fase 2 (`huggingface/label-files`).
+  2. Es miraven 20 grups com a màxim; `nvidia/earth2studio-assets` en té
+     247.
+  3. Una versió feta només de documents JSON la Fase 2 la marca com a
+     `parse_failed` (T-45).
+  4. Fitxers CSV, TSV o JSONL mal formats, que només es veuen en
+     descarregar-los.
+
+  DECISIÓ: `MAX_JSON_PROBES` passa de 20 a 250. Al pas 5 de la Fase 0,
+  els grups de JSON de les versions comparades que no són a la versió
+  actual es miren a la seva revisió (`older_json_documents`, petició
+  Range amb `revision`), dins del mateix límit. Els documents s'afegeixen
+  a `json_documents`, que llegeixen les fases 1 i 2. Això resol els
+  motius 1 i 2; el 3, en part: una versió de només documents ja no té
+  fitxers del dataset, i si cap altra parella canvia, el dataset queda
+  fora (`no_tabular_change`, T-56). El 4 continua.
+
+  COST: una petició de 4 KB per grup nou; només als repositoris amb molts
+  grups de JSON.
+
+  TESTS: `tests/test_eligibility_scan.py`
+  (`test_json_documents_of_older_versions_are_found_at_their_revision`).
+
+
+DECISIÓ T-58: metadades a qualsevol nivell, noms de metadades i grups de JSON per carpeta
+Data: desembre 2026
+Responsable: Joan
+Estat: Fet al codi; pendent de l'execució nova (run_16)
+
+  MOTIU: a la primera execució de run_16 (aturada a la Fase 2 i esborrada),
+  3 dels 130 elegibles només tenien metadades com a fitxers tabulars, i 4
+  més en barrejaven amb les dades:
+  - `SanRiiiii/ti_i2i_latent`: `manifest.jsonl`;
+  - `scalingX/lifesci-protein-design-engineering-swe-envs-nocap`:
+    `registry.json`;
+  - `g-ronimo/objects`: un `meta.json` a cadascuna de les 10.778 carpetes;
+    com que cada carpeta era un grup de JSON, només se'n miraven 250 i la
+    resta comptaven com a taules;
+  - en part: `manifest.parquet`, `_metadata/*/sources.json`, `INDEX.tsv`,
+    `MANIFEST_SHA256.tsv` i `provenance/`.
+  Els barrejats poden acabar a la Fase 2 com a `mixed_columns`.
+
+  DECISIÓ (`diffengine.datafiles`, que fan servir totes les fases):
+  1. Les carpetes de metadades compten a qualsevol nivell, i n'hi ha dues
+     de noves: `meta/`, `meta_data/`, `_metadata/`, `provenance/` i
+     `.github/` (abans, només a l'arrel; amplia M-04).
+  2. Un fitxer és metadada pel nom sense l'extensió: `manifest` (o
+     `manifest_*`, `manifest-*`), `registry`, `index`, `checksums`,
+     `sha256sums`, `md5sums` i `meta`. Ha de ser el nom sencer:
+     `manifestos.csv` o `indexed_prices.csv` són dades. `metadata/` i
+     `metadata.csv` NO són metadades: als datasets d'imatges del Hub
+     (`imagefolder`) `metadata.csv` és la taula.
+  3. `document_pattern`: les carpetes del mig passen a ser `*` (es queden
+     la primera carpeta i el nom). El mateix fitxer a cada carpeta és un
+     sol grup, i n'hi ha prou de mirar-ne un.
+  `is_substantive_path` de la Fase 0 fa servir la mateixa regla que el
+  motor (`datafiles.is_metadata_path`).
+
+  CONSEQÜÈNCIA: només pot treure elegibles, mai afegir-ne. Els
+  `json_documents` dels reports d'abans tenen els patrons vells: no
+  s'han de fer servir per tornar a fer les fases 1 i 2 amb el codi nou
+  (run_1–run_15 se substitueixen per run_16).
+  Queden fora noms massa concrets (p.e. `BENCH_FILES.tsv` de
+  `Anjielon/Thor-T-bench`).
+
+  TESTS: `tests/test_diffengine_datafiles.py`
+  (`test_metadata_folders_count_at_any_depth`,
+  `test_files_that_describe_the_others_are_metadata`,
+  `test_the_same_file_in_every_folder_is_one_group`) i
+  `tests/test_eligibility_scan.py`
+  (`test_metadata_folders_and_names_follow_the_engine`).
+
+
+DECISIÓ T-59: cada parella es compara en un procés fill amb un límit de memòria
+Data: desembre 2026
+Responsable: Joan
+Estat: Fet; la Fase 2 de run_16 s'ha fet amb --max-memory-mb 4096
+
+  MOTIU: la Fase 2 de run_16 es va aturar a les 23:56 del 14/12: el sistema
+  es va quedar sense memòria i va matar tot el pipeline (5,6 GB reals),
+  mentre comparava 67 MB contra 444 MB de JSON
+  (`ealvaradob/phishing-dataset`). La parella era dins del límit de mida
+  (500 MB, T-35), però la memòria depèn del format: un `.json` es llegeix
+  sencer (`json.loads` i després `pd.read_json`), cada valor és un objecte
+  de Python i les dues versions són a memòria alhora. Una sola parella no
+  pot aturar les altres (RNF2).
+
+  DECISIÓ:
+  - Si hi ha límit (`EngineConfig.max_memory_bytes`), la part que
+    descarrega, llegeix i compara (`pairs.download_and_diff`) es fa en un
+    procés fill (`diffengine.memory`, `forkserver`). Les parelles que no es
+    descarreguen (iguals, sense dades, `too_large`) no en necessiten.
+  - El pare mira la memòria real del fill (RSS, `/proc/<pid>/status`) cada
+    0,2 s. Si passa del límit, l'atura: estat nou `memory_error`. Un
+    `MemoryError` al fill, o que el sistema l'aturi (SIGKILL), també és
+    `memory_error`. El fill té `oom_score_adj` = 1000: si el sistema es
+    queda sense memòria, el nucli atura primer el fill. Però systemd pot
+    tancar després tot el grup de processos (`OOMPolicy=stop`): el 15/12
+    va tancar VS Code i el pipeline, que hi corria a dins. Per això les
+    execucions llargues es fan en un servei propi amb
+    `OOMPolicy=continue` (`docs/architecture.md`, secció 9.1).
+  - El límit és un paràmetre de l'execució: `--max-memory-mb`, 6.144 MB per
+    defecte. El motor, sol, no en té (`None`): es compara al mateix procés.
+  - NO `RLIMIT_AS` (memòria virtual): el procés aturat en tenia 13,6 GB de
+    virtual per 5,6 GB de real (fils, reserves de pyarrow i de malloc), i
+    un límit virtual de 6 GB tallaria parelles petites.
+  - `memory_error` compta com a parella no comparada al magatzem
+    (`mart_change_units`, `not_compared`), com `too_large`.
+
+  ALTERNATIVA DESCARTADA: baixar també `--max-dataset-mb` a 250 MB. A run_12
+  i run_13 cap parella `ok` passava de 198 MiB, però a run_10 n'hi ha una
+  de 245 MiB i a run_16 (parcial) dues de 254 i 356 MiB
+  (`joshmk/dialop-model-generations`, `CATIE-AQ/caption-floschne-xm3600-clean`),
+  que passarien a `too_large`. Amb el límit de memòria, el de mida ja no fa
+  falta per protegir el pipeline: només és un tall aproximat per no
+  descarregar. Tampoc no hauria evitat tots els casos: a run_16, dos
+  parquets de 241 i 246 MiB van passar de 4 GB.
+
+  RUN_16: amb 4.096 MB (l'ordinador, de 15 GB, en tenia uns 4 de
+  disponibles), 8 de les 269 parelles són `memory_error`, de 5 datasets:
+  6 de parquet, 1 de JSON i 1 de CSV, de 241 a 488 MiB. En 4 datasets
+  era l'única mena de resultat. El límit no queda a cap fitxer de
+  l'execució: és aquí. Un parquet va comprimit i pot ocupar més de 16
+  vegades la seva mida; un JSON, unes 9-11.
+
+  COST: iniciar un procés fill per parella descarregada (el `forkserver`
+  ja té els mòduls carregats) i serialitzar el resultat.
+
+  TESTS: `tests/test_diffengine_memory.py` (processos fills reals: resultat,
+  error, límit, `MemoryError`, SIGKILL) i `tests/test_diffengine_pairs.py`
+  (`TestMemoryLimit`).
+
+
+DECISIÓ T-60: un sol criteri d'elegibilitat, i les mostres anteriors tornades a executar
+Data: 16 de desembre de 2026
+Responsable: Joan (el criteri, amb el director)
+Estat: Fet; les 12 mostres anteriors són run_2–run_13 (numeració del 20/12)
+
+  MOTIU: el magatzem compartit (T-49) suma les mostres de totes les
+  execucions. Les de run_1 a run_15 es van fer amb un criteri que demanava
+  ≥2 branques per al Criteri B, 6 h entre sessions i els últims 50 commits
+  (T-52 a T-57): amb les noves, la proporció d'elegibles no seria la de cap
+  criteri. El criteri oficial és el de run_16.
+
+  DECISIÓ:
+  - Al magatzem només hi ha execucions amb el criteri actual.
+    `build_warehouse.py` compara `session_gap_hours`, `max_commits` i
+    `max_versions` de `funnel_summary.json` amb els del codi: `--run-dir`
+    rebutja les altres i `--rebuild` les salta. Un test de dbt
+    (`assert_one_eligibility_criterion`) ho comprova.
+  - Les 12 mostres aleatòries anteriors (run_1–run_6 i run_8–run_13, 2.000
+    datasets cadascuna) es tornen a passar per les Fases 0-2 amb
+    `reprocess_runs.py`, una carpeta nova per mostra. run_14 i run_15 només
+    repetien datasets de les altres, i run_7 no té report.
+  - Es repeteix tota la mostra, i no només els 129 datasets que eren
+    elegibles: a run_16, només 9 dels 136 elegibles haurien passat el filtre
+    antic de tags i branques. Els datasets surten del `dataset_id` dels
+    reports antics; no cal cap mostreig nou, i la mostra continua sent
+    aleatòria uniforme.
+  - El codi ja no llegeix les execucions antigues: s'han tret els motius de
+    rebuig, els noms de fitxer i les columnes d'abans, la variable `phases`
+    de dbt i `warehouse/empty_phases/`. També `--tags-only`, que permetia
+    executar només amb el Criteri A: amb un magatzem compartit, una
+    execució amb un altre criteri no s'hi podria carregar.
+    `num_branches` es queda al report i a `fact_dataset` com a dada; no
+    intervé en cap criteri.
+  - La càrrega continua sent incremental: una execució nova s'afegeix, i la
+    interfície i la pàgina publicada ensenyen la unió de totes.
+  - Els codis de l'eina de MLEvol se sumen als del motor. Fins ara, de cada
+    dataset només es llegia una execució (T-49): una carpeta de MLEvol amb
+    datasets que ja hi eren n'hauria substituït els codis. Ara van a
+    `data/metadata_<id>/` i es carreguen amb `--metadata-dir`: cada codi
+    s'afegeix a la comparació amb el mateix dataset i els mateixos commits
+    (`int_change_classification`, columna `source`).
+
+  DUCKDB, ES MANTÉ: s'ha valorat si el motor es quedava curt. Simulat amb
+  run_16 repetida, amb la mida que tindrà el magatzem (26.000 datasets,
+  5.300 versions) el fitxer publicat fa 10 MB, carregar una execució triga
+  10 s i una consulta, menys de 10 ms; amb 10 vegades més, 43 MB, 16 s i
+  menys de 40 ms. La part lenta és descarregar i comparar els datasets, que
+  no depèn de la base de dades.
+
+  ALTERNATIVES DESCARTADES:
+  - Postgres o un altre servidor: la pàgina publicada no en té cap
+    (Vercel només serveix fitxers, T-50), i caldria mantenir-lo i donar-hi
+    accés. Amb aquest volum no s'hi guanya res.
+  - Parquet en lloc del fitxer DuckDB: ocupa 5 vegades menys (2 MB), però
+    caldria canviar la connexió de la interfície. És l'opció si el fitxer
+    publicat s'acosta als 100 MB, el límit de GitHub per fitxer.
+  - Refer només els elegibles antics: deixaria fora la majoria dels que ho
+    són amb el criteri actual.
+  - Guardar el criteri com una dimensió i triar-lo a la interfície: dues
+    poblacions amb dues proporcions, per a un criteri que ja no es fa servir.
+
+  RISCOS:
+  - Alguns datasets de les mostres antigues ja no existeixen (404): queden
+    com a error i no compten a la proporció. Entre 3 setmanes i 5 mesos després del
+    mostreig, els que queden poden no ser ben bé una mostra uniforme de la
+    població d'avui: hi falten els que s'han creat després.
+  - Dels restringits (403) de les mostres refetes no se sap la data de
+    creació, la llicència ni les descàrregues, que surten del llistat del
+    mostreig.
+
+  EXECUCIÓ (16-20 de desembre de 2026): les 12 mostres es van passar amb
+  `reprocess_runs.py` en un servei de l'usuari. L'ordinador es va suspendre
+  diverses vegades, i una Fase 0 es va quedar penjada per una connexió
+  morta (T-61): es va tornar a fer des del principi. Van quedar 7 datasets
+  per refer a la Fase 2: 4 per errors de xarxa i 2 per un valor infinit
+  que feia petar la regla de les files eliminades (corregit amb un test),
+  i 1 que no es va poder baixar. Es van refer amb el codi corregit i la
+  mateixa configuració, després de treure'n les files si en tenien, i se'n
+  van treure les fallades velles de `failures.csv`.
+
+  NUMERACIÓ: en acabar, es van esborrar run_1–run_15, fetes amb el criteri
+  antic (són a l'historial de git, fins al commit a4ba355), i les noves es
+  van numerar des de l'1:
+
+    Ara     Abans   Mostra
+    run_1   run_16  mostra nova (14/12)
+    run_2   run_17  la de l'antiga run_1
+    run_3   run_18  la de l'antiga run_2
+    run_4   run_19  la de l'antiga run_3
+    run_5   run_20  la de l'antiga run_4
+    run_6   run_21  la de l'antiga run_5
+    run_7   run_22  la de l'antiga run_6
+    run_8   run_23  la de l'antiga run_8
+    run_9   run_24  la de l'antiga run_9
+    run_10  run_25  la de l'antiga run_10
+    run_11  run_26  la de l'antiga run_11
+    run_12  run_27  la de l'antiga run_12
+    run_13  run_28  la de l'antiga run_13
+
+  `sampling_method` (`same_sample_as_run_<id>`, a `funnel_summary.json`) i
+  les decisions i documents d'abans del 20 de desembre fan servir la
+  numeració antiga. Des de run_8, el número nou és el de la mostra antiga.
+
+  TESTS: `tests/test_reprocess_runs.py`, `tests/test_warehouse_history.py` i
+  `tests/test_run_pipeline.py` (`TestBuildWarehouse`).
+
+
+DECISIÓ T-61: temps límit a les crides a Hugging Face
+Data: 20 de desembre de 2026
+Responsable: Joan
+Estat: Fet
+
+  MOTIU: durant les execucions de T-60, l'ordinador es va suspendre
+  diverses vegades amb peticions obertes. Dues connexions van quedar
+  mortes, i la Fase 0 d'una mostra es va quedar un dia i mig esperant
+  la resposta, a 1.998 de 2.000 datasets. huggingface_hub (1.18) crea
+  el client HTTP amb `timeout=None`: les descàrregues porten un temps
+  límit propi, però les crides a l'API (`list_repo_refs`,
+  `list_repo_commits`, `dataset_info`, `list_repo_tree`) no.
+
+  DECISIÓ:
+  - `errors.py` canvia el client de huggingface_hub
+    (`set_client_factory`) pel mateix d'abans amb 30 s per connectar
+    i 60 s sense rebre res (`HTTP_TIMEOUT`). Passat el temps, la crida
+    dona `httpx.TimeoutException`, que és un error de xarxa: `with_retry`
+    la reintenta i, si s'esgoten els intents, el dataset queda com a
+    `transient`, com amb una connexió tallada.
+  - Es fa en importar `errors.py`, perquè l'importen totes les fases i
+    també els processos fills de la Fase 2 (`forkserver` carrega el
+    programa principal).
+  - 60 s és molt més del que triga qualsevol resposta de l'API (les
+    llistes van paginades), i el límit és el temps sense rebre res, no la
+    durada total.
+
+  ALTERNATIVA DESCARTADA: passar `timeout` a cada crida. huggingface_hub no
+  ho permet a la majoria de funcions de `HfApi`.
+
+  RISC: `default_client_factory` és d'un mòdul intern de huggingface_hub
+  (`utils._http`). La versió està fixada a `requirements.txt`, i un test
+  comprova que el client té el temps límit i conserva el seu
+  `event_hook`.
+
+  TESTS: `tests/test_errors.py` (`TestHttpTimeout`).
 
 
 ================================================================================
@@ -2760,10 +3270,22 @@ PRÒXIMES DECISIONS PENDENTS
     i els 7 de MLEvol, amb els tres nivells (T-48).
 [ ] Nom definitiu de C100 (MLEvol l'anomena *Semantics (Internal)*) —
     pendent del director (T-48).
-[ ] Carregar la carpeta de MLEvol (188 parells) quan Carlos la tingui:
-    els passos són al `README.md`, secció «Per a MLEvol».
+[ ] Carregar la carpeta de MLEvol quan Carlos la tingui, amb
+    `build_warehouse.py --metadata-dir` (T-60). Els 188 parells que té són
+    d'execucions anteriors: els que tinguin els mateixos commits
+    s'aprofiten; per a la resta, cal passar l'eina per les parelles de
+    `comparison_status.csv` de les execucions noves.
 [ ] Tornar a executar `validate_census_income.py` després de T-43 per
     confirmar l'efecte als C5xx (`docs/architecture.md`, secció 14.2).
+[x] Llindar de les sessions a 24 h, el del director i de MLEvol (T-53).
+[x] Execució nova de 2.000 amb T-52 a T-59: run_16 (ara run_1).
+[x] Tornar a executar les mostres de run_1–run_13 amb el criteri actual
+    (T-60), tornar a fer el magatzem i publicar-lo: run_2–run_13, i
+    `web/data` amb les 13 execucions (20 de desembre de 2026). Falta
+    publicar-ho a `main`.
+[ ] Amb les xifres de les 13 execucions, decidir si `too_large` i
+    `mixed_columns` es preveuen a la Fase 0 (T-56): són 770 i 708 de les
+    3.320 comparacions.
 [x] Validar l'extractibilitat mecànica del motor de diffing contra el
     ground truth del Census Income (US-304, redefinida) — FET sobre D1-D7
     (D8/D9 fora d'abast, no HF, vegeu T-07): D3/D4 encaixen EXACTAMENT amb

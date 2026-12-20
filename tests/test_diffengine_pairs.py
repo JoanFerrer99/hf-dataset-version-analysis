@@ -1,5 +1,7 @@
 """Tests del pas 1 del motor (`diffengine.pairs`): el dataset de dues revisions i l'estat de la comparació, sense xarxa."""
 
+import functools
+import os
 from dataclasses import replace
 from types import SimpleNamespace
 
@@ -18,6 +20,12 @@ def revision(name: str, files: dict[str, str]) -> pairs.Revision:
 
 def _csv(df):
     return df.to_csv(index=False).encode()
+
+
+def local_hub(fn, *args, root: str, **kwargs):
+    """Una `call` que, en lloc de descarregar, dona la ruta del fitxer a `root/<revisió>/`. És d'un mòdul: el
+    procés fill la pot importar."""
+    return os.path.join(root, kwargs["revision"], kwargs["filename"])
 
 
 class TestPairDatasets:
@@ -106,6 +114,67 @@ class TestCompareDatasets:
                                             config=replace(DEFAULT_CONFIG, max_dataset_bytes=200))
 
         assert comparison.status == "ok"
+
+
+class TestMemoryLimit:
+    """T-59: amb límit de memòria, la part que descarrega i compara es fa en un procés fill."""
+
+    def test_a_comparison_over_the_memory_limit_gives_memory_error(self, monkeypatch):
+        seen = {}
+
+        def over_the_limit(fn, args, limit_bytes):
+            seen.update(fn=fn, limit=limit_bytes)
+            raise pairs.MemoryLimitExceeded("6 GB")
+        monkeypatch.setattr(pairs, "run_with_memory_limit", over_the_limit)
+        old, new = revision("a", {"train.csv": "h1"}), revision("b", {"train.csv": "h2"})
+
+        comparison = pairs.compare_datasets("org/ds", pairs.pair_datasets(old, new), old, new, None,
+                                            config=replace(DEFAULT_CONFIG, max_memory_bytes=6 * 1024**3))
+
+        assert (comparison.status, comparison.result) == ("memory_error", None)
+        assert seen == {"fn": pairs.download_and_diff, "limit": 6 * 1024**3}
+        assert pairs.status_row("org/ds", "a", "b", comparison)["status"] == "memory_error"
+
+    def test_the_result_of_the_child_is_the_comparison(self, monkeypatch):
+        base = pd.DataFrame({"a": range(50)})
+        TestCompareDatasets._load(monkeypatch, {"a": _csv(base), "b": _csv(base.iloc[:40])})
+        monkeypatch.setattr(pairs, "run_with_memory_limit", lambda fn, args, limit_bytes: fn(*args))
+        old, new = revision("a", {"train.csv": "h1"}), revision("b", {"train.csv": "h2"})
+
+        comparison = pairs.compare_datasets("org/ds", pairs.pair_datasets(old, new), old, new, None,
+                                            config=replace(DEFAULT_CONFIG, max_memory_bytes=1024**3))
+
+        assert comparison.status == "ok"
+
+    def test_what_is_not_downloaded_does_not_start_a_child(self, monkeypatch):
+        def must_not_start(*a):
+            raise AssertionError("no calia cap procés fill")
+        monkeypatch.setattr(pairs, "run_with_memory_limit", must_not_start)
+        config = replace(DEFAULT_CONFIG, max_dataset_bytes=199, max_memory_bytes=1024**3)
+        same = revision("a", {"train.csv": "h1"})
+        old, new = revision("a", {"train.csv": "h1"}), revision("b", {"train.csv": "h2"})
+
+        assert pairs.compare_datasets("org/ds", pairs.pair_datasets(same, same), same, same, None,
+                                      config=config).status == "identical_content"
+        assert pairs.compare_datasets("org/ds", pairs.pair_datasets(old, new), old, new, None,
+                                      config=config).status == "too_large"
+
+    def test_the_engine_has_no_memory_limit_by_default(self):
+        assert DEFAULT_CONFIG.max_memory_bytes is None
+
+    def test_a_real_child_downloads_reads_and_compares(self, tmp_path):
+        """El procés fill de veritat, sense xarxa: `call` llegeix els fitxers d'una carpeta en lloc del Hub."""
+        base = pd.DataFrame({"a": range(50), "b": ["x", "y"] * 25})
+        for rev, df in {"a": base, "b": base.rename(columns={"b": "c"})}.items():
+            (tmp_path / rev).mkdir()
+            (tmp_path / rev / "train.csv").write_bytes(_csv(df))
+        old, new = revision("a", {"train.csv": "1"}), revision("b", {"train.csv": "2"})
+        call = functools.partial(local_hub, root=str(tmp_path))
+
+        comparison = pairs.compare_datasets("org/ds", pairs.pair_datasets(old, new), old, new, None, call,
+                                            config=replace(DEFAULT_CONFIG, max_memory_bytes=2 * 1024**3))
+
+        assert (comparison.status, comparison.result.codes, comparison.shape_new) == ("ok", {"C223"}, (50, 2))
 
 
 class TestCompareRevisions:

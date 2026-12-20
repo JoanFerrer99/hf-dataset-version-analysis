@@ -55,6 +55,27 @@ class TestFormats:
         assert not datafiles.is_tabular_path("meta/episodes.jsonl")
         assert not datafiles.is_tabular_path("changelog.json")
 
+    def test_metadata_folders_count_at_any_depth(self):
+        """T-58: `ThisIsSoMe/science_agent_envs_v0.1` i `supanthadey1/glycorpus` (run_1)."""
+        assert datafiles.in_metadata_dir("envs/_metadata/a/sources.json")
+        assert datafiles.in_metadata_dir("data/Provenance/runs.tsv")
+        assert not datafiles.in_metadata_dir("meta.csv")
+        assert not datafiles.in_metadata_dir("metadata/train.csv")  # imagefolder: `metadata.csv` són les dades
+        assert not datafiles.is_tabular_path("envs/_metadata/a/sources.json")
+
+    @pytest.mark.parametrize("path", ["manifest.jsonl", "update-2026-11/manifest.parquet", "MANIFEST_SHA256.tsv",
+                                      "registry.json", "REPORTS/INDEX.tsv", "objects/chair/meta.json",
+                                      "sha256sums.csv"])
+    def test_files_that_describe_the_others_are_metadata(self, path):
+        """T-58: els manifests, registres, índexs i sumes de control de run_1."""
+        assert datafiles.is_metadata_path(path)
+        assert not datafiles.is_tabular_path(path)
+
+    @pytest.mark.parametrize("path", ["manifestos.csv", "indexed_prices.csv", "metabolites.parquet",
+                                      "data/train.index.csv", "metadata.jsonl"])
+    def test_names_that_only_start_like_metadata_are_data(self, path):
+        assert datafiles.is_tabular_path(path)
+
 
 class TestJsonContent:
     """T-47: la regla barata del principi d'un JSON (la Fase 0) i els documents a `dataset_files`."""
@@ -76,11 +97,19 @@ class TestJsonContent:
 
     def test_shards_and_numbered_folders_are_one_group(self):
         assert datafiles.document_pattern("data/train-00001-of-00003.json") == "data/train-#-of-#.json"
-        assert datafiles.document_pattern("v2026.09.05/audits/17.json") == "v#.#.#/audits/#.json"
+        assert datafiles.document_pattern("v2026.09.05/audits/17.json") == "v#.#.#/*/#.json"
+        assert datafiles.document_pattern("labels.json") == "labels.json"
+
+    def test_the_same_file_in_every_folder_is_one_group(self):
+        """T-58: `g-ronimo/objects` (run_1) té un `meta.json` a cadascuna de les 10.778 carpetes."""
+        patterns = {datafiles.document_pattern(p) for p in
+                    ["google-scanned-objects/Chair/scene.json", "google-scanned-objects/Mug_2/scene.json",
+                     "google-scanned-objects/a/b/scene.json"]}
+        assert patterns == {"google-scanned-objects/*/scene.json", "google-scanned-objects/*/*/scene.json"}
 
     def test_documents_are_not_dataset_files(self):
         paths = ["data/train.parquet", "dataset_metadata.json", "web/audits/1.json", "web/audits/2.json",
                  "data/rows.json"]
         files = dataset_files(paths, formats=("parquet", "json"),
-                              documents=frozenset({"dataset_metadata.json", "web/audits/#.json"}))
+                              documents=frozenset({"dataset_metadata.json", "web/*/#.json"}))
         assert files.files == ("data/rows.json", "data/train.parquet")

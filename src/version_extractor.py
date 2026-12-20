@@ -12,14 +12,17 @@ Què és una versió depèn del criteri que va fer elegible el dataset (columna
     va trobar la Fase 0, si les dues fases s'executen juntes
     (`run_pipeline.py`); si la Fase 1 s'executa sola, es tornen a buscar
     (`eligibility_scan.tabular_commits_of`). Les sessions es fan amb la
-    mateixa funció que la Fase 0 (`eligibility_scan.cluster_commit_times`).
+    mateixa funció que la Fase 0 (`eligibility_scan.commit_sessions`).
+
+Es queden les `eligibility_scan.MAX_VERSIONS` (10) versions més recents
+(decisió T-55), les mateixes on la Fase 0 ha buscat un canvi tabular.
 
 Cada versió porta `version_source` (`tag` o `commit_session`) perquè la
 confiança no és la mateixa. L'API no distingeix autor de committer: `authors`
 és l'únic camp disponible.
 
 Ús:
-  python version_extractor.py --input ../data/run_8/eligibility_report.csv
+  python version_extractor.py --input ../data/run_1/eligibility_report.csv
 
 Output (en una carpeta nova, `data/run_<id>/`):
   versions.csv, failures.csv (si hi ha fallades)
@@ -40,7 +43,6 @@ from huggingface_hub import list_repo_commits, list_repo_refs, list_repo_tree
 import errors
 import eligibility_scan as es
 from diffengine import datafiles
-from eligibility_scan import cluster_commit_times
 
 log = logging.getLogger(__name__)
 
@@ -92,12 +94,19 @@ class VersionRow:
 # ---------------------------------------------------------------------------
 
 
-def order_versions_by_date(versions: list[dict]) -> list[dict]:
+def order_versions_by_date(versions: list[dict], max_versions: int | None = None) -> list[dict]:
     """
-    Ordena les versions d'un dataset per `commit_date` i n'assigna
-    `version_order` (1 = més antiga). Les que no tenen data van al final.
+    Ordena les versions d'un dataset per `commit_date`, es queda les
+    `max_versions` més recents i n'assigna `version_order` (1 = més antiga).
+    Les que no tenen data van al final.
+
+    :param versions: les versions, en qualsevol ordre.
+    :param max_versions: quantes se'n queden; per defecte, totes.
+    :return: les versions, en ordre.
     """
     ordered = sorted(versions, key=lambda v: (v.get("commit_date") is None, v.get("commit_date") or ""))
+    if max_versions is not None:
+        ordered = ordered[-max_versions:]
     for i, v in enumerate(ordered, start=1):
         v["version_order"] = i
     return ordered
@@ -139,7 +148,7 @@ def format_authors(authors: list[str] | None) -> str:
 
 def build_sessions_from_commits(tabular_commits: list) -> list[dict]:
     """
-    Agrupa els commits tabulars d'un dataset en sessions (`cluster_commit_times`).
+    Agrupa els commits tabulars d'un dataset en sessions (`es.commit_sessions`, la mateixa funció que la Fase 0).
 
     :param tabular_commits: commits tabulars que va trobar la Fase 0; els que
         no tenen data s'ignoren.
@@ -147,19 +156,8 @@ def build_sessions_from_commits(tabular_commits: list) -> list[dict]:
         `commit_date` del commit més recent, `authors` (unió) i
         `session_commit_count`.
     """
-    dated_tabular = [c for c in tabular_commits if c.created_at is not None]
-    if not dated_tabular:
-        return []
-
-    by_time: dict = {}
-    for c in dated_tabular:
-        by_time.setdefault(c.created_at, []).append(c)
-
-    session_time_clusters = cluster_commit_times([c.created_at for c in dated_tabular])
-
     sessions = []
-    for time_cluster in session_time_clusters:
-        session_commits = [c for t in time_cluster for c in by_time[t]]
+    for session_commits in es.commit_sessions(tabular_commits):
         latest = max(session_commits, key=lambda c: c.created_at)
         authors: list[str] = []
         for c in session_commits:
@@ -305,7 +303,8 @@ def extract_versions_for_dataset(
 ) -> list[VersionRow]:
     """
     Versions d'un dataset elegible: per tag si `eligibility_reason` comença
-    per "Criteri A", per sessió en qualsevol altre cas.
+    per "Criteri A", per sessió en qualsevol altre cas. Només les
+    `es.MAX_VERSIONS` més recents (decisió T-55).
 
     :param compute_size: calcula la mida de cada versió, total, de dades i de metadades (1 crida per versió).
     :param tabular_commits: commits tabulars que va trobar la Fase 0 (Criteri B).
@@ -323,7 +322,10 @@ def extract_versions_for_dataset(
             tabular_commits = es.tabular_commits_of(dataset_id)
         versions = _extract_session_versions(tabular_commits)
 
-    versions = order_versions_by_date(versions)
+    n_found = len(versions)
+    versions = order_versions_by_date(versions, es.MAX_VERSIONS)
+    if n_found > len(versions):
+        log.info(f"  {dataset_id}: {n_found} versions; es queden les {len(versions)} més recents")
 
     rows = []
     for v in versions:

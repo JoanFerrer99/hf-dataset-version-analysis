@@ -10,7 +10,7 @@ import charts
 import data
 import palette
 from fmt import measure, num, table
-from star import CRITERIA, ELIGIBILITY
+from star import CRITERIA, ELIGIBILITY, EXCLUSION
 
 PAGE_SIZE = 10
 
@@ -65,16 +65,20 @@ def detail(dataset_id: str) -> None:
     facts = [ELIGIBILITY[found["eligibility"]]]
     if found["eligibility_criterion"]:
         facts.append(f"Criterion {CRITERIA[found['eligibility_criterion']]}")
+    elif found["exclusion_reason"] not in (None, "eligible", "restricted"):
+        facts.append(f"Why: {EXCLUSION.get(found['exclusion_reason'], found['exclusion_reason']).lower()}")
     if found["created_at"] is not None:
         facts.append(f"Created {found['created_at']:%d %b %Y}")
     facts += [f"License {found['license'] or 'not declared'}", f"Seen on {found['snapshot_date']:%d %b %Y}"]
     st.markdown(" · ".join(facts) + f" · [Open on Hugging Face]({data.HF}{dataset_id})")
 
     tiles = {"Downloads": found["downloads"], "Tags": found["num_tags"], "Branches": found["num_branches"],
-             "Tabular commits": found["num_tabular_commits"]}
+             "Commits": found["num_commits"], "Tabular commits": found["num_tabular_commits"]}
     if found["n_versions"]:
         tiles |= {"Versions": found["n_versions"], "Comparisons with changes": found["n_units_with_change"],
                   "Changes": found["n_changes"]}
+        if (found["num_versions_found"] or 0) > found["n_versions"]:
+            tiles["Versions found"] = found["num_versions_found"]
     with st.container(horizontal=True):
         for label, value in tiles.items():
             st.metric(label, measure(value, "count"), border=True)

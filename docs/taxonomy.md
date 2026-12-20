@@ -87,12 +87,13 @@ anterior d'aquesta secció ("ja no és inviable").
 **Hipòtesi provada i descartada**: exclusió de datasets amb >500 commits
 (Castaño et al. 2025, §3) com
 a manera de descartar els datasets més "esbiaixats"/pesats. Comptat el
-nombre REAL de commits (no el comptador capat a 50 de `classify_dataset`)
+nombre REAL de commits (amb l'historial sencer)
 dels 11 elegibles: màxim 25 commits (`QFIN/FCMBench-Data`) — cap s'acosta
 a 500, i no hi ha correlació amb el pes (`edinburghcstr/ami`, el més
-pesat amb 29GB/versió, només té 20 commits). La guarda de >500 commits no
-es va implementar. El que limita el cost és la mida màxima del dataset
-(`--max-dataset-mb`, decisió T-35).
+pesat amb 29GB/versió, només té 20 commits). El que
+limita el cost és la mida màxima del dataset (`--max-dataset-mb`, decisió
+T-35). El límit de 500 commits es va adoptar després per un altre motiu:
+deixar fora els repositoris automàtics (decisió T-54).
 
 
 ## Ground truth de validació — Census Income (D1–D9, D1-D7 dins d'abast)

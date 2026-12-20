@@ -66,7 +66,7 @@ joined as (
             when incoming.status in ('ok', 'identical_content') and codes.codes is null then 'no_changes'
             when incoming.status = 'ok' then codes.codes
             -- els codis de metadades (C000, C100, C6xx, C7xx) no depenen de la comparació tabular: també
-            -- surten als parells identical_content, absent_*, too_large o no comparats
+            -- surten als parells identical_content, absent_*, too_large, memory_error o no comparats
             when codes.codes is not null then codes.codes
             else 'not_compared'
         end as differences,

@@ -5,9 +5,11 @@ Gestió d'errors de les crides a l'API de Hugging Face.
     errors de xarxa transitoris.
   - `ErrorCategory` / `classify_error`: categoria semàntica d'una excepció.
   - `append_failure_row`: registre de fallades a `failures.csv`.
+  - En importar-lo, les crides de huggingface_hub passen a tenir temps
+    límit (`HTTP_TIMEOUT`).
 
 Per què backoff+jitter i per què el 403 no es reintenta: `docs/
-decisions_tfg.txt`, T-02.
+decisions_tfg.txt`, T-02. Per què el temps límit: T-61.
 """
 
 from __future__ import annotations
@@ -23,11 +25,39 @@ from pathlib import Path
 from typing import Callable, TypeVar
 
 import httpx
+from huggingface_hub import set_client_factory
 from huggingface_hub.utils import HfHubHTTPError
+from huggingface_hub.utils._http import default_client_factory
 
 log = logging.getLogger(__name__)
 
 T = TypeVar("T")
+
+
+# ---------------------------------------------------------------------------
+# Temps límit de les crides (T-61)
+# ---------------------------------------------------------------------------
+
+# huggingface_hub crea el client sense temps límit (`timeout=None`). Les
+# descàrregues en porten un de propi; les crides a l'API, no.
+HTTP_TIMEOUT = httpx.Timeout(60.0, connect=30.0)
+
+
+def client_with_timeout() -> httpx.Client:
+    """
+    Client de huggingface_hub amb `HTTP_TIMEOUT`. Si una connexió mor (p. ex.
+    en una suspensió de l'ordinador), la crida falla amb un error de xarxa,
+    que `with_retry` reintenta, en lloc d'esperar per sempre.
+
+    :return: el client per defecte de huggingface_hub, amb temps límit.
+    """
+    client = default_client_factory()
+    client.timeout = HTTP_TIMEOUT
+    return client
+
+
+# Totes les fases importen aquest mòdul, també els processos fills de la Fase 2.
+set_client_factory(client_with_timeout)
 
 
 # ---------------------------------------------------------------------------

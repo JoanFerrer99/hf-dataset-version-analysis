@@ -102,7 +102,7 @@ def figure_cards_data(figures: dict, num, pct) -> list[dict]:
         {"label": "Datasets sampled", "value": num(figures["sampled"]), "hint": "Uniform random samples of the Hub",
          "target": "Datasets", "action": "See the datasets"},
         {"label": "Eligible datasets", "value": num(figures["eligible"]),
-         "hint": f"{pct(figures['eligible_share'])} have two or more versions of tabular data (95% CI "
+         "hint": f"{pct(figures['eligible_share'])} have two or more versions whose tabular data changes (95% CI "
                  f"{pct(figures['eligible_low'])} to {pct(figures['eligible_high'])})",
          "target": "Explorer", "action": "Explore them"},
         {"label": "Versions", "value": num(figures["versions"]),
