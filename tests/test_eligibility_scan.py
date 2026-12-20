@@ -196,37 +196,38 @@ class TestReservoirSampleDatasetIds:
 
 
 # ---------------------------------------------------------------------------
-# has_time_dispersed_substantive_commits — PROPOSTA revisió Criteri B (US-108)
+# Condició temporal del Criteri B: dues sessions de `cluster_commit_times`
 # ---------------------------------------------------------------------------
 
-class TestHasTimeDispersedSubstantiveCommits:
+def _dispersed(times, gap_hours=None):
+    return len(es.cluster_commit_times(times, gap_hours=gap_hours)) >= 2
+
+
+class TestTimeDispersedCommits:
     def test_less_than_two_valid_times_is_false(self):
-        assert es.has_time_dispersed_substantive_commits([]) is False
-        assert es.has_time_dispersed_substantive_commits([datetime(2026, 1, 1)]) is False
+        assert _dispersed([]) is False
+        assert _dispersed([datetime(2026, 1, 1)]) is False
 
     def test_none_values_are_ignored_when_counting(self):
-        assert es.has_time_dispersed_substantive_commits([None, datetime(2026, 1, 1), None]) is False
+        assert _dispersed([None, datetime(2026, 1, 1), None]) is False
 
     def test_commits_within_the_minimum_gap_are_not_dispersed(self):
         base = datetime(2026, 1, 1, 12, 0, 0)
         times = [base, base - timedelta(minutes=59)]
-        assert es.has_time_dispersed_substantive_commits(times, min_gap_hours=1.0) is False
+        assert _dispersed(times, gap_hours=1.0) is False
 
     def test_commits_beyond_the_minimum_gap_are_dispersed(self):
         base = datetime(2026, 1, 1, 12, 0, 0)
         times = [base, base - timedelta(hours=1, seconds=1)]
-        assert es.has_time_dispersed_substantive_commits(times, min_gap_hours=1.0) is True
+        assert _dispersed(times, gap_hours=1.0) is True
 
     def test_commits_exactly_at_the_gap_are_still_one_session(self):
         # cluster_commit_times exigeix MES DE gap_hours per obrir una
         # sessio nova ("mes de", no "com a minim") -- exactament al
-        # llindar es queda a la MATEIXA sessio. Abans aquesta funcio
-        # comprovava `span >= gap_hours` (inclusiu), inconsistent amb
-        # cluster_commit_times -- ara delega a la mateixa funcio i
-        # hereta el mateix criteri estricte arreu del pipeline.
+        # llindar es queda a la MATEIXA sessio.
         base = datetime(2026, 1, 1, 12, 0, 0)
         times = [base, base - timedelta(hours=1)]
-        assert es.has_time_dispersed_substantive_commits(times, min_gap_hours=1.0) is False
+        assert _dispersed(times, gap_hours=1.0) is False
 
     def test_dense_commits_spanning_a_wide_interval_are_still_one_session(self):
         # Regressio real: abans, una UNICA sessio densa (cap buit intern
@@ -238,13 +239,13 @@ class TestHasTimeDispersedSubstantiveCommits:
         # sent UNA sola sessio real (cap buit intern supera les 6h).
         base = datetime(2026, 1, 1, 12, 0, 0)
         times = [base - timedelta(hours=5 * i) for i in range(20)]
-        assert es.has_time_dispersed_substantive_commits(times, min_gap_hours=6.0) is False
+        assert _dispersed(times, gap_hours=6.0) is False
 
     def test_two_real_sessions_are_dispersed(self):
         base = datetime(2026, 1, 1, 12, 0, 0)
         session_a = [base - timedelta(minutes=m) for m in range(0, 30, 10)]
         session_b = [base - timedelta(hours=10, minutes=m) for m in range(0, 30, 10)]
-        assert es.has_time_dispersed_substantive_commits(session_a + session_b, min_gap_hours=6.0) is True
+        assert _dispersed(session_a + session_b, gap_hours=6.0) is True
 
 
 # ---------------------------------------------------------------------------
@@ -398,33 +399,46 @@ class TestFindTabularCommits:
         assert es.find_tabular_commits(commits, "/fake/clone") == [commits[0], commits[2]]
 
 
-class TestEligibilityCriterion:
+class TestFindVersions:
+    def _criterion(self, n_tags, commits):
+        return es.find_versions(n_tags, commits, None)[0]
+
+    def test_the_versions_are_the_tags_or_the_last_commit_of_each_session(self, monkeypatch):
+        base = datetime(2026, 1, 1, 12, 0, 0)
+        commits = [_FakeCommit("c3", created_at=base + timedelta(days=3)),
+                   _FakeCommit("c2", created_at=base + timedelta(hours=1)), _FakeCommit("c1", created_at=base)]
+        monkeypatch.setattr(es, "tag_commits", lambda clone_dir: ["c1", "c3"])
+        assert es.find_versions(2, commits, "/clone") == ("A", 2, ["c1", "c3"])
+        assert es.find_versions(3, commits, "/clone") == ("A", 3, None)  # un tag no és a l'historial de main
+        assert es.find_versions(1, commits, "/clone") == ("B", 2, ["c2", "c3"])
+        assert es.find_versions(0, commits[1:], "/clone") == (None, None, None)
+
     def test_criterion_a_needs_two_tags_and_two_tabular_commits(self):
-        assert es.eligibility_criterion(2, [_FakeCommit("a"), _FakeCommit("b")]) == "A"
-        assert es.eligibility_criterion(2, [_FakeCommit("a")]) is None
+        assert self._criterion(2, [_FakeCommit("a"), _FakeCommit("b")]) == "A"
+        assert self._criterion(2, [_FakeCommit("a")]) is None
 
     def test_criterion_b_needs_two_sessions(self):
         base = datetime(2026, 1, 1, 12, 0, 0)
         gap = timedelta(hours=es.MIN_SUBSTANTIVE_GAP_HOURS + 1)
         two_sessions = [_FakeCommit("a", created_at=base), _FakeCommit("b", created_at=base - gap)]
         one_session = [_FakeCommit("a", created_at=base), _FakeCommit("b", created_at=base - timedelta(minutes=5))]
-        assert es.eligibility_criterion(0, two_sessions) == "B"
-        assert es.eligibility_criterion(0, one_session) is None
+        assert self._criterion(0, two_sessions) == "B"
+        assert self._criterion(0, one_session) is None
 
     def test_one_tag_and_two_sessions_is_criterion_b(self):
         # Un sol tag no fa el Criteri A, però les sessions sí que fan el B (T-52).
         base = datetime(2026, 1, 1, 12, 0, 0)
         gap = timedelta(hours=es.MIN_SUBSTANTIVE_GAP_HOURS + 1)
         two_sessions = [_FakeCommit("a", created_at=base), _FakeCommit("b", created_at=base - gap)]
-        assert es.eligibility_criterion(1, two_sessions) == "B"
+        assert self._criterion(1, two_sessions) == "B"
 
     def test_the_gap_between_sessions_is_read_on_every_call(self, monkeypatch):
         base = datetime(2026, 1, 1, 12, 0, 0)
         commits = [_FakeCommit("a", created_at=base), _FakeCommit("b", created_at=base - timedelta(hours=12))]
         monkeypatch.setattr(es, "MIN_SUBSTANTIVE_GAP_HOURS", 6.0)
-        assert es.eligibility_criterion(0, commits) == "B"
+        assert self._criterion(0, commits) == "B"
         monkeypatch.setattr(es, "MIN_SUBSTANTIVE_GAP_HOURS", 24.0)
-        assert es.eligibility_criterion(0, commits) is None
+        assert self._criterion(0, commits) is None
 
     def test_sessions_are_24_hours_apart_by_default(self):
         # El llindar del director i de MLEvol (T-53): 12 h és la mateixa sessió; 25 h, una altra.
@@ -432,8 +446,8 @@ class TestEligibilityCriterion:
         assert es.MIN_SUBSTANTIVE_GAP_HOURS == 24.0
         same_day = [_FakeCommit("a", created_at=base), _FakeCommit("b", created_at=base - timedelta(hours=12))]
         next_day = [_FakeCommit("a", created_at=base), _FakeCommit("b", created_at=base - timedelta(hours=25))]
-        assert es.eligibility_criterion(0, same_day) is None
-        assert es.eligibility_criterion(0, next_day) == "B"
+        assert self._criterion(0, same_day) is None
+        assert self._criterion(0, next_day) == "B"
 
 
 class TestFormatsFile:
@@ -1716,7 +1730,7 @@ class _LocalRepo:
 
 @pytest.mark.skipif(subprocess.run(["git", "--version"], capture_output=True).returncode != 0, reason="sense git")
 class TestVersionsInTheClone:
-    """`tag_commits`, `read_tree` i el pas 5 sencer, amb un repositori local en lloc del clon."""
+    """`tag_commits`, `read_tree` i el pas 2 sencer, amb un repositori local en lloc del clon."""
 
     DAY_1, DAY_3, DAY_5 = datetime(2026, 1, 1, 12), datetime(2026, 1, 3, 12), datetime(2026, 1, 5, 12)
 

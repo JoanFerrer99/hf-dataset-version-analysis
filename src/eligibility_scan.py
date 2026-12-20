@@ -10,36 +10,32 @@ treballa sobre una mostra.
    sencera a memòria. Del mateix llistat surten les metadades de cada dataset
    de la mostra (`listing_metadata`: data de creació, llicència i
    descàrregues), que queden al report.
-2. **Elegibilitat** (`classify_dataset`), en quatre filtres, del més barat al
-   més car; un dataset que no passa un filtre ja no arriba al següent. Abans,
-   una crida a l'API (`list_repo_refs`) compta els tags, que fan falta per al
-   Criteri A. També compta les branques, que només són una dada del report.
-   1. La versió actual té algun fitxer de dades tabular? Una crida a l'API
-      (`read_current_version`) que dona la llista de fitxers, sense clonar
-      res. Dels `.json` i `.jsonl` se'n llegeix el principi
-      (`json_documents`): els que són documents, i no taules, no són dades.
-      D'aquí surten també quina part dels fitxers de dades són tabulars
-      (`tabular_file_share`).
-   2. Quants commits té? Una crida a l'API (`list_repo_commits`) els
-      llista tots, encara sense clonar. Amb més de `MAX_COMMITS` (500), el
-      dataset queda fora, com fan Castaño et al. amb els models (decisió
-      T-54): són repositoris automàtics. Amb menys de 2 commits, o tots
-      dins de 24 hores i sense 2 tags, no hi pot haver 2 versions
-      (`may_have_versions`).
-   3. Els commits toquen dades tabulars prou vegades?
-      - Criteri A: >=2 tags i >=2 commits que toquen dades tabulars; o
-      - Criteri B: commits que toquen dades tabulars repartits en >=2
-        sessions de treball (separades per més de 24 hores), a la branca
-        principal.
-      Per saber quins fitxers toca cada commit es fa un clon de git sense
-      contingut, amb tot l'historial (`bare_clone`), i `git show` en local,
-      sense crides a l'API.
-   4. Les dades tabulars canvien entre dues versions seguides? Les versions
-      són les que farà la Fase 1 (els tags, o l'últim commit de cada
-      sessió), com a màxim les `MAX_VERSIONS` més recents, i els seus
-      fitxers surten del clon (`read_tree`), sense descarregar res
-      (`has_tabular_change`, decisió T-56). Els JSON d'aquestes versions
-      que no són a l'actual també es miren (`older_json_documents`).
+2. **Elegibilitat** (`classify_dataset`): un dataset és elegible si té dues
+   versions com a mínim i les seves dades tabulars no són idèntiques en
+   totes. Les versions (`find_versions`) són:
+   - Criteri A: els tags, si n'hi ha >=2 i >=2 commits toquen dades tabulars; o
+   - Criteri B: les sessions de treball de la branca principal, si els
+     commits que toquen dades tabulars en fan >=2 (separades per més de 24 hores).
+
+   Es decideix en dos passos; qui queda fora al primer no arriba al segon:
+   1. **Descartar sense clonar**, amb crides a l'API. Queden fora:
+      - els que no tenen cap fitxer de dades tabular a la versió actual
+        (`read_current_version`). Dels `.json` i `.jsonl` se'n llegeix el
+        principi (`json_documents`): els que són documents, i no taules, no
+        són dades;
+      - els que tenen més de `MAX_COMMITS` (500) commits, com fan Castaño et
+        al. amb els models (decisió T-54): són repositoris automàtics;
+      - els que no poden tenir dues versions (`may_have_versions`): menys
+        de 2 commits, o tots dins de 24 hores i sense 2 tags. Aquí encara
+        no se sap quins fitxers toca cada commit: només estalvia clons.
+   2. **Decidir amb el clon**, sense contingut i amb tot l'historial
+      (`bare_clone`): `git show` diu quins commits toquen dades tabulars, i
+      d'aquí surten les versions. Els fitxers de les `MAX_VERSIONS` més
+      recents també surten del clon (`read_tree`), i alguna ha de canviar
+      les dades tabulars de l'anterior (`has_tabular_change`, decisió
+      T-56). Els JSON d'aquestes versions que no són a l'actual també es
+      miren (`older_json_documents`).
+
    Només compten els fitxers de dades tabulars (`is_tabular_data_path`):
    són els únics que el motor pot comparar.
 3. **Resultats** (`write_results`): el report per dataset i el resum de
@@ -373,32 +369,28 @@ def classify_dataset(dataset_id: str, metadata: dict | None = None) -> dict:
     """
     Decideix si un dataset és elegible (Fase 0).
 
-    Passos, del més barat al més car (si un falla, el dataset no és elegible i
-    no es fa cap pas més):
-      1. `list_repo_refs`: quants tags té, que fan falta per al Criteri A. No filtra. Les branques que
-         dona la mateixa crida només queden al report.
-      2. `read_current_version`: la versió actual ha de tenir algun fitxer de
-         dades tabular (`tabular_file_share` > 0). Abans, `json_documents`
-         mira el principi dels JSON: els documents no són dades, ni aquí ni
-         al pas 3, i queden al report (`json_documents`) per a les fases
-         següents. Les metadades del dataset que dona la mateixa crida queden
-         al report.
-      3. `list_repo_commits`, tots els commits (`num_commits`), encara sense
-         clonar: amb més de `MAX_COMMITS`, el dataset queda fora; amb menys
-         de 2, o tots dins de 24 h i sense 2 tags, no hi pot haver 2 versions
-         (`may_have_versions`).
-      4. Un clon sense contingut amb tot l'historial (`bare_clone`):
-         `find_tabular_commits` troba els commits que toquen dades tabulars, i
-         `eligibility_criterion` decideix si es compleix el Criteri A o el B.
-         Si és elegible, aquests commits es guarden (`tabular_commits`, no
-         s'escriuen): la Fase 1 en fa les sessions del Criteri B sense
-         tornar-los a buscar.
-      5. Amb el mateix clon, les versions que farà la Fase 1
-         (`version_commits`, `num_versions`), com a màxim les
-         `MAX_VERSIONS` més recents: les dades tabulars han de canviar
-         entre dues de seguides (`has_tabular_change`), com en una parella
-         que la Fase 2 pot comparar. Si git falla, aquest pas no exclou el
-         dataset.
+    És elegible si té almenys dues versions (`find_versions`: els tags o, si
+    no n'hi ha prou, les sessions de commits) i les seves dades tabulars no
+    són idèntiques en totes. Es decideix en dos passos, del més barat al més car:
+
+    Pas 1. Descartar sense clonar res:
+      - `list_repo_refs`: quants tags té. No filtra; les branques que dona la
+        mateixa crida només queden al report.
+      - `read_current_version`: sense cap fitxer de dades tabular a la versió
+        actual (`tabular_file_share`), queda fora. Abans, `json_documents`
+        mira el principi dels JSON: els documents no són dades, i queden al
+        report per a les fases següents, com les metadades del dataset.
+      - `list_repo_commits` (`num_commits`): amb més de `MAX_COMMITS`, queda
+        fora, i també si segur que no pot tenir dues versions (`may_have_versions`).
+
+    Pas 2. Decidir amb un clon sense contingut de tot l'historial (`bare_clone`):
+      - `find_tabular_commits`: els commits que toquen dades tabulars. Si és
+        elegible es guarden (`tabular_commits`, no s'escriuen), i la Fase 1
+        en fa les versions del Criteri B sense tornar-los a buscar.
+      - `find_versions`: el criteri que es compleix i les versions. Amb menys de dues, queda fora.
+      - `has_tabular_change`: alguna de les `MAX_VERSIONS` versions més
+        recents ha de canviar les dades tabulars de l'anterior, com en una
+        parella que la Fase 2 pot comparar. Si git falla, no exclou el dataset.
 
     :param dataset_id: dataset (`owner/name`).
     :param metadata: les metadades del llistat (`listing_metadata`). Si es
@@ -430,7 +422,7 @@ def classify_dataset(dataset_id: str, metadata: dict | None = None) -> dict:
     }
 
     try:
-        # Pas 1: els tags, per al Criteri A.
+        # Pas 1: descartar sense clonar. Els tags fan falta per al Criteri A.
         refs = errors.with_retry(
             list_repo_refs, repo_id=dataset_id, repo_type="dataset", token=HF_TOKEN,
             **RETRY_CONFIG,
@@ -438,8 +430,7 @@ def classify_dataset(dataset_id: str, metadata: dict | None = None) -> dict:
         n_tags, n_branches = len(refs.tags or []), len(refs.branches or [])
         result["num_tags"], result["num_branches"] = n_tags, n_branches
 
-        # Pas 2: quins fitxers té la versió actual i quina part de les dades és tabular, més les
-        # metadades del dataset. Sense cap fitxer de dades tabular, no cal llistar els commits ni clonar.
+        # Quins fitxers té la versió actual i quina part de les dades és tabular, més les metadades del dataset.
         files, info_metadata = read_current_version(dataset_id)
         if metadata is None:
             result.update(info_metadata)
@@ -451,8 +442,7 @@ def classify_dataset(dataset_id: str, metadata: dict | None = None) -> dict:
             result["eligibility_reason"] = ELIGIBILITY_REASONS["no_tabular_files"]
             return result
 
-        # Pas 3: tots els commits, sense clonar. Els repositoris automàtics (> MAX_COMMITS) queden fora, i
-        # també els que no poden tenir 2 versions.
+        # Els repositoris automàtics (> MAX_COMMITS) queden fora, i també els que no poden tenir 2 versions.
         commits = list(errors.with_retry(
             list_repo_commits, repo_id=dataset_id, repo_type="dataset", token=HF_TOKEN,
             **RETRY_CONFIG,
@@ -465,20 +455,18 @@ def classify_dataset(dataset_id: str, metadata: dict | None = None) -> dict:
             result["eligibility_reason"] = ELIGIBILITY_REASONS["one_session"]
             return result
 
-        # Pas 4: quins commits toquen dades tabulars, i quin criteri es compleix. El clon porta tot
-        # l'historial, més un commit: sense `--depth`, alguns clons fallen.
+        # Pas 2: decidir amb el clon, que porta tot l'historial més un commit: sense `--depth`, alguns fallen.
         with bare_clone(dataset_id, depth=len(commits) + 1) as clone_dir:
             tabular = find_tabular_commits(commits, clone_dir, documents)
             result["num_tabular_commits"] = len(tabular)
-            criterion = eligibility_criterion(n_tags, tabular)
+            criterion, result["num_versions"], version_shas = find_versions(n_tags, tabular, clone_dir)
             if criterion is None:
                 result["eligibility_reason"] = ELIGIBILITY_REASONS["no_tabular_commits"]
                 return result
 
-            # Pas 5: les dades tabulars han de canviar entre dues de les versions que compararà la Fase 2. Els
-            # JSON d'aquestes versions que són documents s'afegeixen als de la versió actual.
-            result["num_versions"] = n_tags if criterion == "A" else len(session_end_commits(tabular))
-            versions = version_trees(clone_dir, version_commits(clone_dir, criterion, tabular, n_tags))
+            # Les dades tabulars no poden ser idèntiques en totes les versions que compararà la Fase 2. Els JSON
+            # d'aquestes versions que són documents s'afegeixen als de la versió actual.
+            versions = version_trees(clone_dir, version_shas)
             if versions is not None:
                 documents |= older_json_documents(dataset_id, versions, files)
                 result["json_documents"] = join_documents(documents)
@@ -882,39 +870,28 @@ def find_tabular_commits(commits: list, clone_dir: str | None, documents: frozen
     return [commit for commit in commits if is_tabular_commit(commit, clone_dir, documents)]
 
 
-def eligibility_criterion(n_tags: int, tabular_commits: list) -> str | None:
+def find_versions(
+    n_tags: int, tabular_commits: list, clone_dir: str | None,
+) -> tuple[str | None, int | None, list[str] | None]:
     """
-    Aplica els dos criteris d'elegibilitat, per ordre: les versions són els
-    tags (Criteri A) o, si no n'hi ha prou, les sessions de commits de la
-    branca principal (Criteri B).
+    Les versions d'un dataset i el criteri que les defineix: els tags
+    (Criteri A) o, si no n'hi ha prou, les sessions de commits de la branca
+    principal (Criteri B). Són les que farà la Fase 1.
 
-    :param n_tags: nombre de tags del repositori.
-    :param tabular_commits: commits que toquen dades tabulars.
-    :return: `"A"`, `"B"` o `None` (no elegible).
+    :param n_tags: nombre de tags del repositori, segons l'API.
+    :param tabular_commits: commits que toquen dades tabulars (`find_tabular_commits`).
+    :param clone_dir: clon bare, o `None`.
+    :return: `"A"`, `"B"` o `None` (menys de dues versions: no elegible); quantes versions hi ha; i el commit de
+        cada una, de la més antiga a la més recent, o `None` si no es poden saber tots (sense clon, git
+        falla o un tag no és a l'historial de `main`).
     """
     if n_tags >= 2 and len(tabular_commits) >= 2:
-        return "A"
-    if has_time_dispersed_substantive_commits([getattr(c, "created_at", None) for c in tabular_commits]):
-        return "B"
-    return None
-
-
-def version_commits(clone_dir: str | None, criterion: str, tabular_commits: list, n_tags: int) -> list[str] | None:
-    """
-    Els commits de les versions d'un dataset elegible, com els farà la Fase
-    1: el de cada tag (Criteri A) o l'últim de cada sessió (Criteri B).
-
-    :param clone_dir: clon bare, o `None`.
-    :param criterion: `"A"` o `"B"`.
-    :param tabular_commits: commits tabulars (`find_tabular_commits`).
-    :param n_tags: nombre de tags del repositori, segons l'API.
-    :return: els SHA, del més antic al més recent; `None` si no es poden
-        saber tots (sense clon, git falla o un tag no és a l'historial de `main`).
-    """
-    if criterion == "B":
-        return [c.commit_id for c in session_end_commits(tabular_commits)]
-    shas = tag_commits(clone_dir)
-    return shas if shas is not None and len(shas) == n_tags else None
+        shas = tag_commits(clone_dir)
+        return "A", n_tags, shas if shas is not None and len(shas) == n_tags else None
+    session_ends = session_end_commits(tabular_commits)
+    if len(session_ends) >= 2:
+        return "B", len(session_ends), [c.commit_id for c in session_ends]
+    return None, None, None
 
 
 def tag_commits(clone_dir: str | None) -> list[str] | None:
@@ -976,7 +953,7 @@ def version_trees(clone_dir: str | None, shas: list[str] | None) -> list[tuple[s
     repetides seguides (dos tags al mateix commit), com les compara la Fase 2.
 
     :param clone_dir: clon bare, o `None`.
-    :param shas: commits de les versions, del més antic al més recent (`version_commits`), o `None`.
+    :param shas: commits de les versions, del més antic al més recent (`find_versions`), o `None`.
     :return: `(commit, arbre)` de cada versió (`read_tree`), o `None` si no es poden llegir tots.
     """
     if clone_dir is None or shas is None:
@@ -1056,18 +1033,6 @@ def compare_change_units(
         labels += pairs.revision_rows(dataset_id, old_rev, new_rev, comparison)
         statuses.append(pairs.status_row(dataset_id, old_rev, new_rev, comparison))
     return labels, statuses
-
-
-def has_time_dispersed_substantive_commits(
-    commit_times: list[datetime | None], min_gap_hours: float | None = None
-) -> bool:
-    """
-    Condició temporal del Criteri B: les dates formen >=2 sessions.
-
-    :param commit_times: dates dels commits substantius (`None` s'ignoren).
-    :param min_gap_hours: buit mínim entre sessions; per defecte, `MIN_SUBSTANTIVE_GAP_HOURS`.
-    """
-    return len(cluster_commit_times(commit_times, gap_hours=min_gap_hours)) >= 2
 
 
 def cluster_commit_times(
