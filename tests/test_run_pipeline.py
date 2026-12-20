@@ -87,7 +87,7 @@ class TestRunFullPipeline:
         _patch_run_classification(monkeypatch, calls)
 
         result = rp.run_full_pipeline(
-            sample_size=1, max_scanned=None, num_threads=1, tags_only=False,
+            sample_size=1, max_scanned=None, num_threads=1,
             input_csv=None, skip_version_extraction=False, skip_classification=False, skip_size=False,
         )
 
@@ -109,7 +109,7 @@ class TestRunFullPipeline:
         _patch_run_classification(monkeypatch, calls)
 
         rp.run_full_pipeline(
-            sample_size=1, max_scanned=None, num_threads=1, tags_only=False,
+            sample_size=1, max_scanned=None, num_threads=1,
             input_csv=None, skip_version_extraction=False, skip_classification=False, skip_size=False,
         )
 
@@ -129,11 +129,11 @@ class TestRunFullPipeline:
         _patch_run_classification(monkeypatch, calls)
 
         first = rp.run_full_pipeline(
-            sample_size=1, max_scanned=None, num_threads=1, tags_only=False,
+            sample_size=1, max_scanned=None, num_threads=1,
             input_csv=None, skip_version_extraction=False, skip_classification=False, skip_size=False,
         )
         second = rp.run_full_pipeline(
-            sample_size=1, max_scanned=None, num_threads=1, tags_only=False,
+            sample_size=1, max_scanned=None, num_threads=1,
             input_csv=None, skip_version_extraction=False, skip_classification=False, skip_size=False,
         )
 
@@ -149,7 +149,7 @@ class TestRunFullPipeline:
         _patch_run_classification(monkeypatch, calls, output_csv=str(tmp_path / "run_1" / "change_classification.csv"))
 
         result = rp.run_full_pipeline(
-            sample_size=1, max_scanned=None, num_threads=1, tags_only=False,
+            sample_size=1, max_scanned=None, num_threads=1,
             input_csv=None, skip_version_extraction=False, skip_classification=False, skip_size=False,
         )
 
@@ -174,7 +174,7 @@ class TestRunFullPipeline:
         _patch_run_extraction(monkeypatch, calls)
 
         result = rp.run_full_pipeline(
-            sample_size=1, max_scanned=None, num_threads=1, tags_only=False, input_csv=None,
+            sample_size=1, max_scanned=None, num_threads=1, input_csv=None,
             skip_version_extraction=False, skip_classification=True, skip_size=False, skip_warehouse=True,
         )
 
@@ -196,7 +196,7 @@ class TestRunFullPipeline:
         pd.DataFrame({"dataset_id": ["org/ds"], "eligible": [True]}).to_csv(input_csv, index=False)
 
         result = rp.run_full_pipeline(
-            sample_size=1, max_scanned=None, num_threads=1, tags_only=False,
+            sample_size=1, max_scanned=None, num_threads=1,
             input_csv=str(input_csv), skip_version_extraction=False, skip_classification=False, skip_size=False,
         )
 
@@ -215,11 +215,11 @@ class TestRunFullPipeline:
         _patch_run_classification(monkeypatch, calls)
 
         result = rp.run_full_pipeline(
-            sample_size=1, max_scanned=None, num_threads=1, tags_only=False,
+            sample_size=1, max_scanned=None, num_threads=1,
             input_csv=None, skip_version_extraction=False, skip_classification=False, skip_size=False,
         )
 
-        assert calls == [("run_sampling", {"sample_size": 1, "max_scanned": None, "num_threads": 1, "tags_only": False})]
+        assert calls == [("run_sampling", {"sample_size": 1, "max_scanned": None, "num_threads": 1})]
         assert result["versions_csv"] is None
         assert result["change_classification_csv"] is None
 
@@ -231,7 +231,7 @@ class TestRunFullPipeline:
         _patch_run_classification(monkeypatch, calls)
 
         result = rp.run_full_pipeline(
-            sample_size=1, max_scanned=None, num_threads=1, tags_only=False,
+            sample_size=1, max_scanned=None, num_threads=1,
             input_csv=None, skip_version_extraction=True, skip_classification=False, skip_size=False,
         )
 
@@ -248,7 +248,7 @@ class TestRunFullPipeline:
         _patch_run_classification(monkeypatch, calls)
 
         result = rp.run_full_pipeline(
-            sample_size=1, max_scanned=None, num_threads=1, tags_only=False,
+            sample_size=1, max_scanned=None, num_threads=1,
             input_csv=None, skip_version_extraction=False, skip_classification=True, skip_size=False,
         )
 
@@ -263,7 +263,7 @@ class TestRunFullPipeline:
         _patch_run_classification(monkeypatch, calls)
 
         rp.run_full_pipeline(
-            sample_size=1, max_scanned=None, num_threads=1, tags_only=False,
+            sample_size=1, max_scanned=None, num_threads=1,
             input_csv=None, skip_version_extraction=False, skip_classification=False, skip_size=True,
         )
 
@@ -278,7 +278,7 @@ class TestRunFullPipeline:
         _patch_run_classification(monkeypatch, calls)
 
         rp.run_full_pipeline(
-            sample_size=1, max_scanned=None, num_threads=1, tags_only=False,
+            sample_size=1, max_scanned=None, num_threads=1,
             input_csv=None, skip_version_extraction=False, skip_classification=False, skip_size=False,
             max_dataset_mb=2,
         )
@@ -298,7 +298,7 @@ class TestRunFullPipeline:
         _patch_run_classification(monkeypatch, calls)
 
         rp.run_full_pipeline(
-            sample_size=1, max_scanned=None, num_threads=1, tags_only=False,
+            sample_size=1, max_scanned=None, num_threads=1,
             input_csv=None, skip_version_extraction=False, skip_classification=False, skip_size=False,
             min_distribution_distance=0.3,
         )
@@ -324,7 +324,7 @@ class TestRunFullPipeline:
             monkeypatch.setattr(module, name, spy)
 
         rp.run_full_pipeline(
-            sample_size=1, max_scanned=None, num_threads=1, tags_only=False,
+            sample_size=1, max_scanned=None, num_threads=1,
             input_csv=None, skip_version_extraction=False, skip_classification=False, skip_size=False,
             formats=("json", "csv"),
         )
@@ -342,7 +342,7 @@ class TestRunFullPipeline:
         _patch_run_classification(monkeypatch, calls)
 
         rp.run_full_pipeline(
-            sample_size=1, max_scanned=None, num_threads=1, tags_only=False,
+            sample_size=1, max_scanned=None, num_threads=1,
             input_csv=None, skip_version_extraction=False, skip_classification=False, skip_size=False,
         )
 
@@ -382,7 +382,7 @@ class TestPhase3:
         _patch_run_sampling(monkeypatch, calls, str(tmp_path / "run_1" / "eligibility_report.csv"), eligible_total=1)
         _patch_run_extraction(monkeypatch, calls)
         _patch_run_classification(monkeypatch, calls)
-        args = dict(sample_size=1, max_scanned=None, num_threads=1, tags_only=False, input_csv=None,
+        args = dict(sample_size=1, max_scanned=None, num_threads=1, input_csv=None,
                     skip_version_extraction=False, skip_classification=False, skip_size=False)
         return rp.run_full_pipeline(**{**args, **flags})
 
@@ -440,6 +440,9 @@ class TestPhase3:
         assert result["change_classification_csv"] == "change_classification.csv"
 
 
+CURRENT_SUMMARY = '{"session_gap_hours": 24.0, "max_commits": 500, "max_versions": 10}'
+
+
 class TestBuildWarehouse:
     @pytest.fixture
     def run_dir(self, tmp_path):
@@ -449,6 +452,7 @@ class TestBuildWarehouse:
         run.mkdir(parents=True)
         for name in bw.REQUIRED_FILES:
             (run / name).write_text("x\n", encoding="utf-8")
+        (run / "funnel_summary.json").write_text(CURRENT_SUMMARY, encoding="utf-8")
         return run
 
     def test_runs_dbt_build_on_the_run_folder_and_writes_outside_it(self, monkeypatch, tmp_path, run_dir):
@@ -467,24 +471,21 @@ class TestBuildWarehouse:
         assert not path.startswith(str(run_dir))
         assert seen["command"][1:6] == ["build", "--project-dir", bw.PROJECT_DIR, "--profiles-dir", bw.PROJECT_DIR]
         assert "--full-refresh" not in seen["command"]
-        assert json.loads(seen["command"][-1]) == {"run_dir": str(run_dir), "phases": True}
+        assert json.loads(seen["command"][-1]) == {"run_dir": str(run_dir)}
         assert seen["env"]["WAREHOUSE_PATH"] == warehouse
         assert (seen["cwd"], seen["check"]) == (bw.REPO_ROOT, True)
         assert os.path.isdir(tmp_path / "data" / "warehouse")
 
-    def test_an_old_engine_run_only_loads_its_sample(self, monkeypatch, tmp_path, run_dir):
-        import json
-
+    @pytest.mark.parametrize("summary", ["{}", '{"session_gap_hours": 6.0, "max_commits": 500, "max_versions": 10}'])
+    def test_refuses_a_run_made_with_another_criterion(self, monkeypatch, run_dir, summary):
         import build_warehouse as bw
 
-        (run_dir / "comparison_status.csv").write_text("dataset_id,table\n", encoding="utf-8")
-        (run_dir / "versions.csv").unlink()
-        seen = {}
-        monkeypatch.setattr(bw.subprocess, "run", lambda command, cwd, env, check: seen.update(command=command))
+        (run_dir / "funnel_summary.json").write_text(summary, encoding="utf-8")
+        monkeypatch.setattr(bw.subprocess, "run", lambda *a, **kw: pytest.fail("no s'havia de cridar dbt"))
 
-        bw.load_run(str(run_dir), str(tmp_path / "w.duckdb"))
-
-        assert json.loads(seen["command"][-1])["phases"] is False
+        with pytest.raises(ValueError, match="altre criteri"):
+            bw.load_run(str(run_dir))
+        assert bw.main(["--run-dir", str(run_dir)]) == 1
 
     def test_refuses_a_folder_without_every_phase(self, monkeypatch, run_dir):
         import build_warehouse as bw
@@ -511,11 +512,15 @@ class TestBuildWarehouse:
         import build_warehouse as bw
 
         data = tmp_path / "data"
-        for run_id in (2, 10, 7):
+        for run_id in (2, 10, 7, 11):
             run = data / f"run_{run_id}"
             run.mkdir(parents=True)
-            if run_id != 7:  # run_7 no té report: no es carrega
-                (run / "eligibility_report_2000.csv").write_text("x\n", encoding="utf-8")
+            if run_id == 7:  # run_7 no té report: no es carrega
+                continue
+            for name in bw.REQUIRED_FILES:
+                (run / name).write_text("x\n", encoding="utf-8")
+            # run_11 és d'un altre criteri: tampoc no es carrega
+            (run / "funnel_summary.json").write_text("{}" if run_id == 11 else CURRENT_SUMMARY, encoding="utf-8")
         warehouse = tmp_path / "w.duckdb"
         commands = []
 

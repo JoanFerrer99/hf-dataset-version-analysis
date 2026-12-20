@@ -539,3 +539,11 @@ def test_45_a_metadata_json_next_to_the_parquet_does_not_stop_the_comparison(tmp
     assert (a.n_rows, b.n_rows) == (1000, 200) and list(a.values.columns) == ["grievance", "label"]
     assert [os.path.basename(p) for p in a.dropped_files + b.dropped_files] == ["dataset_metadata.json"] * 2
     assert "C422" in {c.code for c in diff_tables(a, b).changes}
+
+
+@pytest.mark.parametrize("extreme", [np.inf, 1e39])
+def test_46_removal_rule_with_a_value_too_large_for_float32(base, extreme):
+    old = base.assign(score=base["score"].astype(float))
+    old.loc[old.index[5], "score"] = extreme
+    new = old[~((old["workclass"] == "Unknown") & (old["age"] >= 40))]
+    assert ("C422", "predicate") in labels(parquet_bytes(old), parquet_bytes(new), ".parquet", ".parquet")

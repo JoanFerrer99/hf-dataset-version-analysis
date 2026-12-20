@@ -1,6 +1,9 @@
 -- Una fila per dataset de la mostra (eligibility_report.csv), amb les mesures
 -- de fact_dataset. `eligibility`: `Si` (elegible), `Restringit` (403) o
--- `NoElegible` (la resta, també els que van fallar). Les mesures que surten de
+-- `NoElegible` (la resta, també els que van fallar). `exclusion_reason`: el
+-- filtre de la Fase 0 on s'atura (`eligibility_outcome`), `eligible`,
+-- `restricted` o `error`. `num_versions_found` són les versions que troba la
+-- Fase 0, abans del límit; `n_versions`, les que es comparen (Fase 1). Les mesures que surten de
 -- les versions (versions, mida, fitxers, files i columnes, inicials i finals)
 -- només es tenen per als elegibles; la mida i els fitxers són els de les dades
 -- (els fitxers del dataset).
@@ -15,12 +18,20 @@ with report as (
             else 'NoElegible'
         end as eligibility,
         case when is_eligible then eligibility_outcome end as eligibility_criterion,
+        case
+            when is_eligible then 'eligible'
+            when status = 'access_restricted' then 'restricted'
+            when status = 'error' then 'error'
+            else eligibility_outcome
+        end as exclusion_reason,
         created_at,
         license,
         downloads,
         num_tags,
         num_branches,
+        num_commits,
         num_tabular_commits,
+        num_versions as num_versions_found,
         num_data_files,
         tabular_file_share,
         run_id,

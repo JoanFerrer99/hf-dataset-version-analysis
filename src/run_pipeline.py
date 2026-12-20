@@ -12,13 +12,13 @@ mostra de tota la població: va a un magatzem a part.
 Ús:
   python run_pipeline.py --sample-size 50 --threads 4 --seed 42 --max-scanned 5000  # prova ràpida
   python run_pipeline.py --sample-size 2000 --threads 4 --seed 42                    # execució principal
-  python run_pipeline.py --input-csv ../data/run_8/eligibility_report.csv            # salta la Fase 0, reutilitza un CSV existent
+  python run_pipeline.py --input-csv ../data/run_1/eligibility_report.csv           # salta la Fase 0, reutilitza un CSV existent
   python run_pipeline.py --sample-size 2000 --skip-classification                    # només Fases 0 i 1
   python run_pipeline.py --sample-size 2000 --skip-warehouse                         # sense Fase 3
   python run_pipeline.py --sample-size 2000 --max-dataset-mb 1000                    # datasets de fins a 1 GB
   python run_pipeline.py --sample-size 2000 --min-distribution-distance 0.2          # C530 amb canvis més grans
   python run_pipeline.py --sample-size 2000 --formats json,csv                       # només JSON i CSV
-  python eligibility_scan.py --classify-versions ../data/run_8/versions.csv          # només Fase 2
+  python eligibility_scan.py --classify-versions ../data/run_1/versions.csv         # només Fase 2
 
 Output: tot dins d'una carpeta nova, `data/run_<id>/` (mai sobreescriu):
   eligibility_report.csv, funnel_summary.json (Fase 0)
@@ -83,7 +83,6 @@ def run_full_pipeline(
     sample_size: int,
     max_scanned: int | None,
     num_threads: int,
-    tags_only: bool,
     input_csv: str | None,
     skip_version_extraction: bool,
     skip_classification: bool,
@@ -92,12 +91,13 @@ def run_full_pipeline(
     max_dataset_mb: float = es.DEFAULT_MAX_DATASET_MB,
     min_distribution_distance: float = es.DEFAULT_MIN_DISTRIBUTION_DISTANCE,
     formats: tuple[str, ...] | None = None,
+    max_memory_mb: float = es.DEFAULT_MAX_MEMORY_MB,
 ) -> dict:
     """
     Executa Fase 0 -> 1 -> 2 -> 3 dins d'una carpeta `run_<id>` nova
     (`es.new_run_dir`).
 
-    :param sample_size, max_scanned, num_threads, tags_only: per a la Fase 0.
+    :param sample_size, max_scanned, num_threads: per a la Fase 0.
     :param input_csv: si es dona, salta la Fase 0 i usa aquest CSV.
     :param skip_version_extraction: omet la Fase 1 i, per tant, la 2.
     :param skip_classification: omet la Fase 2.
@@ -107,6 +107,8 @@ def run_full_pipeline(
         (`es.engine_config`).
     :param min_distribution_distance: per a la Fase 2: distància mínima entre
         distribucions per reportar C530 (`es.engine_config`).
+    :param max_memory_mb: per a la Fase 2: memòria real màxima de cada
+        comparació, en MB (`es.engine_config`).
     :param formats: per a les Fases 0, 1 i 2: els formats tabulars, en lloc
         dels de `config/formats.toml`
         (`es.use_formats`). `None` per fer servir els del fitxer.
@@ -137,7 +139,7 @@ def run_full_pipeline(
     else:
         with clock.phase(PHASES["phase_0"]):
             eligibility_csv, funnel_summary_json, summary, tabular_commits = es.run_sampling(
-                sample_size=sample_size, max_scanned=max_scanned, num_threads=num_threads, tags_only=tags_only,
+                sample_size=sample_size, max_scanned=max_scanned, num_threads=num_threads,
             )
         eligible = summary["eligible"]
         generated_files[PHASES["phase_0"]] += [eligibility_csv, funnel_summary_json]
@@ -172,7 +174,7 @@ def run_full_pipeline(
         log.info(f"FASE 2: Classificant canvis dels {eligible} datasets elegibles...")
         with clock.phase(PHASES["classification"]):
             change_classification_csv = es.run_classification(
-                outputs["versions_csv"], es.engine_config(max_dataset_mb, min_distribution_distance))
+                outputs["versions_csv"], es.engine_config(max_dataset_mb, min_distribution_distance, max_memory_mb))
         outputs["change_classification_csv"] = change_classification_csv
         generated_files[PHASES["classification"]] += [
             change_classification_csv,
@@ -215,7 +217,7 @@ def parse_args() -> argparse.Namespace:
         help=(
             "Salta la Fase 0 (mostreig i elegibilitat) i reutilitza aquest CSV "
             "(eligibility_report_*.csv) per a la Fases 1 i 2 -- ignora "
-            "--sample-size/--max-scanned/--threads/--seed/--tags-only."
+            "--sample-size/--max-scanned/--threads/--seed."
         ),
     )
     parser.add_argument(
@@ -242,6 +244,13 @@ def parse_args() -> argparse.Namespace:
         ),
     )
     parser.add_argument(
+        "--max-memory-mb", type=es.positive_float, default=es.DEFAULT_MAX_MEMORY_MB, metavar="MB",
+        help=(
+            "Es passa a la Fase 2: memòria real màxima de cada comparació (1 MB = 1024² bytes). Cada parella es "
+            "compara en un procés fill; si en necessita més, s'atura i queda amb l'estat memory_error."
+        ),
+    )
+    parser.add_argument(
         "--min-distribution-distance", type=es.fraction, default=es.DEFAULT_MIN_DISTRIBUTION_DISTANCE, metavar="D",
         help=(
             "Es passa a la Fase 2: distància mínima entre les distribucions d'una columna per reportar-ne el canvi "
@@ -250,10 +259,6 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--formats", type=es.format_list, default=None, metavar="F1,F2,...",
                         help="Es passa a les Fases 0, 1 i 2. " + es.FORMATS_HELP)
-    parser.add_argument(
-        "--tags-only", action="store_true",
-        help="Es passa a la Fase 0 (vegeu eligibility_scan.py --tags-only).",
-    )
     parser.add_argument(
         "--sample-size", "-n", type=int, default=2000,
         help="Mida de la mostra per a la Fase 0 (ignorat amb --input-csv).",
@@ -309,7 +314,6 @@ if __name__ == "__main__":
         sample_size=args.sample_size,
         max_scanned=args.max_scanned,
         num_threads=args.threads,
-        tags_only=args.tags_only,
         input_csv=args.input_csv,
         skip_version_extraction=args.skip_version_extraction,
         skip_classification=args.skip_classification,
@@ -318,6 +322,7 @@ if __name__ == "__main__":
         max_dataset_mb=args.max_dataset_mb,
         min_distribution_distance=args.min_distribution_distance,
         formats=args.formats,
+        max_memory_mb=args.max_memory_mb,
     )
 
     print(f"\n{'=' * 65}")

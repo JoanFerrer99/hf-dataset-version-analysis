@@ -11,6 +11,7 @@ Cobreixen:
 import argparse
 import os
 import random
+import subprocess
 import sys
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -19,6 +20,8 @@ import pandas as pd
 import pytest
 
 import eligibility_scan as es
+
+REAL_BARE_CLONE = es.bare_clone
 
 
 class _FakeSibling:
@@ -58,14 +61,22 @@ def _repo_with_a_table(monkeypatch):
 @pytest.fixture(autouse=True)
 def _no_json_probe(monkeypatch):
     # Cap test llegeix el principi d'un JSON del Hub: si no el substitueix, no es pot llegir i compta com a taula.
-    monkeypatch.setattr(es, "read_prefix", lambda ds, path: (_ for _ in ()).throw(OSError("sense xarxa")))
+    monkeypatch.setattr(es, "read_prefix", lambda ds, path, revision=None: (_ for _ in ()).throw(OSError("sense xarxa")))
 
 
 def _json_prefixes(monkeypatch, prefixes: dict[str, bytes]):
     """Simula el principi de cada JSON (`read_prefix`) i en retorna les crides."""
     calls = []
-    monkeypatch.setattr(es, "read_prefix", lambda ds, path: calls.append(path) or prefixes[path])
+    monkeypatch.setattr(es, "read_prefix", lambda ds, path, revision=None: calls.append(path) or prefixes[path])
     return calls
+
+
+@pytest.fixture(autouse=True)
+def _no_commit_listing(monkeypatch):
+    # Sense el filtre de les branques (T-52), gairebé tots els datasets arriben al pas 3: cap test no
+    # llista commits ni clona de debò. Els que en necessiten els substitueixen.
+    monkeypatch.setattr(es, "list_repo_commits", lambda **kw: iter([]))
+    monkeypatch.setattr(es, "bare_clone", _no_git_clone)
 
 
 @pytest.fixture(autouse=True)
@@ -75,7 +86,7 @@ def _failures_in_tmp(monkeypatch, tmp_path):
 
 
 @contextmanager
-def _no_git_clone(dataset_id):
+def _no_git_clone(dataset_id, depth=None):
     # Sense clon (yield None): cap commit no compta, perquè no se sap quins
     # fitxers toca. Evita una crida de xarxa real a cada test.
     yield None
@@ -95,7 +106,7 @@ def _files_by_title(monkeypatch):
 
 
 @contextmanager
-def _fake_git_clone(dataset_id):
+def _fake_git_clone(dataset_id, depth=None):
     # Com _no_git_clone, però amb un directori (fals): així `is_tabular_commit`
     # consulta `get_changed_files`, que cada test substitueix.
     yield "/fake/clone"
@@ -185,37 +196,38 @@ class TestReservoirSampleDatasetIds:
 
 
 # ---------------------------------------------------------------------------
-# has_time_dispersed_substantive_commits — PROPOSTA revisió Criteri B (US-108)
+# Condició temporal del Criteri B: dues sessions de `cluster_commit_times`
 # ---------------------------------------------------------------------------
 
-class TestHasTimeDispersedSubstantiveCommits:
+def _dispersed(times, gap_hours=None):
+    return len(es.cluster_commit_times(times, gap_hours=gap_hours)) >= 2
+
+
+class TestTimeDispersedCommits:
     def test_less_than_two_valid_times_is_false(self):
-        assert es.has_time_dispersed_substantive_commits([]) is False
-        assert es.has_time_dispersed_substantive_commits([datetime(2026, 1, 1)]) is False
+        assert _dispersed([]) is False
+        assert _dispersed([datetime(2026, 1, 1)]) is False
 
     def test_none_values_are_ignored_when_counting(self):
-        assert es.has_time_dispersed_substantive_commits([None, datetime(2026, 1, 1), None]) is False
+        assert _dispersed([None, datetime(2026, 1, 1), None]) is False
 
     def test_commits_within_the_minimum_gap_are_not_dispersed(self):
         base = datetime(2026, 1, 1, 12, 0, 0)
         times = [base, base - timedelta(minutes=59)]
-        assert es.has_time_dispersed_substantive_commits(times, min_gap_hours=1.0) is False
+        assert _dispersed(times, gap_hours=1.0) is False
 
     def test_commits_beyond_the_minimum_gap_are_dispersed(self):
         base = datetime(2026, 1, 1, 12, 0, 0)
         times = [base, base - timedelta(hours=1, seconds=1)]
-        assert es.has_time_dispersed_substantive_commits(times, min_gap_hours=1.0) is True
+        assert _dispersed(times, gap_hours=1.0) is True
 
     def test_commits_exactly_at_the_gap_are_still_one_session(self):
         # cluster_commit_times exigeix MES DE gap_hours per obrir una
         # sessio nova ("mes de", no "com a minim") -- exactament al
-        # llindar es queda a la MATEIXA sessio. Abans aquesta funcio
-        # comprovava `span >= gap_hours` (inclusiu), inconsistent amb
-        # cluster_commit_times -- ara delega a la mateixa funcio i
-        # hereta el mateix criteri estricte arreu del pipeline.
+        # llindar es queda a la MATEIXA sessio.
         base = datetime(2026, 1, 1, 12, 0, 0)
         times = [base, base - timedelta(hours=1)]
-        assert es.has_time_dispersed_substantive_commits(times, min_gap_hours=1.0) is False
+        assert _dispersed(times, gap_hours=1.0) is False
 
     def test_dense_commits_spanning_a_wide_interval_are_still_one_session(self):
         # Regressio real: abans, una UNICA sessio densa (cap buit intern
@@ -227,13 +239,13 @@ class TestHasTimeDispersedSubstantiveCommits:
         # sent UNA sola sessio real (cap buit intern supera les 6h).
         base = datetime(2026, 1, 1, 12, 0, 0)
         times = [base - timedelta(hours=5 * i) for i in range(20)]
-        assert es.has_time_dispersed_substantive_commits(times, min_gap_hours=6.0) is False
+        assert _dispersed(times, gap_hours=6.0) is False
 
     def test_two_real_sessions_are_dispersed(self):
         base = datetime(2026, 1, 1, 12, 0, 0)
         session_a = [base - timedelta(minutes=m) for m in range(0, 30, 10)]
         session_b = [base - timedelta(hours=10, minutes=m) for m in range(0, 30, 10)]
-        assert es.has_time_dispersed_substantive_commits(session_a + session_b, min_gap_hours=6.0) is True
+        assert _dispersed(session_a + session_b, gap_hours=6.0) is True
 
 
 # ---------------------------------------------------------------------------
@@ -275,6 +287,14 @@ class TestIsSubstantivePath:
         assert es.is_substantive_path("meta/tasks.parquet") is False
         assert es.is_substantive_path("meta/episodes/chunk-000/file-000.parquet") is False
         assert es.is_substantive_path("meta_data/info.json") is False
+
+    def test_metadata_folders_and_names_follow_the_engine(self):
+        """T-58: la mateixa regla que `datafiles.is_metadata_path`, a qualsevol nivell."""
+        assert es.is_substantive_path("envs/_metadata/a/sources.json") is False
+        assert es.is_substantive_path("provenance/build.parquet") is False
+        assert es.is_substantive_path("manifest.jsonl") is False
+        assert es.is_tabular_data_path("registry.json") is False
+        assert es.is_tabular_data_path("data/train.csv") is True
 
     def test_parquet_outside_meta_is_still_substantive(self):
         # Contrast directe amb el cas anterior: el mateix format
@@ -379,26 +399,55 @@ class TestFindTabularCommits:
         assert es.find_tabular_commits(commits, "/fake/clone") == [commits[0], commits[2]]
 
 
-class TestEligibilityCriterion:
+class TestFindVersions:
+    def _criterion(self, n_tags, commits):
+        return es.find_versions(n_tags, commits, None)[0]
+
+    def test_the_versions_are_the_tags_or_the_last_commit_of_each_session(self, monkeypatch):
+        base = datetime(2026, 1, 1, 12, 0, 0)
+        commits = [_FakeCommit("c3", created_at=base + timedelta(days=3)),
+                   _FakeCommit("c2", created_at=base + timedelta(hours=1)), _FakeCommit("c1", created_at=base)]
+        monkeypatch.setattr(es, "tag_commits", lambda clone_dir: ["c1", "c3"])
+        assert es.find_versions(2, commits, "/clone") == ("A", 2, ["c1", "c3"])
+        assert es.find_versions(3, commits, "/clone") == ("A", 3, None)  # un tag no és a l'historial de main
+        assert es.find_versions(1, commits, "/clone") == ("B", 2, ["c2", "c3"])
+        assert es.find_versions(0, commits[1:], "/clone") == (None, None, None)
+
     def test_criterion_a_needs_two_tags_and_two_tabular_commits(self):
-        assert es.eligibility_criterion(2, 1, [_FakeCommit("a"), _FakeCommit("b")]) == "A"
-        assert es.eligibility_criterion(2, 1, [_FakeCommit("a")]) is None
+        assert self._criterion(2, [_FakeCommit("a"), _FakeCommit("b")]) == "A"
+        assert self._criterion(2, [_FakeCommit("a")]) is None
 
     def test_criterion_b_needs_two_sessions(self):
         base = datetime(2026, 1, 1, 12, 0, 0)
         gap = timedelta(hours=es.MIN_SUBSTANTIVE_GAP_HOURS + 1)
         two_sessions = [_FakeCommit("a", created_at=base), _FakeCommit("b", created_at=base - gap)]
         one_session = [_FakeCommit("a", created_at=base), _FakeCommit("b", created_at=base - timedelta(minutes=5))]
-        assert es.eligibility_criterion(0, 2, two_sessions) == "B"
-        assert es.eligibility_criterion(0, 2, one_session) is None
-        assert es.eligibility_criterion(0, 2, two_sessions, tags_only=True) is None
+        assert self._criterion(0, two_sessions) == "B"
+        assert self._criterion(0, one_session) is None
+
+    def test_one_tag_and_two_sessions_is_criterion_b(self):
+        # Un sol tag no fa el Criteri A, però les sessions sí que fan el B (T-52).
+        base = datetime(2026, 1, 1, 12, 0, 0)
+        gap = timedelta(hours=es.MIN_SUBSTANTIVE_GAP_HOURS + 1)
+        two_sessions = [_FakeCommit("a", created_at=base), _FakeCommit("b", created_at=base - gap)]
+        assert self._criterion(1, two_sessions) == "B"
 
     def test_the_gap_between_sessions_is_read_on_every_call(self, monkeypatch):
         base = datetime(2026, 1, 1, 12, 0, 0)
         commits = [_FakeCommit("a", created_at=base), _FakeCommit("b", created_at=base - timedelta(hours=12))]
-        assert es.eligibility_criterion(0, 2, commits) == "B"
+        monkeypatch.setattr(es, "MIN_SUBSTANTIVE_GAP_HOURS", 6.0)
+        assert self._criterion(0, commits) == "B"
         monkeypatch.setattr(es, "MIN_SUBSTANTIVE_GAP_HOURS", 24.0)
-        assert es.eligibility_criterion(0, 2, commits) is None
+        assert self._criterion(0, commits) is None
+
+    def test_sessions_are_24_hours_apart_by_default(self):
+        # El llindar del director i de MLEvol (T-53): 12 h és la mateixa sessió; 25 h, una altra.
+        base = datetime(2026, 1, 1, 12, 0, 0)
+        assert es.MIN_SUBSTANTIVE_GAP_HOURS == 24.0
+        same_day = [_FakeCommit("a", created_at=base), _FakeCommit("b", created_at=base - timedelta(hours=12))]
+        next_day = [_FakeCommit("a", created_at=base), _FakeCommit("b", created_at=base - timedelta(hours=25))]
+        assert self._criterion(0, same_day) is None
+        assert self._criterion(0, next_day) == "B"
 
 
 class TestFormatsFile:
@@ -495,52 +544,145 @@ class TestTabularFileShare:
 
 
 class TestBareClone:
-    def test_clones_without_content_and_only_the_recent_history(self, monkeypatch):
+    @pytest.fixture(autouse=True)
+    def _real_bare_clone(self, monkeypatch, _no_commit_listing):
+        # Aquí es prova el clon de debò (amb `subprocess.run` substituït), sense esperar entre intents.
+        monkeypatch.setattr(es, "bare_clone", REAL_BARE_CLONE)
+        monkeypatch.setattr(es, "CLONE_RETRY_WAITS_S", (0, 0))
+
+    def test_clones_without_content_and_the_whole_history(self, monkeypatch):
         captured = []
         monkeypatch.setattr(es.subprocess, "run", lambda args, **kw: captured.append(args) or _FakeCompletedProcess())
 
-        with es.bare_clone("org/ds"):
+        with es.bare_clone("org/ds", depth=7):
             pass
 
         assert "--bare" in captured[0] and "--filter=blob:none" in captured[0]
-        assert f"--depth={es.MAX_COMMITS + 1}" in captured[0]
+        assert "--depth=7" in captured[0]
 
     def test_yields_directory_on_success_and_cleans_up_after(self, monkeypatch):
         monkeypatch.setattr(es.subprocess, "run", lambda *a, **kw: _FakeCompletedProcess(returncode=0))
 
-        with es.bare_clone("org/ds") as clone_dir:
-            assert clone_dir is not None
+        with es.bare_clone("org/ds", depth=2) as clone_dir:
             assert os.path.isdir(clone_dir)
             captured_dir = clone_dir
 
         assert not os.path.exists(captured_dir)
 
-    def test_yields_none_on_nonzero_returncode(self, monkeypatch):
-        monkeypatch.setattr(es.subprocess, "run", lambda *a, **kw: _FakeCompletedProcess(returncode=128))
+    def test_a_failed_clone_is_tried_again(self, monkeypatch):
+        codes = iter([128, 0])
+        monkeypatch.setattr(es.subprocess, "run", lambda *a, **kw: _FakeCompletedProcess(returncode=next(codes)))
 
-        with es.bare_clone("org/ds") as clone_dir:
-            assert clone_dir is None
+        with es.bare_clone("org/ds", depth=2) as clone_dir:
+            assert os.path.isdir(clone_dir)
 
-    def test_yields_none_on_timeout_and_still_cleans_up(self, monkeypatch):
-        def boom(*a, **kw):
+    def test_three_failures_raise_and_still_clean_up(self, monkeypatch):
+        calls = []
+
+        def boom(args, **kw):
+            calls.append(args[-1])
             raise es.subprocess.TimeoutExpired(cmd="git clone", timeout=30)
 
         monkeypatch.setattr(es.subprocess, "run", boom)
 
-        with es.bare_clone("org/ds") as clone_dir:
-            assert clone_dir is None
+        with pytest.raises(es.CloneFailed):
+            with es.bare_clone("org/ds", depth=2):
+                pass
 
-    def test_yields_none_when_git_binary_is_missing(self, monkeypatch):
-        # Regressió: sense 'git' al PATH (p.e. una imatge Docker on s'ha
-        # oblidat instal·lar-lo), bare_clone ha de recórrer al fallback
-        # de títol per a TOTS els datasets -- no ha de petar el pipeline.
+        assert len(calls) == 3
+        assert not os.path.exists(calls[0])
+
+    def test_raises_when_git_binary_is_missing(self, monkeypatch):
+        # Sense 'git' al PATH cap dataset es pot clonar: no es torna a provar.
+        calls = []
+
         def boom(*a, **kw):
+            calls.append(a)
             raise FileNotFoundError("git no trobat")
 
         monkeypatch.setattr(es.subprocess, "run", boom)
 
-        with es.bare_clone("org/ds") as clone_dir:
-            assert clone_dir is None
+        with pytest.raises(es.CloneFailed):
+            with es.bare_clone("org/ds", depth=2):
+                pass
+        assert len(calls) == 1
+
+    def test_a_failed_clone_leaves_the_dataset_as_an_error(self, monkeypatch, tmp_path):
+        """Sense clon no se sap quins commits són tabulars: el dataset no es pot donar per no elegible."""
+        now = datetime(2026, 1, 1, 12, 0, 0)
+        monkeypatch.setattr(es, "list_repo_refs", lambda **kw: _FakeRefs())
+        monkeypatch.setattr(es, "list_repo_commits", lambda **kw: iter([
+            _FakeCommit("a", created_at=now), _FakeCommit("b", created_at=now - timedelta(days=2))]))
+        monkeypatch.setattr(es.subprocess, "run", lambda *a, **kw: _FakeCompletedProcess(returncode=128))
+
+        result = es.classify_dataset("org/ds")
+
+        assert (result["status"], result["eligible"], result["num_commits"]) == ("error", False, 2)
+        assert "clonar" in result["error"]
+
+
+class TestCommitLimits:
+    """El pas 3 de `classify_dataset`: es llisten tots els commits i, sense clonar, es descarten els datasets
+    amb massa commits i els que no poden tenir 2 versions (decisions T-54 i T-56)."""
+
+    @staticmethod
+    def _commits(n, hours_apart):
+        now = datetime(2026, 1, 1, 12, 0, 0)
+        return [_FakeCommit(f"c{i}", created_at=now - timedelta(hours=i * hours_apart)) for i in range(n)]
+
+    def _classify(self, monkeypatch, commits, tags=()):
+        clones = []
+
+        @contextmanager
+        def clone(dataset_id, depth):
+            clones.append(depth)
+            yield None
+
+        monkeypatch.setattr(es, "list_repo_refs", lambda **kw: _FakeRefs(tags=list(tags)))
+        monkeypatch.setattr(es, "list_repo_commits", lambda **kw: iter(commits))
+        monkeypatch.setattr(es, "bare_clone", clone)
+        return es.classify_dataset("org/ds"), clones
+
+    def test_more_than_max_commits_is_not_eligible_and_is_not_cloned(self, monkeypatch):
+        result, clones = self._classify(monkeypatch, self._commits(es.MAX_COMMITS + 1, 48), tags=["v1", "v2"])
+
+        assert result["eligibility_reason"] == es.ELIGIBILITY_REASONS["too_many_commits"]
+        assert (result["num_commits"], clones) == (es.MAX_COMMITS + 1, [])
+
+    def test_the_whole_history_is_cloned(self, monkeypatch):
+        result, clones = self._classify(monkeypatch, self._commits(es.MAX_COMMITS, 48))
+
+        assert clones == [es.MAX_COMMITS + 1]
+        assert result["num_commits"] == es.MAX_COMMITS
+
+    def test_commits_within_a_day_without_tags_are_one_session(self, monkeypatch):
+        result, clones = self._classify(monkeypatch, self._commits(5, 5))
+
+        assert result["eligibility_reason"] == es.ELIGIBILITY_REASONS["one_session"]
+        assert clones == []
+
+    def test_a_single_commit_is_one_session_even_with_tags(self, monkeypatch):
+        result, clones = self._classify(monkeypatch, self._commits(1, 0), tags=["v1", "v2"])
+
+        assert result["eligibility_reason"] == es.ELIGIBILITY_REASONS["one_session"]
+        assert clones == []
+
+    def test_with_two_tags_commits_within_a_day_are_cloned(self, monkeypatch):
+        _, clones = self._classify(monkeypatch, self._commits(3, 1), tags=["v1", "v2"])
+
+        assert clones == [4]
+
+    @pytest.mark.parametrize("times, n_tags, expected", [
+        ([], 0, False),
+        ([datetime(2026, 1, 1)], 2, False),
+        ([datetime(2026, 1, 1), datetime(2026, 1, 1, 23)], 0, False),
+        ([datetime(2026, 1, 1), datetime(2026, 1, 2, 1)], 0, True),
+        ([datetime(2026, 1, 1), datetime(2026, 1, 1, 1)], 2, True),
+        ([None, None], 2, True),
+        ([None, datetime(2026, 1, 3)], 0, False),
+    ])
+    def test_may_have_versions(self, times, n_tags, expected):
+        assert es.may_have_versions(times, n_tags) is expected
 
 
 # ---------------------------------------------------------------------------
@@ -633,24 +775,24 @@ class _FakeCompletedProcess:
 class TestClassifyDatasetFilters:
     """Els tres filtres de `classify_dataset`, del més barat al més car."""
 
-    def test_without_two_tags_or_branches_nothing_else_is_queried(self, monkeypatch, tmp_path):
-        monkeypatch.setattr(es, "list_repo_refs", lambda **kw: _FakeRefs(tags=["v1"], branches=["main"]))
+    def test_a_single_branch_and_no_tags_does_not_stop_the_dataset(self, monkeypatch, tmp_path):
+        # Les branques no filtren: es mira igualment la versió actual i els commits.
+        monkeypatch.setattr(es, "list_repo_refs", lambda **kw: _FakeRefs(branches=["main"]))
         files_calls = _current_files(monkeypatch, ["data/train.csv"])
-        monkeypatch.setattr(es, "list_repo_commits", lambda **kw: (_ for _ in ()).throw(AssertionError("no")))
-        monkeypatch.setattr(es, "FAILURES_LOG_PATH", str(tmp_path / "failures.csv"))
+        commit_calls = []
+        monkeypatch.setattr(es, "list_repo_commits", lambda **kw: commit_calls.append(kw["repo_id"]) or iter([]))
 
         result = es.classify_dataset("org/ds")
 
-        assert result["eligible"] is False
-        assert result["eligibility_reason"] == es.ELIGIBILITY_REASONS["no_version_marks"]
-        assert files_calls == []
-        assert (result["num_data_files"], result["created_at"], result["downloads"]) == (None, None, None)
+        assert files_calls == ["org/ds"] and commit_calls == ["org/ds"]
+        assert result["num_branches"] == 1
+        assert result["eligibility_reason"] == es.ELIGIBILITY_REASONS["one_session"]
 
     def test_without_tabular_files_there_is_no_commit_listing_nor_clone(self, monkeypatch, tmp_path):
         monkeypatch.setattr(es, "list_repo_refs", lambda **kw: _FakeRefs(tags=["v1", "v2"]))
         _current_files(monkeypatch, ["README.md", "videos/ep_0.mp4", "videos/ep_1.mp4"])
         monkeypatch.setattr(es, "list_repo_commits", lambda **kw: (_ for _ in ()).throw(AssertionError("no")))
-        monkeypatch.setattr(es, "bare_clone", lambda ds: (_ for _ in ()).throw(AssertionError("no")))
+        monkeypatch.setattr(es, "bare_clone", lambda ds, depth: (_ for _ in ()).throw(AssertionError("no")))
         monkeypatch.setattr(es, "FAILURES_LOG_PATH", str(tmp_path / "failures.csv"))
 
         result = es.classify_dataset("org/ds")
@@ -662,7 +804,8 @@ class TestClassifyDatasetFilters:
     def test_tabular_share_is_reported_for_candidates(self, monkeypatch, tmp_path):
         monkeypatch.setattr(es, "list_repo_refs", lambda **kw: _FakeRefs(tags=["v1", "v2"]))
         _current_files(monkeypatch, ["README.md", "data/train.csv", "videos/ep_0.mp4", "videos/ep_1.mp4"])
-        monkeypatch.setattr(es, "list_repo_commits", lambda **kw: iter([_FakeCommit("Update README")]))
+        monkeypatch.setattr(es, "list_repo_commits",
+                            lambda **kw: iter([_FakeCommit("Update README"), _FakeCommit("fix typo")]))
         _files_by_title(monkeypatch)
         monkeypatch.setattr(es, "FAILURES_LOG_PATH", str(tmp_path / "failures.csv"))
 
@@ -767,52 +910,6 @@ class TestClassifyDatasetResultShape:
         assert result["status"] == "classified"
         assert result["eligible"] is False
 
-    def test_tags_only_still_verifies_substantive_commits_for_criteria_a(self, monkeypatch, tmp_path):
-        # tags_only=True NO evita list_repo_commits: el Criteri A es
-        # verifica amb el mateix rigor que en mode normal.
-        monkeypatch.setattr(es, "list_repo_refs", lambda **kw: _FakeRefs(tags=["v1", "v2"]))
-        monkeypatch.setattr(
-            es, "list_repo_commits",
-            lambda **kw: iter([_FakeCommit("Add new records"), _FakeCommit("Fix labeling errors")]),
-        )
-        _files_by_title(monkeypatch)
-        monkeypatch.setattr(es, "FAILURES_LOG_PATH", str(tmp_path / "failures.csv"))
-
-        result = es.classify_dataset("org/ds", tags_only=True)
-
-        assert result["eligible"] is True
-        assert result["eligibility_reason"] == "Criteri A: tags>=2 i >=2 commits amb dades tabulars"
-
-    def test_tags_only_with_insufficient_substantive_commits_is_not_eligible(self, monkeypatch, tmp_path):
-        # >=2 tags per si sols ja NO n'hi ha prou (a diferència del
-        # comportament antic de "camí ràpid").
-        monkeypatch.setattr(es, "list_repo_refs", lambda **kw: _FakeRefs(tags=["v1", "v2"]))
-        monkeypatch.setattr(
-            es, "list_repo_commits",
-            lambda **kw: iter([_FakeCommit("Update README"), _FakeCommit("Add new records")]),
-        )
-        _files_by_title(monkeypatch)
-        monkeypatch.setattr(es, "FAILURES_LOG_PATH", str(tmp_path / "failures.csv"))
-
-        result = es.classify_dataset("org/ds", tags_only=True)
-
-        assert result["eligible"] is False
-
-    def test_tags_only_never_eligible_via_criteria_b(self, monkeypatch, tmp_path):
-        # tags<2 amb tags_only=True: el Criteri B mai pot aplicar-se en
-        # aquest mode, així que ni s'ha d'entrar al bucle de commits
-        # (list_repo_commits no s'hauria de cridar).
-        monkeypatch.setattr(es, "list_repo_refs", lambda **kw: _FakeRefs(branches=["main", "dev"]))
-        monkeypatch.setattr(
-            es, "list_repo_commits",
-            lambda **kw: (_ for _ in ()).throw(AssertionError("no s'hauria de cridar")),
-        )
-        monkeypatch.setattr(es, "FAILURES_LOG_PATH", str(tmp_path / "failures.csv"))
-
-        result = es.classify_dataset("org/ds", tags_only=True)
-
-        assert result["eligible"] is False
-
     def test_status_is_classified_when_ineligible(self, monkeypatch, tmp_path):
         monkeypatch.setattr(es, "list_repo_refs", lambda **kw: _FakeRefs())
         monkeypatch.setattr(es, "FAILURES_LOG_PATH", str(tmp_path / "failures.csv"))
@@ -852,13 +949,13 @@ class TestClassifyDatasetResultShape:
         assert result["status"] == "error"
         assert result["eligible"] is False
 
-    def test_eligible_via_branches_requires_time_dispersed_substantive_commits(
+    def test_eligible_via_sessions_with_a_single_branch(
         self, monkeypatch, tmp_path
     ):
-        # >=2 branches amb >=2 commits substantius separats per >=24h (llindar
-        # per defecte, vegeu MIN_SUBSTANTIVE_GAP_HOURS) -> elegible via Criteri B.
+        # Només `main`, sense tags, i commits tabulars separats per més del
+        # llindar (MIN_SUBSTANTIVE_GAP_HOURS) -> elegible via Criteri B (T-52).
         now = datetime(2026, 1, 1, 12, 0, 0)
-        monkeypatch.setattr(es, "list_repo_refs", lambda **kw: _FakeRefs(branches=["main", "dev"]))
+        monkeypatch.setattr(es, "list_repo_refs", lambda **kw: _FakeRefs(branches=["main"]))
         monkeypatch.setattr(
             es, "list_repo_commits",
             lambda **kw: iter([
@@ -876,20 +973,22 @@ class TestClassifyDatasetResultShape:
         assert result["eligible"] is True
         assert result["eligibility_reason"].startswith("Criteri B")
 
-    def test_branches_with_substantive_commits_clustered_in_time_are_not_eligible(
+    def test_substantive_commits_clustered_in_time_are_not_eligible(
         self, monkeypatch, tmp_path
     ):
         # Patró LeRobot: desenes de commits substantius (segons la
         # heurística de títol) però tots dins d'una única sessió de pujada
-        # de pocs minuts -> NO elegible via Criteri B (US-108).
+        # de pocs minuts -> NO elegible via Criteri B (US-108), encara que
+        # tingui més d'una branca. El README de fa dies fa que es cloni.
         now = datetime(2026, 1, 1, 12, 0, 0)
-        monkeypatch.setattr(es, "list_repo_refs", lambda **kw: _FakeRefs(branches=["main", "dev"]))
+        monkeypatch.setattr(es, "list_repo_refs", lambda **kw: _FakeRefs(branches=["main", "v2.0"]))
         monkeypatch.setattr(
             es, "list_repo_commits",
             lambda **kw: iter([
-                _FakeCommit("Add new episode", created_at=now),
-                _FakeCommit("Add new episode", created_at=now - timedelta(minutes=2)),
-                _FakeCommit("Add new episode", created_at=now - timedelta(minutes=5)),
+                _FakeCommit("Add new episode 3", created_at=now),
+                _FakeCommit("Add new episode 2", created_at=now - timedelta(minutes=2)),
+                _FakeCommit("Add new episode 1", created_at=now - timedelta(minutes=5)),
+                _FakeCommit("Update README", created_at=now - timedelta(days=3)),
             ]),
         )
         _files_by_title(monkeypatch)
@@ -898,7 +997,7 @@ class TestClassifyDatasetResultShape:
         result = es.classify_dataset("org/ds")
 
         assert result["status"] == "classified"
-        assert result["eligible"] is False
+        assert result["eligibility_reason"] == es.ELIGIBILITY_REASONS["no_tabular_commits"]
 
     def test_result_has_status_key_regardless_of_path(self, monkeypatch, tmp_path):
         monkeypatch.setattr(es, "FAILURES_LOG_PATH", str(tmp_path / "failures.csv"))
@@ -1006,7 +1105,7 @@ class TestMaxTableSize:
 
         assert config.max_dataset_bytes == int(1.5 * 1024**2)
         assert replace(config, max_dataset_bytes=es.DEFAULT_CONFIG.max_dataset_bytes,
-                       formats=es.DEFAULT_CONFIG.formats) == es.DEFAULT_CONFIG
+                       formats=es.DEFAULT_CONFIG.formats, max_memory_bytes=None) == es.DEFAULT_CONFIG
 
     def test_cli_reads_the_limit(self, monkeypatch):
         monkeypatch.setattr(sys, "argv", ["eligibility_scan.py", "--classify-versions", "v.csv", "--max-dataset-mb",
@@ -1051,6 +1150,27 @@ class TestMaxTableSize:
         assert es.report_documents(str(tmp_path)) == {}
 
 
+class TestMaxMemory:
+    """T-59: la memòria màxima de cada comparació és un paràmetre de l'execució (`--max-memory-mb`)."""
+
+    def test_the_pipeline_compares_with_a_memory_limit_by_default(self):
+        assert es.DEFAULT_MAX_MEMORY_MB == 6144
+        assert es.engine_config().max_memory_bytes == 6144 * 1024**2
+        assert es.engine_config(max_memory_mb=512).max_memory_bytes == 512 * 1024**2
+
+    def test_cli_reads_the_limit(self, monkeypatch):
+        monkeypatch.setattr(sys, "argv", ["eligibility_scan.py", "--classify-versions", "v.csv", "--max-memory-mb",
+                                          "4096"])
+        assert es.parse_args().max_memory_mb == 4096
+
+    @pytest.mark.parametrize("value", ["0", "-1", "molt"])
+    def test_cli_rejects_a_limit_that_is_not_a_positive_number(self, monkeypatch, value):
+        monkeypatch.setattr(sys, "argv", ["eligibility_scan.py", "--classify-versions", "v.csv", "--max-memory-mb",
+                                          value])
+        with pytest.raises(SystemExit):
+            es.parse_args()
+
+
 class TestMinDistributionDistance:
     """El llindar de distribució (C530) és un paràmetre de l'execució (`--min-distribution-distance`)."""
 
@@ -1065,7 +1185,7 @@ class TestMinDistributionDistance:
 
         assert config.c530_min_distance == 0.25
         assert replace(config, c530_min_distance=es.DEFAULT_CONFIG.c530_min_distance,
-                       formats=es.DEFAULT_CONFIG.formats) == es.DEFAULT_CONFIG
+                       formats=es.DEFAULT_CONFIG.formats, max_memory_bytes=None) == es.DEFAULT_CONFIG
 
     def test_cli_reads_the_threshold(self, monkeypatch):
         monkeypatch.setattr(sys, "argv", ["eligibility_scan.py", "--classify-versions", "v.csv",
@@ -1115,7 +1235,7 @@ class TestTabularCommitsFromPhase0:
         # Commits amb dades, però tots en una sola sessió i sense tags: no és elegible.
         now = datetime(2026, 1, 1, 12, 0, 0)
         commits = [_FakeCommit(f"Add episode {i}", created_at=now - timedelta(minutes=i)) for i in range(5)]
-        monkeypatch.setattr(es, "list_repo_refs", lambda **kw: _FakeRefs(branches=["main", "dev"]))
+        monkeypatch.setattr(es, "list_repo_refs", lambda **kw: _FakeRefs(branches=["main"]))
         monkeypatch.setattr(es, "list_repo_commits", lambda **kw: commits)
         _files_by_title(monkeypatch)
         monkeypatch.setattr(es, "FAILURES_LOG_PATH", str(tmp_path / "failures.csv"))
@@ -1144,6 +1264,8 @@ class TestTabularCommitsFromPhase0:
         assert report[["num_data_files", "tabular_file_share", "created_at", "license", "downloads"]].values.tolist() == [
             [3, 0.5, "2025-03-01T00:00:00+00:00", "mit", 42]]
         assert sorted(os.listdir(tmp_path)) == ["eligibility_report.csv", "funnel_summary.json"]
+        # Cada execució diu amb quin buit entre sessions s'ha fet (T-53).
+        assert summary["session_gap_hours"] == es.MIN_SUBSTANTIVE_GAP_HOURS
         assert {"eligible", "ineligible", "access_restricted", "errors"} <= set(summary)
         assert not any(k.startswith("with_") for k in summary)
 
@@ -1241,6 +1363,43 @@ class TestRunClassification:
         assert out["dataset_id"].tolist() == ["org/done"]
         status = pd.read_csv(tmp_path / "comparison_status.csv")
         assert status["dataset_id"].tolist() == ["org/done"]
+
+    def test_a_stopped_run_is_resumed_without_comparing_again(self, monkeypatch, tmp_path):
+        # run_1: el procés es va aturar a la Fase 2 en tancar-se la sessió; `--resume` la continua.
+        import pandas as pd
+
+        versions = _write_versions(tmp_path, {ds: [("c1", 1), ("c2", 2)] for ds in ("org/done", "org/killed")})
+        monkeypatch.setattr(es, "OUTPUT_DIR", str(tmp_path))
+        compared = []
+
+        def compare(dataset_id, units_to_compare, hf_token, retry_config, config=None, documents=frozenset()):
+            compared.append(dataset_id)
+            return ([{"dataset_id": dataset_id, "version_from": "c1", "version_to": "c2", "code": "C421"}],
+                    [{"dataset_id": dataset_id, "version_from": "c1", "version_to": "c2", "status": "ok",
+                      "n_codes": 1}])
+
+        monkeypatch.setattr(es, "compare_change_units", compare)
+        es.run_classification(versions)
+        status = pd.read_csv(tmp_path / "comparison_status.csv")
+        status[status["dataset_id"] == "org/done"].to_csv(tmp_path / "comparison_status.csv", index=False)
+        compared.clear()
+
+        es.run_classification(versions, resume=True)
+
+        assert compared == ["org/killed"]
+        assert pd.read_csv(tmp_path / "comparison_status.csv")["dataset_id"].tolist() == ["org/done", "org/killed"]
+
+    def test_resume_writes_in_the_folder_of_the_versions(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(sys, "argv", ["eligibility_scan.py", "--classify-versions", "x/versions.csv", "--resume"])
+        assert es.parse_args().resume is True
+        monkeypatch.setattr(es, "OUTPUT_DIR", es.OUTPUT_DIR)  # es restaura en acabar el test
+        assert es.use_run_dir(str(tmp_path)) == str(tmp_path)
+        assert es.FAILURES_LOG_PATH == str(tmp_path / "failures.csv")
+
+    def test_resume_needs_the_versions_to_classify(self, monkeypatch):
+        monkeypatch.setattr(sys, "argv", ["eligibility_scan.py", "--sample-size", "10", "--resume"])
+        with pytest.raises(SystemExit):
+            es.parse_args()
 
     def test_writes_one_row_per_pair_of_versions_and_code(self, monkeypatch, tmp_path):
         import pandas as pd
@@ -1419,6 +1578,7 @@ class TestJsonDocuments:
         assert calls == []
 
     def test_only_the_first_groups_are_read_and_the_rest_are_tables(self, monkeypatch):
+        monkeypatch.setattr(es, "MAX_JSON_PROBES", 20)
         files = [f"part_{c}/data.json" for c in "abcdefghijklmnopqrstuvwxy"]  # 25 grups
         calls = _json_prefixes(monkeypatch, {f: DOCUMENT for f in files})
         documents = es.json_documents("org/ds", files)
@@ -1469,3 +1629,200 @@ class TestClassifyDatasetJsonDocuments:
         assert result["eligible"] is True
         assert [c.title for c in result["tabular_commits"]] == ["both", "data"]
         assert (result["num_data_files"], result["tabular_file_share"], result["num_json_documents"]) == (1, 1.0, 1)
+
+
+# ---------------------------------------------------------------------------
+# Pas 5 de `classify_dataset`: les dades tabulars han de canviar entre dues versions seguides (decisió T-56)
+# ---------------------------------------------------------------------------
+
+class TestHasTabularChange:
+    """La regla de `pairs.pair_datasets`, sobre els arbres del clon."""
+
+    def test_a_changed_file_is_a_change(self):
+        assert es.has_tabular_change([{"data.csv": "a", "README.md": "r"}, {"data.csv": "b", "README.md": "r"}])
+
+    def test_an_added_file_is_a_change(self):
+        assert es.has_tabular_change([{"a.csv": "a"}, {"a.csv": "a", "b.csv": "b"}])
+
+    def test_the_same_content_is_not_a_change(self):
+        assert not es.has_tabular_change([{"data.csv": "a", "README.md": "r1"}, {"data.csv": "a", "README.md": "r2"}])
+
+    def test_a_version_without_data_cannot_be_compared(self):
+        assert not es.has_tabular_change([{"README.md": "r"}, {"data.csv": "a"}])
+        assert not es.has_tabular_change([{"data.csv": "a"}, {"videos/x.mp4": "v"}])
+
+    def test_any_pair_is_enough(self):
+        assert es.has_tabular_change([{"README.md": "r"}, {"data.csv": "a"}, {"data.csv": "a"}, {"data.csv": "b"}])
+
+    def test_a_single_version_has_no_pair(self):
+        assert not es.has_tabular_change([{"data.csv": "a"}])
+
+    def test_json_documents_are_not_data(self):
+        # Les metadades (`meta/`, `stats.json`) mai no compten; un document JSON, només si se sap que ho és.
+        trees = [{"data.csv": "a", "meta/x/info.json": "1", "stats.json": "1", "labels.json": "1"},
+                 {"data.csv": "a", "meta/x/info.json": "2", "stats.json": "2", "labels.json": "2"}]
+        assert es.has_tabular_change(trees)
+        assert not es.has_tabular_change(trees, frozenset({"labels.json"}))
+
+
+class TestVersionTrees:
+    def test_repeated_versions_in_a_row_are_compared_once(self, monkeypatch):
+        monkeypatch.setattr(es, "read_tree", lambda clone_dir, sha: {"data.csv": sha})
+
+        assert [sha for sha, _ in es.version_trees("/clone", ["a", "a", "b", "a"])] == ["a", "b", "a"]
+
+    def test_only_the_most_recent_versions(self, monkeypatch):
+        monkeypatch.setattr(es, "read_tree", lambda clone_dir, sha: {})
+        shas = [f"c{i}" for i in range(es.MAX_VERSIONS + 3)]
+
+        assert [sha for sha, _ in es.version_trees("/clone", shas)] == shas[3:]
+
+    def test_without_clone_or_a_tree_there_is_no_answer(self, monkeypatch):
+        monkeypatch.setattr(es, "read_tree", lambda clone_dir, sha: None if sha == "b" else {})
+
+        assert es.version_trees(None, ["a"]) is None
+        assert es.version_trees("/clone", None) is None
+        assert es.version_trees("/clone", ["a", "b"]) is None
+
+
+class TestSessionEndCommits:
+    def test_the_last_commit_of_each_session(self):
+        t = datetime(2026, 1, 1)
+        commits = [_FakeCommit("c3", created_at=t + timedelta(days=3)), _FakeCommit("c2", created_at=t + timedelta(hours=1)),
+                   _FakeCommit("c1", created_at=t), _FakeCommit("c0", created_at=None)]
+
+        assert [c.commit_id for c in es.session_end_commits(commits)] == ["c2", "c3"]
+
+    def test_commits_at_the_same_time_are_counted_once(self):
+        t = datetime(2026, 1, 1)
+        sessions = es.commit_sessions([_FakeCommit("a", created_at=t), _FakeCommit("b", created_at=t)])
+
+        assert [[c.commit_id for c in s] for s in sessions] == [["a", "b"]]
+
+
+class _LocalRepo:
+    """Un repositori git de debò, a la carpeta del test, amb dates fixes: fa de clon."""
+
+    def __init__(self, path):
+        self.path = str(path)
+        self.git("init", "-q", "-b", "main")
+
+    def git(self, *args, date="2026-01-01T12:00:00"):
+        env = {**os.environ, "GIT_AUTHOR_DATE": date, "GIT_COMMITTER_DATE": date, "GIT_AUTHOR_NAME": "t",
+               "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+        return subprocess.run(["git", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", *args],
+                              cwd=self.path, env=env, check=True, capture_output=True, text=True).stdout.strip()
+
+    def commit(self, files, date):
+        """Escriu (o esborra, amb `None`) els fitxers i en fa un commit; en retorna un `_FakeCommit`."""
+        for name, content in files.items():
+            full = os.path.join(self.path, name)
+            if content is None:
+                os.remove(full)
+                continue
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            with open(full, "w") as f:
+                f.write(content)
+        self.git("add", "-A")
+        self.git("commit", "-q", "--no-verify", "--allow-empty", "-m", "commit", date=date.isoformat())
+        return _FakeCommit("commit", created_at=date, commit_id=self.git("rev-parse", "HEAD"))
+
+
+@pytest.mark.skipif(subprocess.run(["git", "--version"], capture_output=True).returncode != 0, reason="sense git")
+class TestVersionsInTheClone:
+    """`tag_commits`, `read_tree` i el pas 2 sencer, amb un repositori local en lloc del clon."""
+
+    DAY_1, DAY_3, DAY_5 = datetime(2026, 1, 1, 12), datetime(2026, 1, 3, 12), datetime(2026, 1, 5, 12)
+
+    def _classify(self, monkeypatch, repo, commits, tags=()):
+        @contextmanager
+        def clone(dataset_id, depth):
+            yield repo.path
+
+        _current_files(monkeypatch, ["README.md", "data.csv"])
+        monkeypatch.setattr(es, "list_repo_refs", lambda **kw: _FakeRefs(tags=list(tags)))
+        monkeypatch.setattr(es, "list_repo_commits", lambda **kw: iter(reversed(commits)))
+        monkeypatch.setattr(es, "bare_clone", clone)
+        return es.classify_dataset("org/ds")
+
+    def test_tags_are_ordered_by_date_and_annotated_tags_give_their_commit(self, tmp_path):
+        repo = _LocalRepo(tmp_path)
+        c1 = repo.commit({"data.csv": "a\n1\n"}, self.DAY_1)
+        c2 = repo.commit({"data.csv": "a\n2\n"}, self.DAY_3)
+        repo.git("tag", "-a", "v-old", "-m", "anotat", c1.commit_id)
+        repo.git("tag", "a-new", c2.commit_id)
+
+        assert es.tag_commits(repo.path) == [c1.commit_id, c2.commit_id]
+        assert es.tag_commits(None) is None
+
+    def test_read_tree_gives_the_blob_of_each_file(self, tmp_path):
+        repo = _LocalRepo(tmp_path)
+        c1 = repo.commit({"data.csv": "a\n1\n", "sub dir/x.csv": "b\n"}, self.DAY_1)
+
+        tree = es.read_tree(repo.path, c1.commit_id)
+
+        assert set(tree) == {"data.csv", "sub dir/x.csv"}
+        assert tree["data.csv"] == repo.git("rev-parse", f"{c1.commit_id}:data.csv")
+        assert es.read_tree(repo.path, "0" * 40) is None
+
+    def test_sessions_that_end_with_the_same_data_are_not_eligible(self, monkeypatch, tmp_path):
+        repo = _LocalRepo(tmp_path)
+        commits = [repo.commit({"data.csv": "a\n1\n"}, self.DAY_1),
+                   repo.commit({"data.csv": "a\n2\n"}, self.DAY_3),
+                   repo.commit({"data.csv": "a\n1\n"}, self.DAY_3 + timedelta(hours=1))]
+
+        result = self._classify(monkeypatch, repo, commits)
+
+        assert result["eligibility_reason"] == es.ELIGIBILITY_REASONS["no_tabular_change"]
+        assert (result["num_tabular_commits"], result["num_versions"], result["eligible"]) == (3, 2, False)
+
+    def test_sessions_that_change_the_data_are_eligible(self, monkeypatch, tmp_path):
+        repo = _LocalRepo(tmp_path)
+        commits = [repo.commit({"data.csv": "a\n1\n"}, self.DAY_1), repo.commit({"data.csv": "a\n2\n"}, self.DAY_3)]
+
+        result = self._classify(monkeypatch, repo, commits)
+
+        assert result["eligibility_reason"].startswith("Criteri B")
+        assert result["num_versions"] == 2
+
+    def test_two_tags_on_the_same_commit_are_not_eligible(self, monkeypatch, tmp_path):
+        repo = _LocalRepo(tmp_path)
+        commits = [repo.commit({"data.csv": "a\n1\n"}, self.DAY_1), repo.commit({"data.csv": "a\n2\n"}, self.DAY_3)]
+        repo.git("tag", "v1")
+        repo.git("tag", "v2")
+
+        result = self._classify(monkeypatch, repo, commits, tags=["v1", "v2"])
+
+        assert result["eligibility_reason"] == es.ELIGIBILITY_REASONS["no_tabular_change"]
+        assert result["num_versions"] == 2
+
+    def test_a_tag_missing_from_the_clone_does_not_exclude_the_dataset(self, monkeypatch, tmp_path):
+        # El clon només porta els tags dels commits de `main`: si en falta algun, no es pot decidir.
+        repo = _LocalRepo(tmp_path)
+        commits = [repo.commit({"data.csv": "a\n1\n"}, self.DAY_1), repo.commit({"data.csv": "a\n2\n"}, self.DAY_3)]
+        repo.git("tag", "v1")
+        repo.git("tag", "v2")
+
+        result = self._classify(monkeypatch, repo, commits, tags=["v1", "v2", "v3"])
+
+        assert result["eligibility_reason"].startswith("Criteri A")
+
+    def test_json_documents_of_older_versions_are_found_at_their_revision(self, monkeypatch, tmp_path):
+        # huggingface/label-files: els JSON d'una versió antiga, amb un altre nom, no són a la versió actual.
+        repo = _LocalRepo(tmp_path)
+        commits = [repo.commit({"data.csv": "a\n1\n", "labels/old.json": "{}"}, self.DAY_1),
+                   repo.commit({"data.csv": "a\n1\n", "labels/old.json": "{ }"}, self.DAY_3),
+                   repo.commit({"labels/old.json": None}, self.DAY_5)]
+        probes = []
+
+        def prefix(ds, path, revision=None):
+            probes.append((path, revision))
+            return DOCUMENT
+
+        monkeypatch.setattr(es, "read_prefix", prefix)
+
+        result = self._classify(monkeypatch, repo, commits)
+
+        assert probes == [("labels/old.json", commits[1].commit_id)]
+        assert es.split_documents(result["json_documents"]) == {"labels/old.json"}
+        assert result["eligibility_reason"] == es.ELIGIBILITY_REASONS["no_tabular_change"]

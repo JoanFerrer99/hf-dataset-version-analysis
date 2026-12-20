@@ -384,6 +384,7 @@ COMPARISON_STATUSES = {
     "absent_new": "The new version has no data files",
     "no_data": "Neither version has data files",
     "too_large": "Too large to compare",
+    "memory_error": "Needed too much memory to compare",
     "parse_failed": "A file could not be read",
     "download_failed": "A file could not be downloaded",
     "mixed_columns": "Files with different columns (not one table)",

@@ -7,6 +7,7 @@ Cobreixen:
      correctament.
   2. `classify_error` classifica excepcions en categories semàntiques.
   3. `append_failure_row` escriu files estructurades amb capçalera.
+  4. Les crides a Hugging Face tenen temps límit (T-61).
 
 Cap d'aquests tests fa crides reals a l'API de Hugging Face ni espera temps
 real (s'injecten `sleep_fn`/`jitter_fn` fake a `with_retry`).
@@ -244,3 +245,31 @@ class TestFailureLog:
         rows = list(csv.DictReader(path.open(encoding="utf-8")))
         assert sorted(r["dataset_id"] for r in rows) == sorted(f"org/ds-{i}" for i in range(200))
         assert all(r["retries_attempted"] == "0" for r in rows)
+
+
+# ---------------------------------------------------------------------------
+# Temps límit de les crides (T-61)
+# ---------------------------------------------------------------------------
+
+class TestHttpTimeout:
+    def test_hugging_face_calls_have_a_timeout(self):
+        """run_9 va esperar un dia i mig dues respostes d'unes connexions mortes en una suspensió: el client
+        de huggingface_hub no tenia temps límit. Ara en té, i conserva el seu `event_hook`."""
+        from huggingface_hub import get_session
+
+        session = get_session()
+        assert (session.timeout.connect, session.timeout.read) == (30.0, 60.0)
+        assert session.event_hooks["request"]
+
+    def test_a_timeout_is_retried(self):
+        request = httpx.Request("GET", "https://huggingface.co/api/datasets/foo/commits/main")
+        calls = []
+
+        def fn():
+            calls.append(1)
+            if len(calls) == 1:
+                raise httpx.ReadTimeout("timed out", request=request)
+            return "ok"
+
+        assert errors.with_retry(fn, sleep_fn=lambda s: None, jitter_fn=lambda: 0.0) == "ok"
+        assert len(calls) == 2

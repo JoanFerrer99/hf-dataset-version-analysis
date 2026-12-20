@@ -5,7 +5,7 @@
 # cada versió i dataset, i els intervals k-means;
 # gold = les dues estrelles (marts/core) i els marts de consulta (marts/analysis).
 # S'executa des de l'arrel del repositori:
-#   dbt build --project-dir warehouse --profiles-dir warehouse --vars '{run_dir: data/run_9}'
+#   dbt build --project-dir warehouse --profiles-dir warehouse --vars '{run_dir: data/run_1}'
 name: hf_changes
 version: "1.0.0"
 config-version: 2
@@ -25,9 +25,6 @@ vars:
   # Carpeta de l'execució que es llegeix, relativa a l'arrel del repositori.
   # Per defecte, la fixture sintètica de la CI.
   run_dir: tests/fixtures/run_sample
-  # Si es llegeixen les Fases 1 i 2 de run_dir. A false per a les execucions del
-  # motor antic, que només aporten la mostra (build_warehouse.py ho decideix).
-  phases: true
   # Validació de Census Income (validate_census_income.py), també relativa a l'arrel.
   census_dir: data/census_income/run_2
 

@@ -12,10 +12,11 @@ Aquí comença una comparació de revisions (una unitat de canvi):
   li posa un estat: `ok`, `identical_content` (els mateixos fitxers, amb el
   mateix contingut: no es descarrega), `absent_old` o `absent_new` (una de
   les revisions no té cap fitxer de dades), `no_data` (no en té cap de les
-  dues), `download_failed`, `parse_failed`, `too_large` o `mixed_columns`
-  (els fitxers d'alguna de les dues versions no tenen totes les mateixes
-  columnes, decisió T-44). Només les `ok` tenen canvis: una fallada mai es
-  converteix en codis.
+  dues), `download_failed`, `parse_failed`, `too_large`, `memory_error` (la
+  comparació necessitava més memòria que el límit, decisió T-59) o
+  `mixed_columns` (els fitxers d'alguna de les dues versions no tenen totes
+  les mateixes columnes, decisió T-44). Només les `ok` tenen canvis: una
+  fallada mai es converteix en codis.
 
 Les crides al Hub passen per `call(fn, *args, **kwargs)`: qui fa servir el
 motor hi posa la seva política de reintents. Així el motor no depèn del
@@ -31,6 +32,7 @@ from diffengine.config import DEFAULT_CONFIG, EngineConfig
 from diffengine.datafiles import DatasetFiles, dataset_files
 from diffengine.engine import diff_tables
 from diffengine.load import MixedColumns, ParseError, Table, load_files
+from diffengine.memory import MemoryLimitExceeded, run_with_memory_limit
 from diffengine.output import DiffResult
 
 Call = Callable[..., object]
@@ -63,7 +65,8 @@ class Comparison:
     :ivar new: els fitxers del dataset a la revisió nova.
     :ivar size_bytes: la mida dels fitxers de les dues revisions, sumades (la que es compara amb el límit).
     :ivar status: `pending` fins que es compara; després `ok`, `identical_content`, `absent_old`,
-        `absent_new`, `no_data`, `download_failed`, `parse_failed`, `too_large` o `mixed_columns`.
+        `absent_new`, `no_data`, `download_failed`, `parse_failed`, `too_large`, `memory_error` o
+        `mixed_columns`.
     :ivar result: els canvis, si l'estat és `ok`.
     :ivar dropped_old: fitxers de la revisió antiga que no s'han llegit: no són taules o repetien files d'un
         altre (T-44).
@@ -156,7 +159,8 @@ def compare_datasets(repo_id: str, comparison: Comparison, old: Revision, new: R
     """
     Descarrega i compara el dataset de les dues revisions, si la comparació és
     pendent, i n'actualitza l'estat i el resultat. Una fallada de descàrrega o
-    de lectura queda com a estat, mai com a canvis.
+    de lectura queda com a estat, mai com a canvis. Amb límit de memòria
+    (`config.max_memory_bytes`), es fa en un procés fill (T-59).
 
     :param repo_id: repositori de Hugging Face.
     :param comparison: comparació de `pair_datasets` (es modifica).
@@ -165,18 +169,42 @@ def compare_datasets(repo_id: str, comparison: Comparison, old: Revision, new: R
     :param token: token d'accés, o `None`.
     :param call: funció per fer les crides a l'API.
     :param config: llindars del motor.
-    :return: la mateixa comparació, amb l'estat i el resultat omplerts.
+    :return: la comparació, amb l'estat i el resultat omplerts (amb límit de memòria, una còpia).
     """
     if comparison.status != "pending":
         return comparison
     if comparison.size_bytes > config.max_dataset_bytes:
         comparison.status = "too_large"
         return comparison
+    if config.max_memory_bytes is None:
+        return download_and_diff(repo_id, comparison, old, new, token, call, config)
+    try:
+        return run_with_memory_limit(download_and_diff, (repo_id, comparison, old, new, token, call, config),
+                                     config.max_memory_bytes)
+    except MemoryLimitExceeded:
+        comparison.status = "memory_error"
+        return comparison
+
+
+def download_and_diff(repo_id: str, comparison: Comparison, old: Revision, new: Revision, token: str | None,
+                      call: Call, config: EngineConfig) -> Comparison:
+    """
+    La part de `compare_datasets` que fa servir memòria: descarregar, llegir i comparar.
+
+    :param repo_id: repositori de Hugging Face.
+    :param comparison: comparació pendent i dins del límit de mida (es modifica).
+    :param old: revisió antiga.
+    :param new: revisió nova.
+    :param token: token d'accés, o `None`.
+    :param call: funció per fer les crides a l'API.
+    :param config: llindars del motor.
+    :return: la mateixa comparació, amb l'estat i el resultat omplerts.
+    """
     try:
         try:
             old_table = _load_files(repo_id, old.revision, comparison.old.files, token, call, config)
             new_table = _load_files(repo_id, new.revision, comparison.new.files, token, call, config)
-        except (ParseError, MixedColumns):
+        except (ParseError, MixedColumns, MemoryError):
             raise
         except Exception as exc:
             raise DownloadFailed(str(exc)) from exc
@@ -215,7 +243,7 @@ def status_row(repo_id: str, old_rev: str, new_rev: str, comparison: Comparison)
     """
     L'estat de la comparació, també si no té cap codi: així es distingeix
     "sense canvis" (`ok` sense codis, `identical_content`) de "no s'ha pogut
-    comparar" (`too_large`, `parse_failed`, `mixed_columns`...).
+    comparar" (`too_large`, `memory_error`, `parse_failed`, `mixed_columns`...).
 
     :param repo_id: repositori de Hugging Face.
     :param old_rev: commit antic.
