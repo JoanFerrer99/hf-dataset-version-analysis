@@ -1,405 +1,563 @@
 timestamp,source,dataset_id,error_category,error_message,retries_attempted
-2026-10-25T17:19:59.018519+00:00,sampling,PoSTMEDIA/rosetta-ko-chat-synth-sft,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3a3e-4edfb264354a169f622c7a75;e98fe204-1ce3-4edc-8243-6567b39017ce)
+2026-12-19T20:57:29.100865+00:00,sampling,PoSTMEDIA/rosetta-ko-chat-synth-sft,access_restricted,"403 Client Error. (Request ID: Root=1-6b26efb9-6a0b797334d2065d7b19b00c;7442dbe2-c98d-4000-be51-cb86e78045fa)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/PoSTMEDIA/rosetta-ko-chat-synth-sft/refs.
 Access to dataset PoSTMEDIA/rosetta-ko-chat-synth-sft is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/PoSTMEDIA/rosetta-ko-chat-synth-sft to ask for access.",0
-2026-10-25T17:19:59.755651+00:00,sampling,open-llm-leaderboard/NousResearch__Hermes-3-Llama-3.1-70B-details,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3a3f-0bd83cc6533ceb431945f9aa;5db636ac-a45a-4ebe-a091-446cf0a263d3)
+2026-12-19T20:57:34.419937+00:00,sampling,open-llm-leaderboard/NousResearch__Hermes-3-Llama-3.1-70B-details,access_restricted,"403 Client Error. (Request ID: Root=1-6b26efbe-5ed9a395490f63b813ce42e1;00121cca-741f-4849-a4a4-644f51a7d8b4)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/open-llm-leaderboard/NousResearch__Hermes-3-Llama-3.1-70B-details/refs.
 Access to dataset open-llm-leaderboard/NousResearch__Hermes-3-Llama-3.1-70B-details is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/open-llm-leaderboard/NousResearch__Hermes-3-Llama-3.1-70B-details to ask",0
-2026-10-25T17:20:00.133815+00:00,sampling,TheFinAI/fomc,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3a40-690d881b30a1a1e345339002;a709ecbc-b851-4dfe-a863-03b0aac60f7d)
+2026-12-19T20:57:36.293008+00:00,sampling,TheFinAI/fomc,access_restricted,"403 Client Error. (Request ID: Root=1-6b26efc0-539c1d536d06563746c81222;a10088f5-ec18-4f8f-9329-d730a90a86d8)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/TheFinAI/fomc/refs.
 Access to dataset TheFinAI/fomc is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/TheFinAI/fomc to ask for access.",0
-2026-10-25T17:20:03.053191+00:00,sampling,solidarnosti/2026.04.17,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3a43-017833317c6b1fbe20775996;1d61bbb2-1eea-44f5-883c-13aaf01f486a)
+2026-12-19T20:57:40.624171+00:00,sampling,procit008/stc_0_35862_dataset_saskia_only_dataset,not_found,"404 Client Error. (Request ID: Root=1-6b26efc4-1b2efb976d2ed12658273c6e;8f277617-a362-4a40-a0f5-cf5a7e82d9ad)
+
+Repository Not Found for url: https://huggingface.co/api/datasets/procit008/stc_0_35862_dataset_saskia_only_dataset/refs.
+Please make sure you specified the correct `repo_id` and `repo_type`.
+If you are trying to access a private or gated repo, make sure you are authenticated and your token has the required permissions.
+For more details, see https://huggingface.co/docs/huggingface_hub/a",0
+2026-12-19T20:57:46.852995+00:00,sampling,AITeamUIT/eval-pii-gliner2-13-6,not_found,"404 Client Error. (Request ID: Root=1-6b26efca-0d28d7c205aec5da78f27488;7ff0912e-07c5-4895-83ce-c7d6e4d3bfb8)
+
+Repository Not Found for url: https://huggingface.co/api/datasets/AITeamUIT/eval-pii-gliner2-13-6/refs.
+Please make sure you specified the correct `repo_id` and `repo_type`.
+If you are trying to access a private or gated repo, make sure you are authenticated and your token has the required permissions.
+For more details, see https://huggingface.co/docs/huggingface_hub/authentication",0
+2026-12-19T20:57:50.448839+00:00,sampling,solidarnosti/2026.04.17,access_restricted,"403 Client Error. (Request ID: Root=1-6b26efce-2eb83e937801d4fc2cea50bc;ff1041fa-e5ac-45d0-99d0-06f79ab89686)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/solidarnosti/2026.04.17/refs.
 Access to dataset solidarnosti/2026.04.17 is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/solidarnosti/2026.04.17 to ask for access.",0
-2026-10-25T17:20:03.205123+00:00,sampling,eysahdne/Mkno6NVoR93Cd73H64,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3a43-1a872b6f5b06401a260701d6;66f89f51-6a51-40db-b236-0e7bc4ef93ff)
+2026-12-19T20:57:51.424090+00:00,sampling,eysahdne/Mkno6NVoR93Cd73H64,access_restricted,"403 Client Error. (Request ID: Root=1-6b26efcf-6f7d987c195d77df0a397af1;65a1a9c4-113b-4d74-bb8e-3572ccf96416)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/eysahdne/Mkno6NVoR93Cd73H64/refs.
 Access to dataset eysahdne/Mkno6NVoR93Cd73H64 is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/eysahdne/Mkno6NVoR93Cd73H64 to ask for access.",0
-2026-10-25T17:20:04.374431+00:00,sampling,chathuraIshara/geminie_generated_bert_xml_comparison_dataset,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3a44-1959b1fb77ba450a21279c67;ffe2f62e-c753-46d5-8f5a-bfe48ff3376c)
+2026-12-19T20:57:57.252120+00:00,sampling,chathuraIshara/geminie_generated_bert_xml_comparison_dataset,access_restricted,"403 Client Error. (Request ID: Root=1-6b26efd5-3d8e35485cccbf8a613c7c0f;392dedef-d944-4e8d-92a9-73987fbec698)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/chathuraIshara/geminie_generated_bert_xml_comparison_dataset/refs.
 Access to dataset chathuraIshara/geminie_generated_bert_xml_comparison_dataset is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/chathuraIshara/geminie_generated_bert_xml_comparison_dataset to ask for access.",0
-2026-10-25T17:20:06.063469+00:00,sampling,try1try2/87tjnGgFtOS4s7mE43,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3a46-6b8a0ff9312aaf712c8ec111;e1c8783e-3d44-4e70-8280-da99b9c7a1d8)
+2026-12-19T20:58:13.099033+00:00,sampling,try1try2/87tjnGgFtOS4s7mE43,access_restricted,"403 Client Error. (Request ID: Root=1-6b26efe5-4451ad622bcc8fa15e28bcb1;8c2ff2eb-9dba-43ae-9a34-0efdba9e1a09)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/try1try2/87tjnGgFtOS4s7mE43/refs.
 Access to dataset try1try2/87tjnGgFtOS4s7mE43 is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/try1try2/87tjnGgFtOS4s7mE43 to ask for access.",0
-2026-10-25T17:20:06.302806+00:00,sampling,pokeandwiggle/put_tools_in_toolbox2_NinjaStorm09_v3,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3a46-088e75c5144ff3ca1a42e01d;49841500-554e-4f22-ade8-278aee399508)
+2026-12-19T20:58:14.637238+00:00,sampling,pokeandwiggle/put_tools_in_toolbox2_NinjaStorm09_v3,access_restricted,"403 Client Error. (Request ID: Root=1-6b26efe5-2d2b70b0588c852c52b0ef03;3b7496f5-ebd3-46be-a82d-4fa22bc37f50)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/pokeandwiggle/put_tools_in_toolbox2_NinjaStorm09_v3/refs.
 Access to dataset pokeandwiggle/put_tools_in_toolbox2_NinjaStorm09_v3 is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/pokeandwiggle/put_tools_in_toolbox2_NinjaStorm09_v3 to ask for access.",0
-2026-10-25T17:20:07.598011+00:00,sampling,DHMATH/SFT_Data_Middle,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3a47-0d603d5904bbfefa4000c75c;9536413a-fdc2-4a1c-b0be-17214a9a0abb)
+2026-12-19T20:58:23.575802+00:00,sampling,DHMATH/SFT_Data_Middle,access_restricted,"403 Client Error. (Request ID: Root=1-6b26efef-6f86eec7206fe0e94b605baa;145a318e-891d-477b-b1b2-dc2decb586ae)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/DHMATH/SFT_Data_Middle/refs.
 Access to dataset DHMATH/SFT_Data_Middle is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/DHMATH/SFT_Data_Middle to ask for access.",0
-2026-10-25T17:20:12.020504+00:00,sampling,Vynie/MyStarData-Medium-5M-LLaMA-3.1-Ins-Tokenize,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3a4b-7b508c45487fc4a75d3e08ae;9092f85f-fe04-46e4-994d-50360f76e120)
+2026-12-19T20:58:58.881104+00:00,sampling,anhnguyen89965/anhnguyen89965,not_found,"404 Client Error. (Request ID: Root=1-6b26f012-27e095f22d730694549cffd8;4f619c3a-5415-4f62-bfe6-17e55678294a)
+
+Repository Not Found for url: https://huggingface.co/api/datasets/anhnguyen89965/anhnguyen89965/refs.
+Please make sure you specified the correct `repo_id` and `repo_type`.
+If you are trying to access a private or gated repo, make sure you are authenticated and your token has the required permissions.
+For more details, see https://huggingface.co/docs/huggingface_hub/authentication",0
+2026-12-19T20:59:16.213863+00:00,sampling,daaxila/twitter-2006ccscss-2025.09.29-1972667529958232452-iQqzO8tKZPVaXrhe-part1,not_found,"404 Client Error. (Request ID: Root=1-6b26f024-20cfc51657955bc36b5ec53e;3651105c-3894-491a-aec2-17a22eedf383)
+
+Repository Not Found for url: https://huggingface.co/api/datasets/daaxila/twitter-2006ccscss-2025.09.29-1972667529958232452-iQqzO8tKZPVaXrhe-part1/refs.
+Please make sure you specified the correct `repo_id` and `repo_type`.
+If you are trying to access a private or gated repo, make sure you are authenticated and your token has the required permissions.
+For more details, see https://huggin",0
+2026-12-19T20:59:35.411488+00:00,sampling,Vynie/MyStarData-Medium-5M-LLaMA-3.1-Ins-Tokenize,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f037-6adf9d730cbe1a2e2df93483;ff118b31-9a92-4f86-8bb0-e6e97e59bfd3)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/Vynie/MyStarData-Medium-5M-LLaMA-3.1-Ins-Tokenize/refs.
 Access to dataset Vynie/MyStarData-Medium-5M-LLaMA-3.1-Ins-Tokenize is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/Vynie/MyStarData-Medium-5M-LLaMA-3.1-Ins-Tokenize to ask for access.",0
-2026-10-25T17:20:12.774758+00:00,sampling,chaiting/175_non_sub_p_122,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3a4c-78af25513541b8ba3636bbad;2ff7e4b9-c678-4a11-b64f-62f46141714c)
+2026-12-19T20:59:38.741202+00:00,sampling,chaiting/175_non_sub_p_122,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f03a-7f0d92a507428935648e0fbe;b9f48b9c-6cd7-44f4-8a6b-4c2ba8fcf70b)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/chaiting/175_non_sub_p_122/refs.
 Access to dataset chaiting/175_non_sub_p_122 is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/chaiting/175_non_sub_p_122 to ask for access.",0
-2026-10-25T17:20:13.371593+00:00,sampling,Fujitsu/agentic-rag-redteam-bench,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3a4d-57bd0adf4f9b86200fff218d;4e2d9a37-5820-41cf-b3ef-01f602308c9c)
+2026-12-19T20:59:42.210966+00:00,sampling,Fujitsu/agentic-rag-redteam-bench,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f03e-388d3a1b1c525e4d4262fd3d;0c51a134-df52-4a9c-8d77-ad6294bed209)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/Fujitsu/agentic-rag-redteam-bench/refs.
 Access to dataset Fujitsu/agentic-rag-redteam-bench is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/Fujitsu/agentic-rag-redteam-bench to ask for access.",0
-2026-10-25T17:20:14.712163+00:00,sampling,alucent/pro-r7-canon-systems-unix-2026,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3a4e-7996f2d721372bb27f4a10b5;0ddcb0bc-7c23-4729-bb24-a4b5df67d3fd)
+2026-12-19T20:59:47.846933+00:00,sampling,alucent/pro-r7-canon-systems-unix-2026,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f043-3114fc781c627dc8211ab9e8;087ac28a-26c3-470c-a676-caab21bbee21)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/alucent/pro-r7-canon-systems-unix-2026/refs.
 Access to dataset alucent/pro-r7-canon-systems-unix-2026 is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/alucent/pro-r7-canon-systems-unix-2026 to ask for access.",0
-2026-10-25T17:20:15.809752+00:00,sampling,SebastianBodza/CodingConversations,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3a4f-4f1768d32abf1e2606116b5d;c66be5ad-266c-4661-849c-954280d43c9e)
+2026-12-19T20:59:52.770825+00:00,sampling,SebastianBodza/CodingConversations,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f048-0f989ff555c8e00c66423136;38d82226-cd36-4a30-8252-d22f5b03b7ef)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/SebastianBodza/CodingConversations/refs.
 Access to dataset SebastianBodza/CodingConversations is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/SebastianBodza/CodingConversations to ask for access.",0
-2026-10-25T17:20:18.790303+00:00,sampling,SI-Lab/StepCount-Dense,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3a52-0d6954fe7058eb6b2668c661;4e3cb53a-9b99-4622-95ef-23827f602fc1)
+2026-12-19T20:59:55.274552+00:00,sampling,icdn10/content-20260606a6ef,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f04b-19502b1169b623027b009b78;c4e825c8-5764-47df-aff2-43da1ae6c78f)
+
+Cannot access repository for url https://huggingface.co/api/datasets/icdn10/content-20260606a6ef/refs.
+Access to this resource is disabled.",0
+2026-12-19T20:59:59.326628+00:00,sampling,hieule87475/orbit,not_found,"404 Client Error. (Request ID: Root=1-6b26f04f-717e3a4a2c3108fc1ebf3e0d;49c8a76a-812e-48b0-b936-092a03790a1b)
+
+Repository Not Found for url: https://huggingface.co/api/datasets/hieule87475/orbit/refs.
+Please make sure you specified the correct `repo_id` and `repo_type`.
+If you are trying to access a private or gated repo, make sure you are authenticated and your token has the required permissions.
+For more details, see https://huggingface.co/docs/huggingface_hub/authentication",0
+2026-12-19T21:00:14.879749+00:00,sampling,SI-Lab/StepCount-Dense,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f05e-2a8770db69a69a9642b6c33a;0e8b883c-2267-471c-bd37-c8bdb651ff42)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/SI-Lab/StepCount-Dense/refs.
 Access to dataset SI-Lab/StepCount-Dense is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/SI-Lab/StepCount-Dense to ask for access.",0
-2026-10-25T17:20:20.038121+00:00,sampling,jaeikkim/fr3-cube-rlteacher-10k-rgb-native320-sharedvis-v3-20261010,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3a54-1acfe10e5b8073876f7b183d;ba8a2c3c-d05f-4f89-ade8-e93dcf062ca2)
+2026-12-19T21:00:15.557882+00:00,sampling,frankcholula/nwm-ogb-cube-off-v5,not_found,"404 Client Error. (Request ID: Root=1-6b26f05f-295525c06795ff2a3c15c126;1614039b-38ba-44b9-a4eb-10d33beae5ec)
+
+Repository Not Found for url: https://huggingface.co/api/datasets/frankcholula/nwm-ogb-cube-off-v5/refs.
+Please make sure you specified the correct `repo_id` and `repo_type`.
+If you are trying to access a private or gated repo, make sure you are authenticated and your token has the required permissions.
+For more details, see https://huggingface.co/docs/huggingface_hub/authentication",0
+2026-12-19T21:00:21.850413+00:00,sampling,Darknsu/Thumos_VideoMAEv2,not_found,"404 Client Error. (Request ID: Root=1-6b26f065-7787b659569b07f8558a1826;a153e4db-b066-4e4c-b0a8-cd3ac012ce03)
+
+Repository Not Found for url: https://huggingface.co/api/datasets/Darknsu/Thumos_VideoMAEv2/refs.
+Please make sure you specified the correct `repo_id` and `repo_type`.
+If you are trying to access a private or gated repo, make sure you are authenticated and your token has the required permissions.
+For more details, see https://huggingface.co/docs/huggingface_hub/authentication",0
+2026-12-19T21:00:28.842535+00:00,sampling,jaeikkim/fr3-cube-rlteacher-10k-rgb-native320-sharedvis-v3-20261010,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f06c-4992def1066242fb6059f8fb;386dbc5e-d4a9-4b1c-898c-981b632564f4)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/jaeikkim/fr3-cube-rlteacher-10k-rgb-native320-sharedvis-v3-20261010/refs.
 Access to dataset jaeikkim/fr3-cube-rlteacher-10k-rgb-native320-sharedvis-v3-20261010 is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/jaeikkim/fr3-cube-rlteacher-10k-rgb-native320-sharedvis-v3-20261010 ",0
-2026-10-25T17:20:20.540149+00:00,sampling,baimamboukar/waxal-run-artifacts,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3a54-327f1141225c4938679cf428;210f388d-079c-499e-bcf5-33389971d987)
+2026-12-19T21:00:33.013804+00:00,sampling,baimamboukar/waxal-run-artifacts,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f070-5b67983f6b49ec584b421f4b;20581772-e86c-4afb-ab5a-9c71bb86a102)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/baimamboukar/waxal-run-artifacts/refs.
 Access to dataset baimamboukar/waxal-run-artifacts is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/baimamboukar/waxal-run-artifacts to ask for access.",0
-2026-10-25T17:20:20.934716+00:00,sampling,open-llm-leaderboard/AGI-0__Artificium-llama3.1-8B-001-details,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3a54-687db6845b05485063fccfce;37bd4f10-9137-4410-aa15-a6a53b515f08)
+2026-12-19T21:00:34.857467+00:00,sampling,open-llm-leaderboard/AGI-0__Artificium-llama3.1-8B-001-details,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f072-414266f548903dc67710d284;b78d5be6-4a5a-4f51-96d1-77721aa6ecc1)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/open-llm-leaderboard/AGI-0__Artificium-llama3.1-8B-001-details/refs.
 Access to dataset open-llm-leaderboard/AGI-0__Artificium-llama3.1-8B-001-details is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/open-llm-leaderboard/AGI-0__Artificium-llama3.1-8B-001-details to ask for acce",0
-2026-10-25T17:20:22.100658+00:00,sampling,gulucaptain/Human-Motion-Video-for-Generative-Model,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3a56-4580961a776c4c7a21f5a995;1b63cfe4-2284-4b7d-a908-178a1cb5a368)
+2026-12-19T21:00:35.062145+00:00,sampling,thaonguyen77352/prairie,not_found,"404 Client Error. (Request ID: Root=1-6b26f072-4d8969a8552e18b332c5c204;3aca090c-251e-45bb-9a89-d14f5c229378)
+
+Repository Not Found for url: https://huggingface.co/api/datasets/thaonguyen77352/prairie/refs.
+Please make sure you specified the correct `repo_id` and `repo_type`.
+If you are trying to access a private or gated repo, make sure you are authenticated and your token has the required permissions.
+For more details, see https://huggingface.co/docs/huggingface_hub/authentication",0
+2026-12-19T21:00:36.760244+00:00,sampling,Abeyankar/class_mapping_source_test_dataset,not_found,"404 Client Error. (Request ID: Root=1-6b26f074-07f47be0082d0bfc153a1610;7722efa2-58a3-44a5-8933-22a4b6f02aa6)
+
+Repository Not Found for url: https://huggingface.co/api/datasets/Abeyankar/class_mapping_source_test_dataset/refs.
+Please make sure you specified the correct `repo_id` and `repo_type`.
+If you are trying to access a private or gated repo, make sure you are authenticated and your token has the required permissions.
+For more details, see https://huggingface.co/docs/huggingface_hub/authent",0
+2026-12-19T21:00:38.970234+00:00,sampling,ddamianos/gpc-all-08-571000,not_found,"404 Client Error. (Request ID: Root=1-6b26f076-3c3217d3731861ef3b4fc167;60b25f6a-4f9a-4547-8956-36e338542bee)
+
+Repository Not Found for url: https://huggingface.co/api/datasets/ddamianos/gpc-all-08-571000/refs.
+Please make sure you specified the correct `repo_id` and `repo_type`.
+If you are trying to access a private or gated repo, make sure you are authenticated and your token has the required permissions.
+For more details, see https://huggingface.co/docs/huggingface_hub/authentication",0
+2026-12-19T21:00:40.926099+00:00,sampling,muhammadhasyim/equiv-dens-paper-molecules,not_found,"404 Client Error. (Request ID: Root=1-6b26f078-2bfd579e7a794407122cc89e;1451a7d0-cc5d-410c-b02c-76b44f4d149c)
+
+Repository Not Found for url: https://huggingface.co/api/datasets/muhammadhasyim/equiv-dens-paper-molecules/refs.
+Please make sure you specified the correct `repo_id` and `repo_type`.
+If you are trying to access a private or gated repo, make sure you are authenticated and your token has the required permissions.
+For more details, see https://huggingface.co/docs/huggingface_hub/authentic",0
+2026-12-19T21:00:42.356460+00:00,sampling,gulucaptain/Human-Motion-Video-for-Generative-Model,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f07a-4352a4ad3fa0bc4c513b4d09;111c0a5e-583f-4985-afef-21b60454b74a)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/gulucaptain/Human-Motion-Video-for-Generative-Model/refs.
 Access to dataset gulucaptain/Human-Motion-Video-for-Generative-Model is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/gulucaptain/Human-Motion-Video-for-Generative-Model to ask for access.",0
-2026-10-25T17:20:22.964776+00:00,sampling,RoboCOIN/Cobot_Magic_the_plate_holds_the_vegetables,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3a56-43e758b060bc380210bad5c7;858c2136-4802-4577-a91f-bf69aab40e79)
+2026-12-19T21:00:48.744132+00:00,sampling,RoboCOIN/Cobot_Magic_the_plate_holds_the_vegetables,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f080-18a79dea3b85d50c1661d7a1;a7dd4523-8ee0-4f51-951f-160b3382b44f)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/RoboCOIN/Cobot_Magic_the_plate_holds_the_vegetables/refs.
 Access to dataset RoboCOIN/Cobot_Magic_the_plate_holds_the_vegetables is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/RoboCOIN/Cobot_Magic_the_plate_holds_the_vegetables to ask for access.",0
-2026-10-25T17:20:25.084268+00:00,sampling,laion/relaion1b-nolang-research-safe,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3a59-2be946cd1c7e7a4b75c0fbaf;b389cd48-9645-4b89-9777-e1d9e2b142cb)
+2026-12-19T21:01:04.035961+00:00,sampling,PJMixers-Dev/allenai_WildChat-1M-gemini-2.0-flash-exp-ShareGPT,not_found,"404 Client Error. (Request ID: Root=1-6b26f08f-7b5074451a1388032e0a4429;3cb78222-78ec-4f2e-8d15-971867b55e17)
+
+Repository Not Found for url: https://huggingface.co/api/datasets/PJMixers-Dev/allenai_WildChat-1M-gemini-2.0-flash-exp-ShareGPT/refs.
+Please make sure you specified the correct `repo_id` and `repo_type`.
+If you are trying to access a private or gated repo, make sure you are authenticated and your token has the required permissions.
+For more details, see https://huggingface.co/docs/hugg",0
+2026-12-19T21:01:07.188272+00:00,sampling,ORCHORDS/Dra-Go-Nite,not_found,"404 Client Error. (Request ID: Root=1-6b26f093-55052c48552c388b6006123c;6894d4da-95b7-441b-bf4e-1988b80d548e)
+
+Repository Not Found for url: https://huggingface.co/api/datasets/ORCHORDS/Dra-Go-Nite/refs.
+Please make sure you specified the correct `repo_id` and `repo_type`.
+If you are trying to access a private or gated repo, make sure you are authenticated and your token has the required permissions.
+For more details, see https://huggingface.co/docs/huggingface_hub/authentication",0
+2026-12-19T21:01:12.232244+00:00,sampling,daaxila/twitter-manzhansaoji-2026.02.15-2023039471873339699-iuWHN1E40_kmC8bL-part1,not_found,"404 Client Error. (Request ID: Root=1-6b26f098-67aa3e7d67352c33001b9e52;2e53e594-e637-4af5-9c6f-b72383a78d36)
+
+Repository Not Found for url: https://huggingface.co/api/datasets/daaxila/twitter-manzhansaoji-2026.02.15-2023039471873339699-iuWHN1E40_kmC8bL-part1/refs.
+Please make sure you specified the correct `repo_id` and `repo_type`.
+If you are trying to access a private or gated repo, make sure you are authenticated and your token has the required permissions.
+For more details, see https://hugg",0
+2026-12-19T21:01:12.975855+00:00,sampling,lynx9844/tasniym-dataset,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f098-120690ad7c9c06c5537ae34f;7e28c374-158e-4cec-93e1-0e7c0e4579b0)
+
+Cannot access gated repo for url https://huggingface.co/api/datasets/lynx9844/tasniym-dataset/refs.
+Access to dataset lynx9844/ortayosh-qiz-hikoyachi-tiniq-studiya is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/lynx9844/ortayosh-qiz-hikoyachi-tiniq-studiya to ask for access.",0
+2026-12-19T21:01:14.296192+00:00,sampling,laion/relaion1b-nolang-research-safe,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f09a-3b8686df5326b1557f301aa6;a84c5482-ec8c-4d98-927d-8b8cff64e0cc)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/laion/relaion1b-nolang-research-safe/refs.
 Access to dataset laion/relaion1b-nolang-research-safe is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/laion/relaion1b-nolang-research-safe to ask for access.",0
-2026-10-25T17:20:25.100201+00:00,sampling,YeBhoneLin10/mymedieval-qwen3-vl-eval-results,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3a59-03fde1871a69134d7274c662;3d0b4bdf-3fee-421a-a523-72fa6c1925e7)
+2026-12-19T21:01:14.484597+00:00,sampling,YeBhoneLin10/mymedieval-qwen3-vl-eval-results,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f09a-6f39a67d237c0db17cb2c555;e24543f2-c16d-4ee8-b107-0405034dd6a4)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/YeBhoneLin10/mymedieval-qwen3-vl-eval-results/refs.
 Access to dataset YeBhoneLin10/mymedieval-qwen3-vl-eval-results is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/YeBhoneLin10/mymedieval-qwen3-vl-eval-results to ask for access.",0
-2026-10-25T17:20:25.369031+00:00,sampling,chiyuanhsiao/Magpie_rank1_chunk4_interleaves,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3a59-7765da016929180d66d4dd2f;ee0c3a7c-50a6-49f5-90d0-e8fc24947133)
+2026-12-19T21:01:17.908873+00:00,sampling,chiyuanhsiao/Magpie_rank1_chunk4_interleaves,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f09d-1c9005786f1a2ffc701f57a0;5455e195-1c56-47b9-b421-5c922486b258)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/chiyuanhsiao/Magpie_rank1_chunk4_interleaves/refs.
 Access to dataset chiyuanhsiao/Magpie_rank1_chunk4_interleaves is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/chiyuanhsiao/Magpie_rank1_chunk4_interleaves to ask for access.",0
-2026-10-25T17:20:27.719214+00:00,sampling,chiyuanhsiao/Magpie_rank3_chunk2_interleaves,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3a5b-1a2c605e11d10b866d6c7bcf;066c4793-c9a8-40de-b353-2a51d0b5c95e)
+2026-12-19T21:05:02.677419+00:00,sampling,daaxila/twitter-Lolick06-2026.02.01-2017789576912523751-6MzFVoElupF6Tji5-part1,not_found,"404 Client Error. (Request ID: Root=1-6b26f17e-2aa3439a146e7f5b2de5d119;b983a131-a6bd-4c1d-b818-1222629b33df)
+
+Repository Not Found for url: https://huggingface.co/api/datasets/daaxila/twitter-Lolick06-2026.02.01-2017789576912523751-6MzFVoElupF6Tji5-part1/refs.
+Please make sure you specified the correct `repo_id` and `repo_type`.
+If you are trying to access a private or gated repo, make sure you are authenticated and your token has the required permissions.
+For more details, see https://huggingf",0
+2026-12-19T21:05:02.939298+00:00,sampling,chiyuanhsiao/Magpie_rank3_chunk2_interleaves,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f17e-772c1dd25badcb6b529e7881;a5900bbb-d8e4-4d8d-b747-4a53ef292646)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/chiyuanhsiao/Magpie_rank3_chunk2_interleaves/refs.
 Access to dataset chiyuanhsiao/Magpie_rank3_chunk2_interleaves is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/chiyuanhsiao/Magpie_rank3_chunk2_interleaves to ask for access.",0
-2026-10-25T17:20:31.303048+00:00,sampling,chaiting/pk-7649-L0,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3a5f-7662f7701bac964460ed16e4;803e578f-3961-43b6-9d5b-dd90e6475ae3)
+2026-12-19T21:05:30.134242+00:00,sampling,Zd21EDSA123/Annoy-PyEdu-Rs-Raw,not_found,"404 Client Error. (Request ID: Root=1-6b26f19a-79a5dda0180cf0d623144717;b11efd5a-bf5e-44e0-8133-09edb5155820)
+
+Repository Not Found for url: https://huggingface.co/api/datasets/Zd21EDSA123/Annoy-PyEdu-Rs-Raw/refs.
+Please make sure you specified the correct `repo_id` and `repo_type`.
+If you are trying to access a private or gated repo, make sure you are authenticated and your token has the required permissions.
+For more details, see https://huggingface.co/docs/huggingface_hub/authentication",0
+2026-12-19T21:05:40.394007+00:00,sampling,chaiting/pk-7649-L0,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f1a4-033b9d477883e12758568d4c;ef6eb116-e2b7-4a6e-b8ef-9d75007815e4)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/chaiting/pk-7649-L0/refs.
 Access to dataset chaiting/pk-7649-L0 is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/chaiting/pk-7649-L0 to ask for access.",0
-2026-10-25T17:20:32.417122+00:00,sampling,CuongA1K19/Dataset_audio_testing,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3a60-1b3a82707a07c6e3764c1082;3e0314b2-e2ca-40ac-9660-4729a3a3367a)
+2026-12-19T21:05:46.485206+00:00,sampling,chouziel/dataset_tutoriaI,not_found,"404 Client Error. (Request ID: Root=1-6b26f1aa-456f97fb47bea319395fb75b;f04bfb12-401b-4951-865f-92505122e717)
+
+Repository Not Found for url: https://huggingface.co/api/datasets/chouziel/dataset_tutoriaI/refs.
+Please make sure you specified the correct `repo_id` and `repo_type`.
+If you are trying to access a private or gated repo, make sure you are authenticated and your token has the required permissions.
+For more details, see https://huggingface.co/docs/huggingface_hub/authentication",0
+2026-12-19T21:05:51.163991+00:00,sampling,CuongA1K19/Dataset_audio_testing,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f1af-38fca83b6b40307312fd2949;12bd758b-a3e4-435f-874b-470295be3da9)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/CuongA1K19/Dataset_audio_testing/refs.
 Access to dataset CuongA1K19/Dataset_audio_testing is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/CuongA1K19/Dataset_audio_testing to ask for access.",0
-2026-10-25T17:20:33.437084+00:00,sampling,cais/wmdp-bio-forget-corpus,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3a61-04796ba83f1af43c5bdcacdd;fd5c9fe7-5532-498c-90d2-3c1f7c2c857c)
+2026-12-19T21:05:55.164675+00:00,sampling,daaxila/twitter-bingkele31-2026.03.02-2028300006357340596-OaDV1W6McazbQUYe-part1,not_found,"404 Client Error. (Request ID: Root=1-6b26f1b3-5fed81e14e87343712eef68a;f2657a5a-5757-4b06-a9e0-7fef2dc0c4cd)
+
+Repository Not Found for url: https://huggingface.co/api/datasets/daaxila/twitter-bingkele31-2026.03.02-2028300006357340596-OaDV1W6McazbQUYe-part1/refs.
+Please make sure you specified the correct `repo_id` and `repo_type`.
+If you are trying to access a private or gated repo, make sure you are authenticated and your token has the required permissions.
+For more details, see https://huggin",0
+2026-12-19T21:05:55.318961+00:00,sampling,cais/wmdp-bio-forget-corpus,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f1b3-35f39da43d9b54d24a28b8e7;9b51128e-19c7-4929-8ba4-13646624399c)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/cais/wmdp-bio-forget-corpus/refs.
 Access to dataset cais/wmdp-bio-forget-corpus is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/cais/wmdp-bio-forget-corpus to ask for access.",0
-2026-10-25T17:20:33.442052+00:00,sampling,ChrisNguyen05/code-data,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3a61-2156f0945fc6cfdc6cb5d1a6;cc7fb93d-06fc-432b-89c2-b3ddeffc1601)
+2026-12-19T21:05:55.781686+00:00,sampling,ChrisNguyen05/code-data,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f1b3-3c8669b5693496947000bd12;edf65aac-bd8f-47ac-857f-099a89d3b507)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/ChrisNguyen05/code-data/refs.
 Access to dataset ChrisNguyen05/code-data is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/ChrisNguyen05/code-data to ask for access.",0
-2026-10-25T17:20:33.970619+00:00,sampling,arolstar52/0000,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3a61-1a2cf71b1d09639c07c24391;20926617-1e14-4465-80b5-8545844ba999)
+2026-12-19T21:05:58.189416+00:00,sampling,arolstar52/0000,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f1b6-49897ca44987c1690da1a515;a141a966-071b-4fcf-8d06-e9ae959f1ed9)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/arolstar52/0000/refs.
 Access to dataset arolstar52/0000 is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/arolstar52/0000 to ask for access.",0
-2026-10-25T17:20:34.174049+00:00,sampling,monopoly01/RhIS7C3pKbW-df6E43,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3a62-35343fcb082062761621db73;c65011ed-2670-409b-a76b-20ea741f153d)
+2026-12-19T21:05:58.760449+00:00,sampling,monopoly01/RhIS7C3pKbW-df6E43,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f1b6-6a7ec3655ab39f96607d852f;2b944dd9-71a7-4183-b6e1-3ba3a5227c53)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/monopoly01/RhIS7C3pKbW-df6E43/refs.
 Access to dataset monopoly01/RhIS7C3pKbW-df6E43 is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/monopoly01/RhIS7C3pKbW-df6E43 to ask for access.",0
-2026-10-25T17:20:34.486157+00:00,sampling,JianLab/rumor-04,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3a62-65047efc76f1d80b380d6e6e;4475a84f-3a2a-4332-ab53-141aec61b009)
+2026-12-19T21:05:59.682749+00:00,sampling,JianLab/rumor-04,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f1b7-7b2212c932288a19242c75ce;30e500ec-1e8d-4734-927a-cb13bb29d0f6)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/JianLab/rumor-04/refs.
 Access to dataset JianLab/rumor-04 is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/JianLab/rumor-04 to ask for access.",0
-2026-10-25T17:20:34.670247+00:00,sampling,chaiting/pk-9898-L2,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3a62-555d2fd0219ec33f23bc615d;897cead8-cec3-496c-b03b-8410fca56d74)
+2026-12-19T21:06:00.977215+00:00,sampling,chaiting/pk-9898-L2,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f1b8-13bae02b7fd9d9554b07473e;0e46d8aa-5d6b-47cc-9e20-ad873072f857)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/chaiting/pk-9898-L2/refs.
 Access to dataset chaiting/pk-9898-L2 is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/chaiting/pk-9898-L2 to ask for access.",0
-2026-10-25T17:20:35.277441+00:00,sampling,open-llm-leaderboard/PrimeIntellect__INTELLECT-1-details,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3a63-73683b0d6e4651fd7554afb8;9f5a60af-00cd-4dd7-b443-4485c56b507e)
+2026-12-19T21:06:01.808436+00:00,sampling,physicl-test/training-pack-ham-of-my-project-2mcyyi,not_found,"404 Client Error. (Request ID: Root=1-6b26f1b9-1a4e2f6b2daeebd23b845cc5;67bd72f3-dec4-4615-8594-bc8cbb9100aa)
+
+Repository Not Found for url: https://huggingface.co/api/datasets/physicl-test/training-pack-ham-of-my-project-2mcyyi/refs.
+Please make sure you specified the correct `repo_id` and `repo_type`.
+If you are trying to access a private or gated repo, make sure you are authenticated and your token has the required permissions.
+For more details, see https://huggingface.co/docs/huggingface_hub",0
+2026-12-19T21:06:03.648093+00:00,sampling,open-llm-leaderboard/PrimeIntellect__INTELLECT-1-details,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f1bb-726bf96275e11ec547c76868;aa4d18e2-fa86-461d-9a1d-0c0ab2ad44d2)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/open-llm-leaderboard/PrimeIntellect__INTELLECT-1-details/refs.
 Access to dataset open-llm-leaderboard/PrimeIntellect__INTELLECT-1-details is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/open-llm-leaderboard/PrimeIntellect__INTELLECT-1-details to ask for access.",0
-2026-10-25T17:20:36.857275+00:00,sampling,SaidzodaEng/kazakh-asr-full-data,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3a64-5feb8bbc3f68bb7e696dea52;74466542-7856-4e0e-bf9a-9e6f03137a51)
+2026-12-19T21:06:11.599769+00:00,sampling,SaidzodaEng/kazakh-asr-full-data,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f1c3-47d011796d28745602188dca;5176f1b5-547b-41eb-ad75-422c5398527e)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/SaidzodaEng/kazakh-asr-full-data/refs.
 Access to dataset SaidzodaEng/kazakh-asr-full-data is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/SaidzodaEng/kazakh-asr-full-data to ask for access.",0
-2026-10-25T17:23:08.788868+00:00,sampling,trucmtnguyen/visc,rate_limited,"(Request ID: Root=1-6ade3afc-0b675f1f3e57723f159a6f8d;64451d76-2810-4e65-a2d8-e5bda1d74aa7)
+2026-12-19T21:06:13.854052+00:00,sampling,silvasta/so101-20eps-v1,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f1c5-2ac5b60e118c74285e38916d;b1b02d44-149d-44d4-ac68-f608db3d07b9)
 
-429 Too Many Requests: you have reached your 'api' rate limit.
-Retry after 87 seconds (0/1000 requests remaining in current 300s window).
-Url: https://huggingface.co/api/datasets/trucmtnguyen/visc/refs.
-We had to rate limit you, you hit the quota of 1000 api requests per 5 minutes period. Upgrade to a PRO user or Team/Enterprise organization account (https://hf.co/pricing) to get higher limits. See https",5
-2026-10-25T17:23:09.939873+00:00,sampling,silvasta/so101-20eps-v1,rate_limited,"(Request ID: Root=1-6ade3afd-2265e4d33e86dee1777e9d4d;83b4bc1c-9054-430b-a11a-297673a6e743)
-
-429 Too Many Requests: you have reached your 'api' rate limit.
-Retry after 86 seconds (0/1000 requests remaining in current 300s window).
-Url: https://huggingface.co/api/datasets/silvasta/so101-20eps-v1/refs.
-We had to rate limit you, you hit the quota of 1000 api requests per 5 minutes period. Upgrade to a PRO user or Team/Enterprise organization account (https://hf.co/pricing) to get higher limits. See",5
-2026-10-25T17:23:10.140738+00:00,sampling,OGxDexter/GenAI,rate_limited,"(Request ID: Root=1-6ade3afe-744ffd527d8c29a72d742f6d;f95a0dc2-0a39-424f-bba9-c18dde45e2ca)
-
-429 Too Many Requests: you have reached your 'api' rate limit.
-Retry after 85 seconds (0/1000 requests remaining in current 300s window).
-Url: https://huggingface.co/api/datasets/OGxDexter/GenAI/refs.
-We had to rate limit you, you hit the quota of 1000 api requests per 5 minutes period. Upgrade to a PRO user or Team/Enterprise organization account (https://hf.co/pricing) to get higher limits. See https:/",5
-2026-10-25T17:24:23.238998+00:00,sampling,bajpaideeksha/english-hindi-colloquial-dataset,rate_limited,"(Request ID: Root=1-6ade3b47-19cc627f5a305e6539af17d1;8e93a1a7-1588-46de-95ad-f25695f20dac)
-
-429 Too Many Requests: you have reached your 'api' rate limit.
-Retry after 12 seconds (0/1000 requests remaining in current 300s window).
-Url: https://huggingface.co/api/datasets/bajpaideeksha/english-hindi-colloquial-dataset/refs.
-We had to rate limit you, you hit the quota of 1000 api requests per 5 minutes period. Upgrade to a PRO user or Team/Enterprise organization account (https://hf.co/pricing) to",5
-2026-10-25T17:24:57.659032+00:00,sampling,audrey26/EnKha-Legal,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3b69-74cef494343d7e5e73efa94e;2c33c527-64ef-4be4-b9cc-bf71a6a87589)
+Cannot access gated repo for url https://huggingface.co/api/datasets/silvasta/so101-20eps-v1/refs.
+Access to dataset silvasta/so101-20eps-v1 is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/silvasta/so101-20eps-v1 to ask for access.",0
+2026-12-19T21:06:18.281933+00:00,sampling,audrey26/EnKha-Legal,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f1ca-49da29b44b0cb19a270aa1a1;f930880c-d1cf-4adc-bf71-06afb89fd65a)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/audrey26/EnKha-Legal/refs.
 Access to dataset audrey26/EnKha-Legal is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/audrey26/EnKha-Legal to ask for access.",0
-2026-10-25T17:24:58.273060+00:00,sampling,open-llm-leaderboard/Saxo__Linkbricks-Horizon-AI-Korean-Superb-22B-details,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3b6a-516ab7482329f1356fd2354c;de094489-354a-468e-b847-b2a90d993839)
+2026-12-19T21:06:18.787521+00:00,sampling,open-llm-leaderboard/Saxo__Linkbricks-Horizon-AI-Korean-Superb-22B-details,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f1ca-01bc86107e89c0fc1953f6d4;dedf7807-ae50-41f8-a457-9ddcb9071acb)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/open-llm-leaderboard/Saxo__Linkbricks-Horizon-AI-Korean-Superb-22B-details/refs.
 Access to dataset open-llm-leaderboard/Saxo__Linkbricks-Horizon-AI-Korean-Superb-22B-details is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/open-llm-leaderboard/Saxo__Linkbricks-Horizon-AI-Korea",0
-2026-10-25T17:24:59.617569+00:00,sampling,chaiting/pk-6624-L4,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3b6b-167b814456123a66388750ca;dbebf2a7-0d29-4d98-935c-3f318361f373)
+2026-12-19T21:06:20.265910+00:00,sampling,chaiting/pk-6624-L4,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f1cc-6fa9186170b14b481fb905e5;ceb6cd9b-e65a-4e09-89bc-65864678f9af)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/chaiting/pk-6624-L4/refs.
 Access to dataset chaiting/pk-6624-L4 is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/chaiting/pk-6624-L4 to ask for access.",0
-2026-10-25T17:25:01.433470+00:00,sampling,plak1986/ImaginAI_Part_16,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3b6d-095f058b64fecbf047185d2d;825deef2-b1de-41fa-9fa8-0f6f9e62844f)
+2026-12-19T21:06:23.142506+00:00,sampling,plak1986/ImaginAI_Part_16,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f1cf-429754b317667db023697ff5;906dbedc-4a8f-4577-b719-715258a4e44a)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/plak1986/ImaginAI_Part_16/refs.
 Access to dataset plak1986/ImaginAI_Part_16 is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/plak1986/ImaginAI_Part_16 to ask for access.",0
-2026-10-25T17:25:10.853293+00:00,sampling,open-llm-leaderboard/jaspionjader__Kosmos-EVAA-PRP-v25-8B-details,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3b76-419314aa26e78fa84e8e7d33;b750bced-51f4-4d03-b319-9364dbc8595a)
+2026-12-19T21:06:51.233908+00:00,sampling,open-llm-leaderboard/jaspionjader__Kosmos-EVAA-PRP-v25-8B-details,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f1eb-5f1762ce21ad509a63433f1e;ca381329-853d-4f95-9b26-dc08165be62a)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/open-llm-leaderboard/jaspionjader__Kosmos-EVAA-PRP-v25-8B-details/refs.
 Access to dataset open-llm-leaderboard/jaspionjader__Kosmos-EVAA-PRP-v25-8B-details is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/open-llm-leaderboard/jaspionjader__Kosmos-EVAA-PRP-v25-8B-details to ask",0
-2026-10-25T17:25:12.406039+00:00,sampling,anpaure/AGwRKqOxBCu5e0kw64,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3b78-568fbff54f89a4846ef6894b;16db616f-6e8a-420e-a7fa-c8a9a7d2abb7)
+2026-12-19T21:06:59.219028+00:00,sampling,anpaure/AGwRKqOxBCu5e0kw64,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f1f3-4126d2974537088e5efc4a19;08d0200f-45d2-464a-9147-cb0a2a29e4af)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/anpaure/AGwRKqOxBCu5e0kw64/refs.
 Access to dataset anpaure/AGwRKqOxBCu5e0kw64 is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/anpaure/AGwRKqOxBCu5e0kw64 to ask for access.",0
-2026-10-25T17:25:13.632593+00:00,sampling,eysahdne/LvwStYQdGfq45BX586,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3b79-3cc38c227cc4c6152c08cc56;d1916b94-8e74-407d-a15e-a7867228519f)
+2026-12-19T21:07:02.260586+00:00,sampling,eysahdne/LvwStYQdGfq45BX586,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f1f6-6adaeae339272a1a50d4c648;dbfcd19b-ceb8-40b4-bef4-343f97ca1b3b)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/eysahdne/LvwStYQdGfq45BX586/refs.
 Access to dataset eysahdne/LvwStYQdGfq45BX586 is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/eysahdne/LvwStYQdGfq45BX586 to ask for access.",0
-2026-10-25T17:25:18.123617+00:00,sampling,try1try2/KykXazHviyEaz-TL64,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3b7e-0bb997263c786ea309660e66;b2efbb8e-40a2-40c0-8dce-b7c4c2036031)
+2026-12-19T21:07:08.115580+00:00,sampling,dengpeiying/qingdao-plug-claw,not_found,"404 Client Error. (Request ID: Root=1-6b26f1fc-2379751f30bc517e3df4ab34;31af838a-87fe-40d0-a01c-09c898d685f9)
+
+Repository Not Found for url: https://huggingface.co/api/datasets/dengpeiying/qingdao-plug-claw/refs.
+Please make sure you specified the correct `repo_id` and `repo_type`.
+If you are trying to access a private or gated repo, make sure you are authenticated and your token has the required permissions.
+For more details, see https://huggingface.co/docs/huggingface_hub/authentication",0
+2026-12-19T21:07:09.251557+00:00,sampling,try1try2/KykXazHviyEaz-TL64,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f1fd-6e39f45367655c4f6953b60b;46d93248-a909-420f-b1e0-344b3bceb143)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/try1try2/KykXazHviyEaz-TL64/refs.
 Access to dataset try1try2/KykXazHviyEaz-TL64 is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/try1try2/KykXazHviyEaz-TL64 to ask for access.",0
-2026-10-25T17:25:25.597807+00:00,sampling,open-llm-leaderboard/zelk12__MTMaMe-Merge_02012025163610-gemma-2-9B-details,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3b85-2fd239162bfa633c08ac7dfd;56fc012e-5abb-409f-ada0-0631cf333a52)
+2026-12-19T21:07:20.055491+00:00,sampling,open-llm-leaderboard/zelk12__MTMaMe-Merge_02012025163610-gemma-2-9B-details,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f207-65d8b52920f06a8b77069be8;6503f46d-10b4-48b3-af51-85f89d3696b5)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/open-llm-leaderboard/zelk12__MTMaMe-Merge_02012025163610-gemma-2-9B-details/refs.
 Access to dataset open-llm-leaderboard/zelk12__MTMaMe-Merge_02012025163610-gemma-2-9B-details is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/open-llm-leaderboard/zelk12__MTMaMe-Merge_0201202516",0
-2026-10-25T17:25:35.735301+00:00,sampling,p1atdev/dart-v2-20240428-sft,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3b8f-22eece8c79024c1213e3fd41;1d3630dd-77c7-4ea6-8e82-94c91ff2af8a)
+2026-12-19T21:07:23.469939+00:00,sampling,ddamianos/gpc-all-08-399000,not_found,"404 Client Error. (Request ID: Root=1-6b26f20b-371a455c57fffbda2ec57527;f88e129a-9f1a-42e9-922f-65a22a01f400)
+
+Repository Not Found for url: https://huggingface.co/api/datasets/ddamianos/gpc-all-08-399000/refs.
+Please make sure you specified the correct `repo_id` and `repo_type`.
+If you are trying to access a private or gated repo, make sure you are authenticated and your token has the required permissions.
+For more details, see https://huggingface.co/docs/huggingface_hub/authentication",0
+2026-12-19T21:10:11.165644+00:00,sampling,p1atdev/dart-v2-20240428-sft,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f2b3-72b3721d73a7887c0ccfbb2a;6ae782a4-d289-493d-a188-230e0d2c5f1b)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/p1atdev/dart-v2-20240428-sft/refs.
 Access to dataset p1atdev/dart-v2-20240428-sft is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/p1atdev/dart-v2-20240428-sft to ask for access.",0
-2026-10-25T17:25:38.704899+00:00,sampling,jebish7/MGTD-Preds,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3b92-54aa175e08772a203b25edcf;17c24d03-4da4-498f-98f1-1876f2b0b2ec)
+2026-12-19T21:10:14.911772+00:00,sampling,jebish7/MGTD-Preds,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f2b6-1c2683a57812452148cc1580;50f36344-7757-42ef-a9f4-98f0106d5439)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/jebish7/MGTD-Preds/refs.
 Access to dataset jebish7/MGTD-Preds is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/jebish7/MGTD-Preds to ask for access.",0
-2026-10-25T17:25:42.714727+00:00,sampling,opensima06/sid_meiers_civilization_vi_recordings_01,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3b96-15968ea823facaad18b1c1ac;5442fa37-25de-4e0b-be02-b8650bcbba8b)
+2026-12-19T21:10:24.172004+00:00,sampling,opensima06/sid_meiers_civilization_vi_recordings_01,not_found,"404 Client Error. (Request ID: Root=1-6b26f2c0-0f70045e3a9ffd925080aac5;53ea96e8-3443-415f-a001-737aa8644cbc)
 
-Cannot access gated repo for url https://huggingface.co/api/datasets/opensima06/sid_meiers_civilization_vi_recordings_01/refs.
-Access to dataset opensima06/sid_meiers_civilization_vi_recordings_01 is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/opensima06/sid_meiers_civilization_vi_recordings_01 to ask for access.",0
-2026-10-25T17:25:43.210066+00:00,sampling,MitchMitchon/hebrew_private_dataset,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3b96-460cdaf518cceccd74d73fc6;327bbe62-1b10-444f-877b-ae6eb81abc9a)
+Repository Not Found for url: https://huggingface.co/api/datasets/opensima06/sid_meiers_civilization_vi_recordings_01/refs.
+Please make sure you specified the correct `repo_id` and `repo_type`.
+If you are trying to access a private or gated repo, make sure you are authenticated and your token has the required permissions.
+For more details, see https://huggingface.co/docs/huggingface_hub",0
+2026-12-19T21:10:25.328818+00:00,sampling,MitchMitchon/hebrew_private_dataset,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f2c1-3c6a1ae907e809613f40f1d7;a2127765-a0e8-4346-a306-798370ce1411)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/MitchMitchon/hebrew_private_dataset/refs.
 Access to dataset MitchMitchon/hebrew_private_dataset is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/MitchMitchon/hebrew_private_dataset to ask for access.",0
-2026-10-25T17:25:43.538790+00:00,sampling,nate-rahn/0718-no_sexism_expected_info_125_rl_prompts,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3b97-6ef9843d2fbba0f23b087bcf;32ba27f9-8b8e-4960-9f58-66e0166c0819)
+2026-12-19T21:10:26.481789+00:00,sampling,nate-rahn/0718-no_sexism_expected_info_125_rl_prompts,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f2c2-4795eadc653ecc0d1a9d62e1;fb831ac1-522b-4007-b1e3-e6d18b4ed8d7)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/nate-rahn/0718-no_sexism_expected_info_125_rl_prompts/refs.
 Access to dataset nate-rahn/0718-no_sexism_expected_info_125_rl_prompts is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/nate-rahn/0718-no_sexism_expected_info_125_rl_prompts to ask for access.",0
-2026-10-25T17:25:43.740864+00:00,sampling,Rammadaeus/poc-segv-in-tflite-inputdata-id000022sig06src000009time66235,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3b97-70d491f82525c13c2451c5ac;e1148e29-da2b-43dc-8e99-5447798f15d4)
+2026-12-19T21:10:29.392209+00:00,sampling,Rammadaeus/poc-segv-in-tflite-inputdata-id000022sig06src000009time66235,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f2c5-0d7bc496542ea9290cab3a36;db4d7a3c-4c97-4f0c-bd87-defb1380e03f)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/Rammadaeus/poc-segv-in-tflite-inputdata-id000022sig06src000009time66235/refs.
 Access to dataset Rammadaeus/poc-segv-in-tflite-inputdata-id000022sig06src000009time66235 is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/Rammadaeus/poc-segv-in-tflite-inputdata-id000022sig06src0000",0
-2026-10-25T17:25:45.468655+00:00,sampling,NhutP/VietSpeech,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3b99-37751be32997b054052385f1;6b5a9139-9999-4596-ac47-8d9ecf1aeab2)
+2026-12-19T21:10:38.489234+00:00,sampling,hoanggiabao1998/hoanggiabao1998,not_found,"404 Client Error. (Request ID: Root=1-6b26f2ce-3a06ed6a6fd058135e019bac;634efda6-b006-48fa-aeef-b2d007779b17)
+
+Repository Not Found for url: https://huggingface.co/api/datasets/hoanggiabao1998/hoanggiabao1998/refs.
+Please make sure you specified the correct `repo_id` and `repo_type`.
+If you are trying to access a private or gated repo, make sure you are authenticated and your token has the required permissions.
+For more details, see https://huggingface.co/docs/huggingface_hub/authentication",0
+2026-12-19T21:10:41.217594+00:00,sampling,NhutP/VietSpeech,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f2d1-0a2077887ef1e4ac6b0f6887;95c55605-f50e-41fe-9ec9-4c5c708c0081)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/NhutP/VietSpeech/refs.
 Access to dataset NhutP/VietSpeech is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/NhutP/VietSpeech to ask for access.",0
-2026-10-25T17:25:45.837997+00:00,sampling,asim0v42/somedataset-2-lipv,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3b99-7a078a450d8d7826481f6adb;751498c5-a26e-4af9-af55-5f3c24832a07)
+2026-12-19T21:10:46.210229+00:00,sampling,asim0v42/somedataset-2-lipv,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f2d6-2af2228312bca02b306bb576;35ad7003-f91f-400a-90e3-613483b8f99f)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/asim0v42/somedataset-2-lipv/refs.
 Access to dataset asim0v42/somedataset-2-lipv is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/asim0v42/somedataset-2-lipv to ask for access.",0
-2026-10-25T17:25:46.893519+00:00,sampling,Bapynshngain/khasi-mapped-vectors,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3b9a-062819bd1411fefb2643c548;c39f3e67-8d9b-44a7-80d9-e1895d6b7f27)
+2026-12-19T21:10:57.784141+00:00,sampling,Bapynshngain/khasi-mapped-vectors,not_found,"404 Client Error. (Request ID: Root=1-6b26f2e1-79f3d02c4f73682b2865226d;e75bb769-5f2d-42c5-af49-b3783ed321bb)
 
-Cannot access gated repo for url https://huggingface.co/api/datasets/Bapynshngain/khasi-mapped-vectors/refs.
-Access to dataset Bapynshngain/khasi-mapped-vectors is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/Bapynshngain/khasi-mapped-vectors to ask for access.",0
-2026-10-25T17:25:48.144242+00:00,sampling,review-datasets/review-dataset-full-v0,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3b9c-0633e6197d81bc1a56503ef3;66a248bf-5a18-4262-aea3-9b395f95cdd9)
+Repository Not Found for url: https://huggingface.co/api/datasets/Bapynshngain/khasi-mapped-vectors/refs.
+Please make sure you specified the correct `repo_id` and `repo_type`.
+If you are trying to access a private or gated repo, make sure you are authenticated and your token has the required permissions.
+For more details, see https://huggingface.co/docs/huggingface_hub/authentication",0
+2026-12-19T21:11:18.039861+00:00,sampling,review-datasets/review-dataset-full-v0,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f2f5-43f815ec4892c87c7f58edc0;9759bd8a-b7cd-4977-be08-c0434ce364db)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/review-datasets/review-dataset-full-v0/refs.
 Access to dataset review-datasets/review-dataset-full-v0 is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/review-datasets/review-dataset-full-v0 to ask for access.",0
-2026-10-25T17:25:49.538053+00:00,sampling,Leash-Biosciences/ARC-Bind-Pose,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3b9d-7be04a2d3d2cd8112036d1b4;812223a5-375f-459f-9b54-908f3438f0c3)
+2026-12-19T21:11:29.399061+00:00,sampling,Leash-Biosciences/ARC-Bind-Pose,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f301-7633e0f02924f010632ee9e7;b30b484b-6fa4-4bfb-a8eb-7f13470c9dc2)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/Leash-Biosciences/ARC-Bind-Pose/refs.
 Access to dataset Leash-Biosciences/ARC-Bind-Pose is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/Leash-Biosciences/ARC-Bind-Pose to ask for access.",0
-2026-10-25T17:25:50.259073+00:00,sampling,mil278wn/hSHnaDco-D9qexTs64,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3b9e-65f884293ed60a7245f99f80;cc312875-79a1-4d39-91dc-992cb46dda20)
+2026-12-19T21:11:33.738939+00:00,sampling,mil278wn/hSHnaDco-D9qexTs64,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f305-66347bfa09a753f978bb6ef7;d480827f-17ec-4c4d-b9fc-39935be7cf92)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/mil278wn/hSHnaDco-D9qexTs64/refs.
 Access to dataset mil278wn/hSHnaDco-D9qexTs64 is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/mil278wn/hSHnaDco-D9qexTs64 to ask for access.",0
-2026-10-25T17:25:51.652820+00:00,sampling,plak1986/models_part_13,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3b9f-4c8dc2b03be81c19488ff555;bd1b1b09-0eaa-4803-9218-926c82a4f051)
+2026-12-19T21:11:42.537482+00:00,sampling,plak1986/models_part_13,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f30e-74763f6e0e964757480c95c1;355e55f6-6875-4ce1-bc4e-847ddadb52e9)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/plak1986/models_part_13/refs.
 Access to dataset plak1986/models_part_13 is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/plak1986/models_part_13 to ask for access.",0
-2026-10-25T17:25:52.229076+00:00,sampling,nvidia/Audio2Face-3D-Dataset-v1.0.0-claire,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3ba0-5e3fee4a7cfe60307c720a16;dbf6a176-9c18-4840-b871-df2f05bb74d3)
+2026-12-19T21:11:48.197840+00:00,sampling,nvidia/Audio2Face-3D-Dataset-v1.0.0-claire,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f314-277d90477fe9c15a2e743ef3;6ead82a8-e92b-4968-881b-087d80c42135)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/nvidia/Audio2Face-3D-Dataset-v1.0.0-claire/refs.
 Access to dataset nvidia/Audio2Face-3D-Dataset-v1.0.0-claire is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/nvidia/Audio2Face-3D-Dataset-v1.0.0-claire to ask for access.",0
-2026-10-25T17:25:52.579366+00:00,sampling,sordonia/nqa_summaries_qa_phi-3_medium,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3ba0-2d95050273a10ec83bd37417;d0b850c4-2429-4681-b49b-11b6fa67890d)
+2026-12-19T21:11:53.220849+00:00,sampling,sordonia/nqa_summaries_qa_phi-3_medium,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f319-6b7679777d5788452199ee3b;30dceeed-8cf3-4d58-af4e-04ee4ede262c)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/sordonia/nqa_summaries_qa_phi-3_medium/refs.
 Access to dataset sordonia/nqa_summaries_qa_phi-3_medium is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/sordonia/nqa_summaries_qa_phi-3_medium to ask for access.",0
-2026-10-25T17:25:52.794707+00:00,sampling,risc-conrad/eu-wildfires,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3ba0-60af9edf4c1d4e0b2d81f14e;40b871ca-aba8-460d-a579-2c9a95636029)
+2026-12-19T21:11:56.124070+00:00,sampling,risc-conrad/eu-wildfires,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f31c-211d8c98021790c05c2b918e;961d66bc-13c3-4b51-acfd-e24270a96f72)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/risc-conrad/eu-wildfires/refs.
 Access to dataset risc-conrad/eu-wildfires is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/risc-conrad/eu-wildfires to ask for access.",0
-2026-10-25T17:25:52.835713+00:00,sampling,yaninsanity/aJzQVgEX25qn-0dZ64,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3ba0-38c2c4a028c9026173a3ab86;18dfdccb-49e4-47b2-aeeb-844e5bab154e)
+2026-12-19T21:11:56.374399+00:00,sampling,yaninsanity/aJzQVgEX25qn-0dZ64,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f31c-615d47037d90db6a3439bf64;5b8e1eed-af6b-47bc-a048-4c8c47ef8bdd)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/yaninsanity/aJzQVgEX25qn-0dZ64/refs.
 Access to dataset yaninsanity/aJzQVgEX25qn-0dZ64 is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/yaninsanity/aJzQVgEX25qn-0dZ64 to ask for access.",0
-2026-10-25T17:25:55.197472+00:00,sampling,IAMLUCIANO/LNNet_Physics_10B_part3,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3ba3-23e86a0a0cadf69b676d5a84;a5900908-705c-4ddb-b2ea-da2fa9ef4c32)
+2026-12-19T21:14:50.209354+00:00,sampling,IAMLUCIANO/LNNet_Physics_10B_part3,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f3ca-2a082d2e437f64d310cbd4fc;0191646b-83e1-42ad-ba73-b3e97dd111dc)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/IAMLUCIANO/LNNet_Physics_10B_part3/refs.
 Access to dataset IAMLUCIANO/LNNet_Physics_10B_part3 is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/IAMLUCIANO/LNNet_Physics_10B_part3 to ask for access.",0
-2026-10-25T17:25:59.887958+00:00,sampling,HoangHa/meddies-pii-raw,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3ba7-2e7f32704318a00009a05b97;43c2fb7b-f418-445d-8533-51342c29d7ad)
+2026-12-19T21:15:55.617017+00:00,sampling,HoangHa/meddies-pii-raw,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f40b-638cf9d3201a328f61cec486;41738e15-c4d7-40b9-849e-4b3cd7d28070)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/HoangHa/meddies-pii-raw/refs.
 Access to dataset HoangHa/meddies-pii-raw is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/HoangHa/meddies-pii-raw to ask for access.",0
-2026-10-25T17:26:01.101703+00:00,sampling,eysahdne/8WshD7FrPaB_fkMK128,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3ba9-3305542a55fbd9b200013762;1e933b93-a57a-4ac6-bd7d-d7734e9b0ef7)
+2026-12-19T21:16:07.832123+00:00,sampling,eysahdne/8WshD7FrPaB_fkMK128,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f417-328dc1eb46810d42010b5905;1daa50af-87a1-426c-8504-9fb471d07cac)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/eysahdne/8WshD7FrPaB_fkMK128/refs.
 Access to dataset eysahdne/8WshD7FrPaB_fkMK128 is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/eysahdne/8WshD7FrPaB_fkMK128 to ask for access.",0
-2026-10-25T17:26:01.901188+00:00,sampling,teamsleeping/rutube-master,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3ba9-04974ac620ddb466669403c3;e057c605-a820-4c8a-8524-c3cca030d7f4)
+2026-12-19T21:16:24.318689+00:00,sampling,teamsleeping/rutube-master,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f428-630bdcb7025e519b356022c2;f665525a-8fbd-49c7-b5e1-a653acd99f86)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/teamsleeping/rutube-master/refs.
 Access to dataset teamsleeping/rutube-master is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/teamsleeping/rutube-master to ask for access.",0
-2026-10-25T17:26:02.023662+00:00,sampling,leonardPKU/os_parse_mac_57k,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3ba9-1ea516b326e4f9fb70f2eecb;6b0e0185-06cd-4c57-bb88-afb5c72303d9)
+2026-12-19T21:16:25.401166+00:00,sampling,leonardPKU/os_parse_mac_57k,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f429-583e98d72b362818467650af;3c222564-3131-4df4-b768-1ea5de16a094)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/leonardPKU/os_parse_mac_57k/refs.
 Access to dataset leonardPKU/os_parse_mac_57k is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/leonardPKU/os_parse_mac_57k to ask for access.",0
-2026-10-25T17:26:02.244108+00:00,sampling,nate-rahn/0910-vanilla_rl_12_principles_no_personal_history_nq16_bs8_rl_data,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3baa-24b97d7412662b79633ea4a7;8968dd75-6290-458c-ab7f-7b4a2dce20cf)
+2026-12-19T21:16:26.901910+00:00,sampling,nate-rahn/0910-vanilla_rl_12_principles_no_personal_history_nq16_bs8_rl_data,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f42a-243cbf470cda58856e505f49;24ad010c-28e2-487a-a199-9e037bfa0644)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/nate-rahn/0910-vanilla_rl_12_principles_no_personal_history_nq16_bs8_rl_data/refs.
 Access to dataset nate-rahn/0910-vanilla_rl_12_principles_no_personal_history_nq16_bs8_rl_data is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/nate-rahn/0910-vanilla_rl_12_principles_no_persona",0
-2026-10-25T17:26:02.509881+00:00,sampling,naive-puzzle/multiling-corpus-wip-02,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3baa-2fedf9cb57fc3c1c36db11db;00988a09-6b4f-4093-8d40-b785d5e05b69)
+2026-12-19T21:16:33.197014+00:00,sampling,naive-puzzle/multiling-corpus-wip-02,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f431-40e4493507c5a0252b8e3b36;5afbb86d-376b-4e1c-8b11-e8bb9b6928b4)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/naive-puzzle/multiling-corpus-wip-02/refs.
 Access to dataset naive-puzzle/multiling-corpus-wip-02 is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/naive-puzzle/multiling-corpus-wip-02 to ask for access.",0
-2026-10-25T17:26:03.631020+00:00,sampling,open-llm-leaderboard/jaspionjader__Kosmos-EVAA-TSN-v21-8B-details,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3bab-760ecb835aa9529101a007a5;59704bf5-5df1-44d0-bd6e-b97549842fab)
+2026-12-19T21:17:33.206725+00:00,sampling,Quuynh3451/Quuynh3451,not_found,"404 Client Error. (Request ID: Root=1-6b26f46d-28802b95184e4dba1da6b9d7;05b2c747-295e-43ef-aa7c-647f838f7a3b)
+
+Repository Not Found for url: https://huggingface.co/api/datasets/Quuynh3451/Quuynh3451/refs.
+Please make sure you specified the correct `repo_id` and `repo_type`.
+If you are trying to access a private or gated repo, make sure you are authenticated and your token has the required permissions.
+For more details, see https://huggingface.co/docs/huggingface_hub/authentication",0
+2026-12-19T21:17:44.252667+00:00,sampling,open-llm-leaderboard/jaspionjader__Kosmos-EVAA-TSN-v21-8B-details,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f478-77db913f476f2f065523d790;2a65a169-22ba-41bb-86ec-25b296f92b18)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/open-llm-leaderboard/jaspionjader__Kosmos-EVAA-TSN-v21-8B-details/refs.
 Access to dataset open-llm-leaderboard/jaspionjader__Kosmos-EVAA-TSN-v21-8B-details is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/open-llm-leaderboard/jaspionjader__Kosmos-EVAA-TSN-v21-8B-details to ask",0
-2026-10-25T17:26:04.441851+00:00,sampling,open-llm-leaderboard/Spestly__Atlas-Pro-1.5B-Preview-details,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3bac-14a54dcd3f12acec52f25aff;922b1208-136d-4e44-8cc7-9b11c2faac8c)
+2026-12-19T21:18:00.692463+00:00,sampling,open-llm-leaderboard/Spestly__Atlas-Pro-1.5B-Preview-details,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f488-155aa42630e6c86067dc3209;1df11791-4499-44d6-8b77-b021abaa5acc)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/open-llm-leaderboard/Spestly__Atlas-Pro-1.5B-Preview-details/refs.
 Access to dataset open-llm-leaderboard/Spestly__Atlas-Pro-1.5B-Preview-details is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/open-llm-leaderboard/Spestly__Atlas-Pro-1.5B-Preview-details to ask for access.",0
-2026-10-25T17:26:05.427334+00:00,sampling,SRPLB1/benchmarks-tapvid3d,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3bad-343db6996e0cb5102c9a35de;754dc8c8-8bcd-4e0e-8ffe-336eddfacdf4)
+2026-12-19T21:18:09.432365+00:00,sampling,SRPLB1/benchmarks-tapvid3d,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f491-5163820a54ca2ef978a5e5f6;93616ca4-41d8-45fb-9740-000d6403e01a)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/SRPLB1/benchmarks-tapvid3d/refs.
 Access to dataset SRPLB1/benchmarks-tapvid3d is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/SRPLB1/benchmarks-tapvid3d to ask for access.",0
-2026-10-25T17:26:06.900744+00:00,sampling,mrochk/binance,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3bae-00c3c2633ffba96a62d186e7;4cf9a4cc-3381-413d-a2ec-c89f3a9250d2)
+2026-12-19T21:18:11.650098+00:00,sampling,austinrwright7912/deneb,not_found,"404 Client Error. (Request ID: Root=1-6b26f493-1c12a2fa6e15bc0c3a66982b;237646d8-0f83-441c-bce9-15f88a738bcd)
+
+Repository Not Found for url: https://huggingface.co/api/datasets/austinrwright7912/deneb/refs.
+Please make sure you specified the correct `repo_id` and `repo_type`.
+If you are trying to access a private or gated repo, make sure you are authenticated and your token has the required permissions.
+For more details, see https://huggingface.co/docs/huggingface_hub/authentication",0
+2026-12-19T21:18:15.179296+00:00,sampling,mrochk/binance,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f497-72df545503d1b6345973f931;d6fe5139-cf08-4f23-a1e0-a58b264dd43c)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/mrochk/binance/refs.
 Access to dataset mrochk/binance is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/mrochk/binance to ask for access.",0
-2026-10-25T17:26:07.586484+00:00,sampling,ShuangHaoXJTU/RefPath,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3baf-5f9f72d80821e12121139982;51d92a6e-e373-4bc0-8aed-a8dd7e0efd8c)
+2026-12-19T21:18:18.700265+00:00,sampling,xzuyn/manythings-translations-alpaca,not_found,"404 Client Error. (Request ID: Root=1-6b26f49a-0d9ac2163f13cad37777ac7a;9c5d2ed4-12ec-411d-be1b-91043dd47a8f)
+
+Repository Not Found for url: https://huggingface.co/api/datasets/xzuyn/manythings-translations-alpaca/refs.
+Please make sure you specified the correct `repo_id` and `repo_type`.
+If you are trying to access a private or gated repo, make sure you are authenticated and your token has the required permissions.
+For more details, see https://huggingface.co/docs/huggingface_hub/authentication",0
+2026-12-19T21:18:18.849594+00:00,sampling,ShuangHaoXJTU/RefPath,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f49a-5157b02a3d0b4ee5468b9181;662da5c4-28bb-49aa-ac36-fbfde530bc20)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/ShuangHaoXJTU/RefPath/refs.
 Access to dataset ShuangHaoXJTU/RefPath is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/ShuangHaoXJTU/RefPath to ask for access.",0
-2026-10-25T17:26:08.664527+00:00,sampling,open-llm-leaderboard/lalainy__ECE-PRYMMAL-YL-1B-SLERP-V3-details,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3bb0-12de2df8446949044ac868a8;f39b7b30-4fc1-4d60-8e89-5947534b44a3)
+2026-12-19T21:18:31.916769+00:00,sampling,open-llm-leaderboard/lalainy__ECE-PRYMMAL-YL-1B-SLERP-V3-details,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f4a7-3ee71d740e5f05c443ac5bc5;57a4ccd0-a214-47e1-bbe8-6cdfc801fcc1)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/open-llm-leaderboard/lalainy__ECE-PRYMMAL-YL-1B-SLERP-V3-details/refs.
 Access to dataset open-llm-leaderboard/lalainy__ECE-PRYMMAL-YL-1B-SLERP-V3-details is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/open-llm-leaderboard/lalainy__ECE-PRYMMAL-YL-1B-SLERP-V3-details to ask fo",0
-2026-10-25T17:26:08.889983+00:00,sampling,anoyfears/giPZPfzzNi,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3bb0-3f804af73c30e1f26eaee499;d9cc9d63-ceb6-47a7-a823-d6c184a668ee)
+2026-12-19T21:18:34.575817+00:00,sampling,anoyfears/giPZPfzzNi,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f4aa-378c45014a9e14c003b1b1ea;71e6978a-4792-4a82-937d-cf3a223bdf0a)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/anoyfears/giPZPfzzNi/refs.
 Access to dataset anoyfears/giPZPfzzNi is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/anoyfears/giPZPfzzNi to ask for access.",0
-2026-10-25T17:26:11.371124+00:00,sampling,Darejkal/fontbatcodes,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3bb3-2d59b6a0017a68af723abd3b;47663b6f-02e7-41c9-b632-7c37303aa6b6)
+2026-12-19T21:18:48.808181+00:00,sampling,PJMixers/Math-Multiturn-10K-ShareGPT,not_found,"404 Client Error. (Request ID: Root=1-6b26f4b8-69a029726764fe025cd4512e;bd3f7f15-c61f-4cc5-b6db-fffc04cc9a7c)
+
+Repository Not Found for url: https://huggingface.co/api/datasets/PJMixers/Math-Multiturn-10K-ShareGPT/refs.
+Please make sure you specified the correct `repo_id` and `repo_type`.
+If you are trying to access a private or gated repo, make sure you are authenticated and your token has the required permissions.
+For more details, see https://huggingface.co/docs/huggingface_hub/authentication",0
+2026-12-19T21:18:52.394754+00:00,sampling,srijan2715/sartaj-clean-v3,not_found,"404 Client Error. (Request ID: Root=1-6b26f4bc-2a0199371083264b53970f78;d0f75212-7e22-4b6b-bd90-45b53d9b71d9)
+
+Repository Not Found for url: https://huggingface.co/api/datasets/srijan2715/sartaj-clean-v3/refs.
+Please make sure you specified the correct `repo_id` and `repo_type`.
+If you are trying to access a private or gated repo, make sure you are authenticated and your token has the required permissions.
+For more details, see https://huggingface.co/docs/huggingface_hub/authentication",0
+2026-12-19T21:18:55.263426+00:00,sampling,Darejkal/fontbatcodes,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f4bf-33c539235e15bbea7f14fea7;f1f49edd-53a8-4840-a901-bde803f78968)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/Darejkal/fontbatcodes/refs.
 Access to dataset Darejkal/fontbatcodes is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/Darejkal/fontbatcodes to ask for access.",0
-2026-10-25T17:26:14.364823+00:00,sampling,ed0001/adult_novel_01,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3bb5-06f6ee1446582d25085a8d71;a51e3cc0-1fa7-4092-847b-e2309d819ab3)
+2026-12-19T21:20:22.886605+00:00,sampling,ed0001/adult_novel_01,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f516-70f7e3ed41af76262f200b93;078aa2ea-d5f8-4692-b351-eea35af7d155)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/ed0001/adult_novel_01/refs.
 Access to dataset ed0001/adult_novel_01 is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/ed0001/adult_novel_01 to ask for access.",0
-2026-10-25T17:26:14.371616+00:00,sampling,jasminenelsone23111/v3m2p,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3bb5-0e7e4f2e72aaf92c0a203b98;cadd2381-df99-4446-93c1-2e3855209897)
+2026-12-19T21:20:23.119475+00:00,sampling,jasminenelsone23111/v3m2p,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f517-66c3ad562099b28a571a22ba;f0685109-2778-4830-a7b0-d4588153bf2d)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/jasminenelsone23111/v3m2p/refs.
 Access to dataset jasminenelsone23111/v3m2p is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/jasminenelsone23111/v3m2p to ask for access.",0
-2026-10-25T17:26:15.129704+00:00,sampling,open-llm-leaderboard/Triangle104__Distilled-DarkPlanet-Allades-8B_TIES-details,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3bb7-6ef6633c599523fb11c624d6;78cd0519-9d87-411e-be28-2c3f108cc4aa)
+2026-12-19T21:20:27.216691+00:00,sampling,open-llm-leaderboard/Triangle104__Distilled-DarkPlanet-Allades-8B_TIES-details,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f51b-6a3c0a6c694967491484b087;822f6b54-37bf-48b8-a905-bc5ddf8bb5cb)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/open-llm-leaderboard/Triangle104__Distilled-DarkPlanet-Allades-8B_TIES-details/refs.
 Access to dataset open-llm-leaderboard/Triangle104__Distilled-DarkPlanet-Allades-8B_TIES-details is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/open-llm-leaderboard/Triangle104__Distilled-Da",0
-2026-10-25T17:28:47.731611+00:00,sampling,En1gma02/hindi_speech_female_5hr,rate_limited,"(Request ID: Root=1-6ade3c4f-446fb134518a41cc16c7dd49;b0b75ac5-a79c-464c-96bb-11de0bf2c81c)
+2026-12-19T21:20:39.620517+00:00,sampling,crumb/redbeam-c4-rated-vit-l14-laion,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f527-24324ded4c1d5d957418fe02;c63af7f3-a621-4e9b-8411-462e115b0052)
 
-429 Too Many Requests: you have reached your 'api' rate limit.
-Retry after 48 seconds (0/1000 requests remaining in current 300s window).
-Url: https://huggingface.co/api/datasets/En1gma02/hindi_speech_female_5hr/refs.
-We had to rate limit you, you hit the quota of 1000 api requests per 5 minutes period. Upgrade to a PRO user or Team/Enterprise organization account (https://hf.co/pricing) to get higher li",5
-2026-10-25T17:28:49.544200+00:00,sampling,hongxingli/P2R-10k,rate_limited,"(Request ID: Root=1-6ade3c51-188759df17b1ae0c1e72a344;422b0033-ead0-4d61-9d8e-6f77a6f29fde)
-
-429 Too Many Requests: you have reached your 'api' rate limit.
-Retry after 46 seconds (0/1000 requests remaining in current 300s window).
-Url: https://huggingface.co/api/datasets/hongxingli/P2R-10k/refs.
-We had to rate limit you, you hit the quota of 1000 api requests per 5 minutes period. Upgrade to a PRO user or Team/Enterprise organization account (https://hf.co/pricing) to get higher limits. See http",5
-2026-10-25T17:28:49.672851+00:00,sampling,saillab/alpaca_kyrgyz_taco,rate_limited,"(Request ID: Root=1-6ade3c51-1060fec3116f02b93573efe7;746db70d-00e2-4d50-9a5a-02d45d44bca3)
-
-429 Too Many Requests: you have reached your 'api' rate limit.
-Retry after 46 seconds (0/1000 requests remaining in current 300s window).
-Url: https://huggingface.co/api/datasets/saillab/alpaca_kyrgyz_taco/refs.
-We had to rate limit you, you hit the quota of 1000 api requests per 5 minutes period. Upgrade to a PRO user or Team/Enterprise organization account (https://hf.co/pricing) to get higher limits. ",5
-2026-10-25T17:28:59.539831+00:00,sampling,crumb/redbeam-c4-rated-vit-l14-laion,rate_limited,"(Request ID: Root=1-6ade3c5b-5660f3ea721e5b91508b6a01;eb74a817-bdf1-4733-bea3-46dd45061a6f)
-
-429 Too Many Requests: you have reached your 'api' rate limit.
-Retry after 36 seconds (0/1000 requests remaining in current 300s window).
-Url: https://huggingface.co/api/datasets/crumb/redbeam-c4-rated-vit-l14-laion/refs.
-We had to rate limit you, you hit the quota of 1000 api requests per 5 minutes period. Upgrade to a PRO user or Team/Enterprise organization account (https://hf.co/pricing) to get highe",5
-2026-10-25T17:30:01.070589+00:00,sampling,anpaure/uP8hmo1lufhb0OD643,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3c99-00df43d06494d9852c04d513;fd36b3cc-9db8-4a02-b64c-4e664473ccef)
+Cannot access gated repo for url https://huggingface.co/api/datasets/crumb/redbeam-c4-rated-vit-l14-laion/refs.
+Access to dataset crumb/redbeam-c4-rated-vit-l14-laion is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/crumb/redbeam-c4-rated-vit-l14-laion to ask for access.",0
+2026-12-19T21:20:41.700498+00:00,sampling,anpaure/uP8hmo1lufhb0OD643,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f529-2fba6a631d03ff8762008b22;57e34032-a268-4e46-a745-f4fa04f40de7)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/anpaure/uP8hmo1lufhb0OD643/refs.
 Access to dataset anpaure/uP8hmo1lufhb0OD643 is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/anpaure/uP8hmo1lufhb0OD643 to ask for access.",0
-2026-10-25T17:30:01.970391+00:00,sampling,BolajiOlayinka/chess-masters-raw,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3c99-20f1539e6fda766731ff625b;0e1fe471-8bd1-43ad-815d-c3cb82b5fc58)
+2026-12-19T21:20:45.135120+00:00,sampling,BolajiOlayinka/chess-masters-raw,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f52d-3b5bbb3755131caa40541bbc;20cc5b77-2d2b-41c4-bd20-e5c3fb6fedb1)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/BolajiOlayinka/chess-masters-raw/refs.
 Access to dataset BolajiOlayinka/chess-masters-raw is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/BolajiOlayinka/chess-masters-raw to ask for access.",0
-2026-10-25T17:30:02.091790+00:00,sampling,chenxinliu/latency_top_5_trimmed_oldest,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3c9a-6c04fea52750cb6c14f8b928;7b270ec4-1088-438f-9c5a-d235ddc9c0ad)
+2026-12-19T21:20:45.285596+00:00,sampling,chenxinliu/latency_top_5_trimmed_oldest,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f52d-31f3a5024552ecc50c3484b8;2742073c-075b-49f5-bd1c-576e6eb7fdff)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/chenxinliu/latency_top_5_trimmed_oldest/refs.
 Access to dataset chenxinliu/latency_top_5_trimmed_oldest is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/chenxinliu/latency_top_5_trimmed_oldest to ask for access.",0
-2026-10-25T17:30:03.337730+00:00,sampling,chaiting/pk-7736-L4,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3c9b-07556bd14ce13345293d0594;dbebc3ad-3964-4520-908b-3c54b743c89e)
+2026-12-19T21:20:46.514034+00:00,sampling,hoangviettrung07/hoangviettrung07,not_found,"404 Client Error. (Request ID: Root=1-6b26f52e-2db1b4b372fecf665f6b4dbe;8d009b69-0847-4d49-8d3b-5fef1f747f86)
+
+Repository Not Found for url: https://huggingface.co/api/datasets/hoangviettrung07/hoangviettrung07/refs.
+Please make sure you specified the correct `repo_id` and `repo_type`.
+If you are trying to access a private or gated repo, make sure you are authenticated and your token has the required permissions.
+For more details, see https://huggingface.co/docs/huggingface_hub/authentication",0
+2026-12-19T21:20:50.508160+00:00,sampling,chaiting/pk-7736-L4,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f532-546617d67fddb1a5774faa24;a4658967-5ea0-4742-9375-cdecd8604104)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/chaiting/pk-7736-L4/refs.
 Access to dataset chaiting/pk-7736-L4 is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/chaiting/pk-7736-L4 to ask for access.",0
-2026-10-25T17:30:03.511659+00:00,sampling,finemath/megatron-datasets-collection,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3c9b-5e652b0d3864efc22ffc73b7;4eb62897-ed88-49b5-835f-93d80bc3a878)
+2026-12-19T21:20:51.312507+00:00,sampling,finemath/megatron-datasets-collection,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f533-5194dda47517f4f25972a151;7a3957dd-b4c3-4424-9210-fb9095021043)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/finemath/megatron-datasets-collection/refs.
 Access to dataset finemath/megatron-datasets-collection is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/finemath/megatron-datasets-collection to ask for access.",0
-2026-10-25T17:30:03.978838+00:00,sampling,trendmicro-ailab/Primus-Instruct,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3c9b-32fd66194719498a070b7973;9539ba50-3eb4-4d8f-8f24-109d1268c2c6)
+2026-12-19T21:20:53.102489+00:00,sampling,daaxila/twitter-mengwangboby-2025.12.29-2005722403419349499-Ox9W235Y8MnNGjjr-part1,not_found,"404 Client Error. (Request ID: Root=1-6b26f535-189a869f2288b0c670911356;ab7eb799-612c-45d0-a20a-8bdbadad6c23)
+
+Repository Not Found for url: https://huggingface.co/api/datasets/daaxila/twitter-mengwangboby-2025.12.29-2005722403419349499-Ox9W235Y8MnNGjjr-part1/refs.
+Please make sure you specified the correct `repo_id` and `repo_type`.
+If you are trying to access a private or gated repo, make sure you are authenticated and your token has the required permissions.
+For more details, see https://hugg",0
+2026-12-19T21:20:53.947534+00:00,sampling,trendmicro-ailab/Primus-Instruct,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f535-4ba15e6201a6be1d46487c80;0670a6f9-bd6e-4c1a-b9ac-fe1ac90dc9f5)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/trendmicro-ailab/Primus-Instruct/refs.
 Access to dataset trendmicro-ailab/Primus-Instruct is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/trendmicro-ailab/Primus-Instruct to ask for access.",0
-2026-10-25T17:30:04.131229+00:00,sampling,liuganghuggingface/moldata-chemixhub_miscible_solvent,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3c9c-3cf2ab6856bc0f193578a230;1b23c751-4683-4e56-b6f0-da46d57fd38c)
+2026-12-19T21:20:55.422232+00:00,sampling,liuganghuggingface/moldata-chemixhub_miscible_solvent,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f537-4bbc15387bd54d90211ff5aa;4232ddc8-8a25-48e0-b20f-684da3d11e0b)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/liuganghuggingface/moldata-chemixhub_miscible_solvent/refs.
 Access to dataset liuganghuggingface/moldata-chemixhub_miscible_solvent is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/liuganghuggingface/moldata-chemixhub_miscible_solvent to ask for access.",0
-2026-10-25T17:30:04.430502+00:00,sampling,nate-rahn/test_pipeline_5x-query-pairs,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3c9c-4935bbc640d610af6789690c;19c3d0f8-e365-4dc1-8e18-95385f02ece2)
+2026-12-19T21:20:56.572177+00:00,sampling,nate-rahn/test_pipeline_5x-query-pairs,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f538-3e054336445f271a57fff45a;061d805f-ac87-4785-bcb7-c64ab65cc6a2)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/nate-rahn/test_pipeline_5x-query-pairs/refs.
 Access to dataset nate-rahn/test_pipeline_5x-query-pairs is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/nate-rahn/test_pipeline_5x-query-pairs to ask for access.",0
-2026-10-25T17:30:06.362592+00:00,sampling,89r3gk3/TUHawCP2H-3fnFud43,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3c9e-1c5da9d228a9597603692ff2;5be37d48-6bf0-4ee6-9f49-40c8ac33350a)
+2026-12-19T21:21:04.600348+00:00,sampling,Elpriser/sweden-power-market,not_found,"404 Client Error. (Request ID: Root=1-6b26f540-2f0e0e6d6438cbb30908e300;e3d90c18-94b2-48c4-a9e5-ee6aa3331ebd)
+
+Repository Not Found for url: https://huggingface.co/api/datasets/Elpriser/sweden-power-market/refs.
+Please make sure you specified the correct `repo_id` and `repo_type`.
+If you are trying to access a private or gated repo, make sure you are authenticated and your token has the required permissions.
+For more details, see https://huggingface.co/docs/huggingface_hub/authentication",0
+2026-12-19T21:21:05.002758+00:00,sampling,easyminnn/iclr2027_univtac_mlx_ckpt,not_found,"404 Client Error. (Request ID: Root=1-6b26f540-182869a61c4dc8272809ba3c;566fd04d-90c7-4c23-b71a-fc909f5203f7)
+
+Repository Not Found for url: https://huggingface.co/api/datasets/easyminnn/iclr2027_univtac_mlx_ckpt/refs.
+Please make sure you specified the correct `repo_id` and `repo_type`.
+If you are trying to access a private or gated repo, make sure you are authenticated and your token has the required permissions.
+For more details, see https://huggingface.co/docs/huggingface_hub/authentication",0
+2026-12-19T21:21:06.181719+00:00,sampling,89r3gk3/TUHawCP2H-3fnFud43,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f542-7963c5280961419c619e1afc;9f52f3b4-4f9b-417d-9466-9f75f426846b)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/89r3gk3/TUHawCP2H-3fnFud43/refs.
 Access to dataset 89r3gk3/TUHawCP2H-3fnFud43 is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/89r3gk3/TUHawCP2H-3fnFud43 to ask for access.",0
-2026-10-25T17:30:06.774944+00:00,sampling,DongfuJiang/PRM_train,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3c9e-5b0c33c849eb1cda38ee78ec;734a3dfb-2fbd-488c-a50d-0ae0a05aca0f)
+2026-12-19T21:21:07.717399+00:00,sampling,DongfuJiang/PRM_train,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f543-2e8bc2b712a5cc6e17313d03;277d887f-b597-4dff-a3bc-5a9679b835c5)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/DongfuJiang/PRM_train/refs.
 Access to dataset DongfuJiang/PRM_train is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/DongfuJiang/PRM_train to ask for access.",0
-2026-10-25T17:30:08.837628+00:00,sampling,0k7v9ppb/RrrIvaZZJzh1TDXF64,access_restricted,"403 Client Error. (Request ID: Root=1-6ade3ca0-6e9ef9b412914b9741afecf5;14d18e1e-7067-49ff-9a32-ca9c6bdc0517)
+2026-12-19T21:21:17.186391+00:00,sampling,0k7v9ppb/RrrIvaZZJzh1TDXF64,access_restricted,"403 Client Error. (Request ID: Root=1-6b26f54d-6753693e2ccca33a11ac50ca;8f210853-644d-4089-a566-f943b2b89ef1)
 
 Cannot access gated repo for url https://huggingface.co/api/datasets/0k7v9ppb/RrrIvaZZJzh1TDXF64/refs.
 Access to dataset 0k7v9ppb/RrrIvaZZJzh1TDXF64 is restricted and you are not in the authorized list. Visit https://huggingface.co/datasets/0k7v9ppb/RrrIvaZZJzh1TDXF64 to ask for access.",0
