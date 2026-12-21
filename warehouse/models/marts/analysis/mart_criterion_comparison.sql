@@ -1,7 +1,7 @@
 -- Si els datasets del Criteri A (tags) i del B (sessions de commits) canvien de
--- manera diferent: una fila per criteri i perspectiva, amb la proporció de
--- comparacions fetes que tenen algun canvi d'aquella perspectiva i la part dels
--- canvis del criteri que hi corresponen.
+-- manera diferent: una fila per criteri i categoria de nivell 1 de la taxonomia, amb la
+-- proporció de comparacions fetes que tenen algun canvi d'aquella categoria i la part
+-- dels canvis del criteri que hi corresponen.
 
 with units as (
     select
@@ -14,8 +14,8 @@ with units as (
     group by datasets.eligibility_criterion
 ),
 
-perspectives as (
-    select distinct perspective, level_1
+categories as (
+    select distinct dimension, level_1_code, level_1
     from {{ ref('dim_kind_of_change') }}
 ),
 
@@ -33,45 +33,47 @@ version_codes as (
 changes as (
     select
         datasets.eligibility_criterion as criterion,
-        kinds.perspective,
+        kinds.level_1_code,
         count(*) as n_changes,
         count(distinct version_codes.version_key) as n_units,
-        count(distinct version_codes.version_key) filter (where version_codes.is_compared) as n_compared_units_with_perspective
+        count(distinct version_codes.version_key) filter (where version_codes.is_compared) as n_compared_units_with_category
     from version_codes
     inner join {{ ref('dim_dataset') }} as datasets
         on datasets.dataset_key = version_codes.dataset_key
     inner join {{ ref('dim_kind_of_change') }} as kinds
         on kinds.code = version_codes.code
-    group by datasets.eligibility_criterion, kinds.perspective
+    group by datasets.eligibility_criterion, kinds.level_1_code
 ),
 
 grid as (
     select
         units.criterion,
-        perspectives.perspective,
-        perspectives.level_1,
+        categories.dimension,
+        categories.level_1_code,
+        categories.level_1,
         units.n_datasets,
         units.n_compared_units,
         coalesce(changes.n_changes, 0) as n_changes,
-        coalesce(changes.n_units, 0) as n_units_with_perspective,
-        coalesce(changes.n_compared_units_with_perspective, 0) as n_compared_units_with_perspective
+        coalesce(changes.n_units, 0) as n_units_with_category,
+        coalesce(changes.n_compared_units_with_category, 0) as n_compared_units_with_category
     from units
-    cross join perspectives
+    cross join categories
     left join changes
         on changes.criterion = units.criterion
-        and changes.perspective = perspectives.perspective
+        and changes.level_1_code = categories.level_1_code
 )
 
 select
     criterion,
-    perspective,
+    dimension,
+    level_1_code,
     level_1,
     n_datasets,
     n_compared_units,
     n_changes,
-    n_units_with_perspective,
-    case when n_compared_units > 0 then n_compared_units_with_perspective / n_compared_units end as share_of_compared_units,
+    n_units_with_category,
+    case when n_compared_units > 0 then n_compared_units_with_category / n_compared_units end as share_of_compared_units,
     case when sum(n_changes) over (partition by criterion) > 0
         then n_changes / sum(n_changes) over (partition by criterion) end as share_of_criterion_changes
 from grid
-order by criterion, perspective
+order by criterion, level_1_code

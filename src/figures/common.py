@@ -28,8 +28,9 @@ import palette as palettes  # noqa: E402
 from figures import fmt  # noqa: E402
 
 COLORS = palettes.LIGHT
-PERSPECTIVES = palettes.PERSPECTIVES
-PERSPECTIVE_LABELS = palettes.PERSPECTIVE_LABELS
+DIMENSIONS = palettes.DIMENSIONS
+DIMENSION_LABELS = palettes.DIMENSION_LABELS
+LEVEL_1 = palettes.LEVEL_1
 
 
 def warehouse_path() -> str:

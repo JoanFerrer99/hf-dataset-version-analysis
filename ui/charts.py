@@ -65,21 +65,21 @@ def bars(df: pd.DataFrame, title: str, palette: dict) -> alt.Chart:
 
 def code_bars(df: pd.DataFrame, palette: dict) -> alt.Chart:
     """
-    Una barra horitzontal per codi, del color de la seva perspectiva.
+    Una barra horitzontal per codi, del color de la seva dimensió de la taxonomia.
 
-    :param df: `data.top_codes` (label, perspective, n_units).
+    :param df: `data.top_codes` (label, dimension, n_units).
     """
-    domain, colors = palettes.perspective_scale(palette)
-    present = [(d, c) for d, c in zip(domain, colors) if d in set(df["perspective"])]
+    domain, colors = palettes.dimension_scale(palette)
+    present = [(d, c) for d, c in zip(domain, colors) if d in set(df["dimension"])]
     base = alt.Chart(df).encode(
         y=alt.Y("label:N", sort=list(df["label"]), title=None, axis=alt.Axis(labelLimit=300)),
         x=alt.X("n_units:Q", title="Comparisons with the change",
                 axis=alt.Axis(labels=False, ticks=False, grid=False)),
-        tooltip=[alt.Tooltip("label:N", title="Change"), alt.Tooltip("perspective:N", title="Perspective"),
+        tooltip=[alt.Tooltip("label:N", title="Change"), alt.Tooltip("dimension:N", title="Dimension"),
                  alt.Tooltip("n_units:Q", title="Comparisons", format=",d")],
     )
     marks = base.mark_bar(size=BAR, cornerRadiusEnd=4).encode(color=alt.Color(
-        "perspective:N", title="Perspective",
+        "dimension:N", title="Dimension",
         scale=alt.Scale(domain=[d for d, _ in present], range=[c for _, c in present])))
     labels = base.mark_text(align="left", dx=6, color=palette["text"]).encode(text=alt.Text("n_units:Q", format=",d"))
     return _axes((marks + labels).properties(height=alt.Step(30)), palette)

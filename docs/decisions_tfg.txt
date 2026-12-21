@@ -2997,6 +2997,51 @@ Estat: Fet; les propostes que cal confirmar són a `docs/dubtes_correccions.md`
   `mart_version_detail`.
 
 
+DECISIÓ T-63: la taxonomia v0.1 (dimensions i categories de nivell 1, 2 i 3)
+Data: 21 de desembre de 2026
+Responsable: Joan
+Estat: Fet; C620 i C323, a `docs/dubtes_correccions.md`
+
+  MOTIU: el director va enviar la versió v0.1 de la taxonomia (desembre de
+  2026). Té quatre dimensions (Related Information, Schema, Instances,
+  Storage) i, a sota, categories de nivell 1, 2 i 3. L'antiga perspectiva és
+  la categoria de nivell 1, i "perspectiva" s'ha de dir "dimensió" a la
+  interfície i a l'esquema.
+
+  DECISIÓ:
+  - La seed `taxonomy.csv` té, per a cada codi, la dimensió i el codi i el
+    nom de cada nivell, en anglès, com a la v0.1. `name` és el nom en català
+    per a les figures de la memòria.
+  - Quan una branca és més curta, el nivell que falta repeteix l'anterior:
+    - C210 té el mateix nivell 2 i 3;
+    - C000 té els tres nivells iguals.
+
+    Així cada codi té sempre els tres nivells, i un filtre per nivell els
+    troba tots.
+  - `dim_differences` té les dimensions i les categories de nivell 1 de
+    cada combinació. També té un indicador per dimensió (`has_schema`) i per
+    categoria (`has_c200`, `has_c220`, `has_c221`). Surten de la seed amb la
+    macro `taxonomy_groups`, de manera que un codi nou no demana tocar el
+    model.
+  - Els marts canvien `perspective` per `dimension` i `level_1_code`.
+    `mart_criterion_comparison` té una fila per criteri i categoria de
+    nivell 1.
+  - A les figures:
+    - els codis i els trimestres es pinten per dimensió (4 colors);
+    - la comparació entre criteris es fa per categoria de nivell 1 (8
+      categories).
+  - C620: el text de la v0.1 en fa un sol canvi, però l'arbre hi posa a
+    sota C621 i C622, que són els que fa servir l'eina de MLEvol. El
+    magatzem segueix l'arbre (C620 és el nivell 2) i no fusiona res sense
+    confirmació.
+  - C323: ja el detecta el motor (T-38) per a la coma decimal i la notació
+    científica. La v0.1 hi afegeix la manera d'escriure els absents, que el
+    motor no mira. No s'ha implementat ni s'ha tornat a executar la Fase 2.
+
+  TESTS: `tests/test_warehouse_seed.py` (cada codi és a la dimensió i les
+  categories de les seves xifres) i `tests/test_ui.py` (colors per dimensió,
+  noms catalans de les categories).
+
 ================================================================================
 BLOC 4 — DECISIONS D'ABAST
 ================================================================================

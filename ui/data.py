@@ -119,10 +119,10 @@ def key_figures() -> dict:
 def top_codes(limit: int = 8) -> pd.DataFrame:
     """
     :param limit: quants codis.
-    :return: els codis que surten a més comparacions: `label`, `perspective` i `n_units`.
+    :return: els codis que surten a més comparacions: `label`, `dimension` i `n_units`.
     """
     return _query("""
-        select kinds.code || ' ' || kinds.name_en as label, kinds.perspective, frequency.n_units
+        select kinds.code || ' ' || kinds.name_en as label, kinds.dimension, frequency.n_units
         from mart_code_frequency as frequency
         inner join dim_kind_of_change as kinds on kinds.code = frequency.code
         where frequency.n_units > 0
@@ -422,7 +422,7 @@ def dataset_comparisons(dataset_id: str) -> pd.DataFrame:
 def dataset_changes(dataset_id: str) -> pd.DataFrame:
     """
     :param dataset_id: el dataset.
-    :return: cada codi detectat, amb la versió on surt (`version_label`), el nom, la perspectiva i, si és de
+    :return: cada codi detectat, amb la versió on surt (`version_label`), la dimensió, el nom i, si és de
         metadades, d'on surt (`evidence`, T-48; buit per als del motor).
     """
     return _query("""
@@ -432,7 +432,7 @@ def dataset_changes(dataset_id: str) -> pd.DataFrame:
             where counts and dataset_id = ?
             group by dataset_id, version_to, code
         )
-        select v.version_label, c.code, kinds.name_en, kinds.perspective, e.evidence
+        select v.version_label, kinds.dimension, c.code, kinds.name_en, e.evidence
         from mart_version_codes as c
         inner join mart_version_detail as v on v.version_key = c.version_key
         inner join dim_kind_of_change as kinds on kinds.code = c.code

@@ -135,7 +135,7 @@ def detail(dataset_id: str) -> None:
         st.markdown("**Changes**")
         st.dataframe(changes if changes["evidence"].notna().any() else changes.drop(columns="evidence"),
                      hide_index=True, placeholder="–", column_config={
-                         "version_label": "Version", "code": "Code", "name_en": "Change", "perspective": "Perspective",
+                         "version_label": "Version", "dimension": "Dimension", "code": "Code", "name_en": "Change",
                          "evidence": st.column_config.TextColumn("Evidence", width="large")})
     evidence = data.dataset_evidence(dataset_id)
     if not evidence.empty:

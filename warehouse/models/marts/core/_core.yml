@@ -15,8 +15,10 @@ models:
       - name: code
         description: Codi de la taxonomia.
         data_tests: [unique, not_null]
-      - name: perspective
-        description: Categoria del paper.
+      - name: dimension
+        description: Dimensió de la taxonomia v0.1 (Related Information, Schema, Instances, Storage).
+      - name: level_1_code
+        description: Categoria de nivell 1 (p.e. C200). També `level_2_code` i `level_3_code`, amb els noms.
 
   - name: dim_dataset
     description: >
@@ -103,8 +105,8 @@ models:
     description: >
       Dimensió brossa (junk): les diferències d'una versió respecte a l'anterior. Una fila per
       combinació de codis i estat de la comparació, més `first_version`, `no_changes`,
-      `not_compared` i el membre `Unknown`. Indicadors per nivell: `has_c2` (perspectiva),
-      `has_c22` (grup) i `has_c221` (codi).
+      `not_compared` i el membre `Unknown`. Indicadors per dimensió (`has_schema`) i per
+      categoria de nivell 1, 2 i 3 (`has_c200`, `has_c220`, `has_c221`).
     columns:
       - name: differences_key
         description: md5 de `differences` i `comparison_status`; '-1' és el membre `Unknown`.

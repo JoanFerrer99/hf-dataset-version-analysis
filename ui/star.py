@@ -157,8 +157,9 @@ VERSIONS = Star(
             o.version_position,
             x.differences,
             x.differences_status,
-            c.perspectives,
-            c.groups,
+            c.dimensions,
+            c.level_1,
+            c.level_2,
             c.codes,
             v.lifespan_days,
             v.conception_days,
@@ -178,9 +179,10 @@ VERSIONS = Star(
         left join (
             select
                 listed.differences_key,
-                list_sort(list(distinct kinds.perspective)) as perspectives,
-                list_sort(list(distinct left(kinds.code, 3) || ' ' || kinds.level_2_en)) as groups,
-                list_sort(list(distinct kinds.code || ' ' || kinds.name_en)) as codes
+                list_sort(list(distinct kinds.dimension)) as dimensions,
+                list_sort(list(distinct kinds.level_1_code || ' ' || kinds.level_1)) as level_1,
+                list_sort(list(distinct kinds.level_2_code || ' ' || kinds.level_2)) as level_2,
+                list_sort(list(distinct kinds.level_3_code || ' ' || kinds.level_3)) as codes
             from (select differences_key, unnest(string_split(differences, '+')) as code from dim_differences) as listed
             inner join dim_kind_of_change as kinds on kinds.code = listed.code
             group by listed.differences_key
@@ -203,9 +205,10 @@ VERSIONS = Star(
             Attribute("differences_status", "Result", labels={
                 "changed": "Changed", "no_changes": "No changes", "first_version": "First version",
                 "not_compared": "Not compared"}, order=("changed", "no_changes", "first_version", "not_compared")),
-            Attribute("perspectives", "Level 1: perspective", kind="list"),
-            Attribute("groups", "Level 2: group", kind="list"),
-            Attribute("codes", "Level 3: code", kind="list"),
+            Attribute("dimensions", "Dimension", kind="list"),
+            Attribute("level_1", "Level 1 category", kind="list"),
+            Attribute("level_2", "Level 2 category", kind="list"),
+            Attribute("codes", "Level 3 category", kind="list"),
         )),
         Dimension("Commit time", ":material/calendar_month:", (
             Attribute("commit_year", "Year"),

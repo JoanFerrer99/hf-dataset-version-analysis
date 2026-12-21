@@ -24,7 +24,8 @@ by_code as (
     select
         kinds.code,
         kinds.name,
-        kinds.perspective,
+        kinds.dimension,
+        kinds.level_1_code,
         kinds.level_1,
         count(version_codes.version_key) as n_changes,
         count(distinct version_codes.version_key) as n_units,
@@ -33,13 +34,14 @@ by_code as (
     from {{ ref('dim_kind_of_change') }} as kinds
     left join version_codes
         on version_codes.code = kinds.code
-    group by kinds.code, kinds.name, kinds.perspective, kinds.level_1
+    group by kinds.code, kinds.name, kinds.dimension, kinds.level_1_code, kinds.level_1
 )
 
 select
     by_code.code,
     by_code.name,
-    by_code.perspective,
+    by_code.dimension,
+    by_code.level_1_code,
     by_code.level_1,
     by_code.n_changes,
     by_code.n_units,

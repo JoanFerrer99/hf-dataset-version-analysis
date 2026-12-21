@@ -1,5 +1,5 @@
 """
-Figura: Criteri A contra Criteri B, per perspectiva.
+Figura: Criteri A contra Criteri B, per categoria de nivell 1 de la taxonomia.
 Pregunta: els datasets del Criteri A (tags) i del B (sessions) canvien de manera diferent?
 Mart: mart_criterion_comparison.
 """
@@ -14,22 +14,22 @@ LABELS = {"A": "Criteri A: tags", "B": "Criteri B: sessions"}
 
 def draw(con) -> plt.Figure:
     """
-    Per perspectiva, la proporció de comparacions fetes amb algun canvi
-    d'aquella perspectiva: una barra per criteri.
+    Per categoria de nivell 1 (l'antiga perspectiva), la proporció de comparacions
+    fetes amb algun canvi d'aquella categoria: una barra per criteri.
 
     :param con: connexió al magatzem.
     """
     df = common.query(con, """
-        select criterion, perspective, n_compared_units, share_of_compared_units
+        select criterion, level_1_code, n_compared_units, share_of_compared_units
         from mart_criterion_comparison
-        order by criterion, perspective
+        order by criterion, level_1_code
     """)
-    fig, ax = common.new_figure(7.5, 3.6)
-    perspectives = [p for p in common.PERSPECTIVES if p in set(df["perspective"])]
-    y = list(range(len(perspectives)))[::-1]
+    categories = [c for c in common.LEVEL_1 if c in set(df["level_1_code"])]
+    fig, ax = common.new_figure(7.5, 0.5 * len(categories) + 1.0)
+    y = list(range(len(categories)))[::-1]
     height = 0.32
     for offset, (criterion, color) in zip((height / 2, -height / 2), zip(("A", "B"), common.COLORS["series"])):
-        rows = df[df["criterion"] == criterion].set_index("perspective").reindex(perspectives)
+        rows = df[df["criterion"] == criterion].set_index("level_1_code").reindex(categories)
         if rows["share_of_compared_units"].isna().all():
             continue
         n = int(rows["n_compared_units"].dropna().iloc[0])
@@ -39,10 +39,10 @@ def draw(con) -> plt.Figure:
         for position, share in zip(positions, shares):
             ax.annotate(common.fmt.pct(share, 0), (share, position), xytext=(4, 0), textcoords="offset points",
                         va="center", fontsize=8, color=common.COLORS["text"])
-    ax.set_yticks(y, [common.PERSPECTIVE_LABELS[p] for p in perspectives])
+    ax.set_yticks(y, [common.LEVEL_1[c] for c in categories])
     ax.set_xlim(0, 1)
     ax.xaxis.set_major_formatter(common.percent())
     ax.grid(axis="y", visible=False)
-    ax.set_xlabel("Comparacions fetes amb algun canvi de la perspectiva")
+    ax.set_xlabel("Comparacions fetes amb algun canvi de la categoria")
     common.legend(ax, ncol=2)
     return fig

@@ -52,8 +52,8 @@ WAREHOUSE = os.path.join(WAREHOUSE_DIR, "hf_changes.duckdb")
 REQUIRED_FILES = ("eligibility_report.csv", "funnel_summary.json", "versions.csv", "change_classification.csv",
                   "comparison_status.csv")
 TAXONOMY = os.path.join(PROJECT_DIR, "seeds", "taxonomy.csv")
-METADATA_PERSPECTIVES = ("Related Information", "Storage")
-"""Les perspectives de la taxonomia que detecta l'eina de MLEvol; la resta són del motor."""
+METADATA_DIMENSIONS = ("Related Information", "Storage")
+"""Les dimensions de la taxonomia que detecta l'eina de MLEvol; la resta són del motor."""
 
 
 def warehouse_path(run_dir: str) -> str:
@@ -126,7 +126,7 @@ def metadata_codes() -> set[str]:
     :return: els codis de la taxonomia que detecta l'eina de MLEvol.
     """
     with open(TAXONOMY, encoding="utf-8", newline="") as f:
-        return {row["code"] for row in csv.DictReader(f) if row["perspective"] in METADATA_PERSPECTIVES}
+        return {row["code"] for row in csv.DictReader(f) if row["dimension"] in METADATA_DIMENSIONS}
 
 
 def dbt_executable() -> str:

@@ -151,33 +151,35 @@ Tota la lògica és a `src/errors.py`; la justificació completa, a
 
 ### 2.6 La taxonomia de canvis
 
-El director amb un equip d'investigació (Abelló et al.) va definir una
+El director amb el seu grup de recerca va definir una
 taxonomia dels tipus de canvi elementals que pot patir un dataset tabular.
-La versió revisada després del paper en té **16**: C100, les metadades del
-dataset, i 15 codis que afecten les columnes, les files o els valors
-(C210–C530), agrupats en quatre perspectives. Respecte del paper, s'hi
-afegeix C323 (decisió T-38) i els C5xx es redefineixen (T-43). Cada tipus
-té un codi:
+El magatzem segueix la **versió v0.1** (desembre de 2026, decisió T-63), que
+té quatre **dimensions**: *Related Information* (les metadades: C000 i
+C100), *Schema* (columnes i les seves característiques), *Instances* (files i
+valors) i *Storage* (on i com es guarden les dades). A sota de cada dimensió
+hi ha categories de nivell 1, 2 i 3; l'antiga *perspectiva* és la categoria
+de nivell 1. Cada tipus té un codi:
 
-| Codi | Canvi | Perspectiva |
-|---|---|---|
-| C100 | Metadades (font, llicència, format...) | Metadades del dataset |
-| C210 | Ordre de columnes | Conjunt de columnes |
-| C221 | Afegir columna | Conjunt de columnes |
-| C222 | Eliminar columna | Conjunt de columnes |
-| C223 | Renombrar columna | Conjunt de columnes |
-| C311 | Tipus d'una columna categòrica | Característiques d'una columna |
-| C312 | Valors d'una columna categòrica | Característiques d'una columna |
-| C321 | Tipus d'una columna numèrica | Característiques d'una columna |
-| C322 | Valors d'una columna numèrica | Característiques d'una columna |
-| C323 | Format d'una columna numèrica (coma decimal, notació científica) | Característiques d'una columna |
-| C410 | Ordre de files | Conjunt de files |
-| C421 | Afegir fila | Conjunt de files |
-| C422 | Eliminar fila | Conjunt de files |
-| C510 | Afegir valors absents (*Add missing*) | Valors de les dades |
-| C520 | Eliminar valors absents (*Remove missing*) | Valors de les dades |
-| C530 | Actualitzar valors sense absents (*Update value not involving missing*) | Valors de les dades |
+| Codi | Canvi (v0.1) | Dimensió | Categoria de nivell 1 |
+|---|---|---|---|
+| C210 | Columns order | Schema | Column set (C200) |
+| C221 | Extra column | Schema | Column set (C200) |
+| C222 | Absent column | Schema | Column set (C200) |
+| C223 | Renamed column | Schema | Column set (C200) |
+| C311 | Categorical column type | Schema | Column characteristics (C300) |
+| C312 | Allowed categorical column values | Schema | Column characteristics (C300) |
+| C321 | Numerical column type | Schema | Column characteristics (C300) |
+| C322 | Allowed numerical column values | Schema | Column characteristics (C300) |
+| C323 | Numerical column format (coma decimal, notació científica) | Schema | Column characteristics (C300) |
+| C410 | Rows order | Instances | Row set (C400) |
+| C421 | Extra row | Instances | Row set (C400) |
+| C422 | Absent row | Instances | Row set (C400) |
+| C510 | Extra missing value | Instances | Data values (C500) |
+| C520 | Absent missing value | Instances | Data values (C500) |
+| C530 | Value update not involving missing | Instances | Data values (C500) |
 
+Les categories de nivell 2 i el detall de cada codi són a
+`docs/taxonomy.md`.
 
 Abast del motor d'aquest projecte: **detecta els 15 codis tabulars**
 (C210–C530). C100 no el classifica (decisió T-14), i la taxonomia només
@@ -189,8 +191,8 @@ d'un model.
 Els canvis de la resta de fitxers (la fitxa, la llicència, on i en quin
 format es guarden les dades) els detecta l'eina de MLEvol, amb 7 codis:
 C000 i C100 (*Related Information*) i C610, C621, C622, C710 i C720
-(*Storage*). El C100 de MLEvol ocupa el lloc del C100 del paper; el seu nom
-és provisional, pendent del director. Arriben al magatzem pel mateix
+(*Storage*). C621 i C622 són a sota de C620 (*Storage format*), com a l'arbre
+de la v0.1. Arriben al magatzem pel mateix
 `change_classification.csv`, i la seed `warehouse/seeds/taxonomy.csv` té
 els **22 codis** (15 + 7, decisió T-48). La llista completa, a
 `docs/taxonomy.md`.
@@ -818,7 +820,7 @@ Compara dues versions d'un dataset en 5 passos. `engine.py` n'és l'índex.
 | 1 | Trobar els fitxers del dataset a cada revisió i decidir si cal comparar-los | `datafiles.py`, `pairs.py` |
 | 2 | Llegir el dataset (tots els seus fitxers) i saber el tipus de cada columna | `load.py` |
 | 3 | Aparellar columnes i files (3a columnes pel nom, 3b files, 3c columnes pel contingut) | `columns.py`, `rows.py`, `transforms.py` |
-| 4 | Detectar els canvis, amb un fitxer per perspectiva de la taxonomia: `columns_set.py` (C2xx), `column_kind.py` (C3xx), `rows_set.py` (C4xx), `data.py` (C5xx); `common.py` és el que comparteixen | `detectors/` |
+| 4 | Detectar els canvis, amb un fitxer per categoria de nivell 1 de la taxonomia: `columns_set.py` (C2xx), `column_kind.py` (C3xx), `rows_set.py` (C4xx), `data.py` (C5xx); `common.py` és el que comparteixen | `detectors/` |
 | 5 | Escriure el resultat | `output.py` |
 
 `config.py` té tots els llindars, agrupats pels mateixos passos.
@@ -1010,14 +1012,14 @@ dbt build --project-dir warehouse --profiles-dir warehouse      # fixture sintè
 | Dimensió | Què és |
 |---|---|
 | `dim_dataset` | Estrella de les versions. Tota la mostra: autor, creació, elegibilitat (`Si`, `Restringit`, `NoElegible`), criteri, on s'atura a la Fase 0 (`exclusion_reason`: `eligible`, el filtre, `restricted` o `error`), llicència, descàrregues, comptadors de la Fase 0 i els intervals k-means (descàrregues, mida, files i columnes inicials, versions, commits tabulars). |
-| `dim_differences` | *Junk dimension*: les diferències d'una versió amb l'anterior. Una fila per combinació de codis (`C221+C421`) i estat de la comparació (`comparison_status`), més `first_version`, `no_changes` i `not_compared`, amb un indicador per nivell de la taxonomia: perspectiva (`has_c2`), grup (`has_c22`) i codi (`has_c221`). |
+| `dim_differences` | *Junk dimension*: les diferències d'una versió amb l'anterior. Una fila per combinació de codis (`C221+C421`) i estat de la comparació (`comparison_status`), més `first_version`, `no_changes` i `not_compared`. Té les dimensions i les categories de nivell 1 que hi surten, en text, i un indicador per dimensió de la taxonomia v0.1 (`has_schema`) i per categoria de nivell 1, 2 i 3 (`has_c200`, `has_c220`, `has_c221`). |
 | `dim_time` | Hores amb alguna versió o creació: hora, dia, mes, trimestre i any. Rols: el commit i la creació. |
 | `dim_run` | L'execució d'on surt la fila (`run_<id>`) i el seu dia, el de `downloads`. És de les dues estrelles. |
 | `dim_version_kind`, `dim_version_position` | `tag`/`commit`; `First`/`Intermediate`/`Last`. |
 | `dim_dataset_profile` | Estrella dels datasets. *Junk dimension* amb els sis intervals k-means, una fila per combinació. Les descàrregues en tenen a tota la mostra; la resta, només els elegibles. |
 | `dim_eligibility` | Estrella dels datasets. Tres nivells: elegibilitat, criteri (`A`, `B`) i on s'atura a la Fase 0. |
 | `dim_owner`, `dim_license` | Estrella dels datasets. `dim_license` té una fila per combinació de llicències declarada i la llista (`licenses`): un dataset en pot tenir més d'una. |
-| `dim_kind_of_change` | Els 22 codis (els 15 del motor i els 7 de MLEvol), amb el nom i els nivells (seed `warehouse/seeds/taxonomy.csv`). No és dimensió de cap fet: és la llista de codis de `dim_differences`. |
+| `dim_kind_of_change` | Els 22 codis (els 15 del motor i els 7 de MLEvol), amb el nom i la jerarquia de la taxonomia v0.1: dimensió i categories de nivell 1, 2 i 3, amb el codi i el nom (seed `warehouse/seeds/taxonomy.csv`, `docs/taxonomy.md`). No és dimensió de cap fet: és la llista de codis de `dim_differences`. |
 
 - **Fora de les estrelles:** `mart_version_detail` té, per a cada versió, el
   dataset, el commit, l'etiqueta, el número (1, 2...) i la data exacta.

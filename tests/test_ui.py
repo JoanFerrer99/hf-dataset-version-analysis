@@ -207,11 +207,11 @@ def test_a_version_counts_in_each_of_its_codes(data, star):
 
 def test_filter_values_are_always_parameters(data, star):
     where, params = data.star_conditions(star.VERSIONS, {
-        "owner": "100%_!", "eligibility_criterion": ("A", "B"), "perspectives": ("Rows Set",)})
+        "owner": "100%_!", "eligibility_criterion": ("A", "B"), "dimensions": ("Instances",)})
 
     assert where == ("owner ilike ? escape '!' and eligibility_criterion in (?, ?) "
-                     "and list_has_any(perspectives, [?])")
-    assert params == ["%100!%!_!!%", "A", "B", "Rows Set"]
+                     "and list_has_any(dimensions, [?])")
+    assert params == ["%100!%!_!!%", "A", "B", "Instances"]
     assert data.star_conditions(star.VERSIONS, {}) == ("true", [])
 
 
@@ -327,15 +327,15 @@ def test_numbers_are_written_in_english(ui):
     assert fmt.measure(2.25, "days") == "2.2 days"
 
 
-def test_every_perspective_of_the_taxonomy_has_its_own_color(ui):
+def test_every_dimension_of_the_taxonomy_has_its_own_color(ui):
     import pandas as pd
 
     import palette
 
     seed = pd.read_csv(os.path.join(bw.REPO_ROOT, "warehouse", "seeds", "taxonomy.csv"))
     for theme in (palette.LIGHT, palette.DARK):
-        names, colors = palette.perspective_scale(theme)
-        assert set(names) == set(seed["perspective"])
+        names, colors = palette.dimension_scale(theme)
+        assert set(names) == set(seed["dimension"])
         assert len(names) == len(colors) == len(set(colors))
 
 
@@ -361,6 +361,15 @@ def test_nav_data_marks_the_open_page(shell):
 
     assert data["active"] == "Versions"
     assert {page["id"] for page in data["pages"]} == {entry["title"] for entry in shell.PAGES}
+
+
+def test_every_level_1_category_has_a_catalan_name_for_the_figures(ui):
+    import pandas as pd
+
+    import palette
+
+    seed = pd.read_csv(os.path.join(bw.REPO_ROOT, "warehouse", "seeds", "taxonomy.csv"))
+    assert set(palette.LEVEL_1) == set(seed["level_1_code"])
 
 
 def test_every_card_opens_an_existing_page(shell):

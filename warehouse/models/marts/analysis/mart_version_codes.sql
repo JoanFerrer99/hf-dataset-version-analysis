@@ -1,6 +1,6 @@
 -- Els codis de cada versió respecte a l'anterior, desplegats de dim_differences:
 -- una fila per versió i codi. És la base de les consultes amb filtres de la
--- interfície (dataset, criteri, perspectiva).
+-- interfície (dataset, criteri, dimensió de la taxonomia).
 
 with version_codes as (
     select
@@ -22,7 +22,8 @@ select
     datasets.eligibility_criterion,
     version_codes.code,
     kinds.name,
-    kinds.perspective,
+    kinds.dimension,
+    kinds.level_1_code,
     kinds.level_1,
     times.year,
     times.quarter,
