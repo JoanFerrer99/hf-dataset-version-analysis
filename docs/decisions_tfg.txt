@@ -3076,6 +3076,44 @@ Estat: Fet
   `tests/test_export_star.py`: els dos CSV.
 
 
+DECISIÓ T-66: les figures molt altes es desen per franges
+Data: 21 de desembre de 2026
+Responsable: Joan
+Estat: Fet
+
+  MOTIU: `fig_versions_timeline` té una fila per dataset amb versions. Amb
+  les 17 execucions (3.247 datasets) fa 4.135 × 338.076 píxels. Per desar-la,
+  `savefig` amb `bbox_inches="tight"` crea dues vegades una imatge RGBA de
+  la mida de tota la figura, més de 5 GB cada una. Al portàtil no hi cabia.
+
+  DECISIÓ: `common.save` mira la mida de la figura a 300 ppp. Si passa de
+  100 milions de píxels, la desa per franges:
+  - calcula el mateix requadre que `bbox_inches="tight"`, amb un renderer de
+    8 × 8 píxels;
+  - dibuixa franges de 20.000 files (`savefig` amb el requadre de cada
+    franja, en RGBA cru);
+  - escriu el PNG fila a fila (filtre Up i zlib), amb els 300 ppp a la
+    capçalera.
+  La imatge mai no és sencera a la memòria: la figura de les versions es
+  desa en uns 3 minuts i amb menys de 2 GB. Les altres figures es desen com
+  abans.
+
+  ALTERNATIVES DESCARTADES:
+  - Tancar aplicacions per tenir prou memòria: no escala, i a cada mostra
+    nova la figura creix.
+  - Baixar els ppp de la figura: seria l'única de la carpeta amb una altra
+    resolució, i els noms dels datasets no es llegirien.
+  - Fer una figura diferent (els 50 datasets amb més versions, o un
+    histograma): és una proposta per a la memòria
+    (`docs/dubtes_correccions.md`, 3.4), però la figura completa també ha
+    d'existir.
+
+  TESTS: `tests/test_figures.py`:
+  - una figura desada per franges és la mateixa imatge, píxel a píxel, que
+    desada de cop;
+  - només es desa per franges una figura que passa del límit.
+
+
 
 
 ================================================================================

@@ -7,6 +7,7 @@ pregunta respon i de quin mart surt.
 import inspect
 import os
 
+import numpy as np
 import pytest
 from PIL import Image
 
@@ -52,3 +53,35 @@ def test_make_all_refuses_unknown_names_and_a_missing_warehouse(warehouse, tmp_p
         make_all.make(["nope"], warehouse=warehouse, out_dir=str(tmp_path))
     assert make_all.main(["--warehouse", str(tmp_path / "missing.duckdb")]) == 1
     assert make_all.main(["nope", "--warehouse", warehouse, "--out", str(tmp_path)]) == 1
+
+
+def _tall_figure():
+    """Una figura alta com la de les versions: una fila amb nom per dataset."""
+    fig, ax = common.new_figure(5, 12)
+    rows = list(range(80))
+    ends = [row % 7 + 1 for row in rows]
+    ax.hlines(rows, 0, ends, color=common.COLORS["deemphasis"])
+    ax.scatter(ends, rows, s=40, color=common.COLORS["series"][0])
+    ax.set_yticks(rows, [f"owner/dataset_{row}" for row in rows])
+    return fig
+
+
+def test_a_figure_saved_in_strips_is_the_same_image(tmp_path):
+    normal = common.save(_tall_figure(), "normal", str(tmp_path))
+    strips = common.save(_tall_figure(), "strips", str(tmp_path), max_pixels=1, strip_rows=500)
+
+    with Image.open(normal) as a, Image.open(strips) as b:
+        assert b.height > 5 * 500
+        assert a.size == b.size
+        assert [round(d) for d in b.info["dpi"]] == [common.DPI, common.DPI]
+        assert np.array_equal(np.asarray(a.convert("RGBA")), np.asarray(b.convert("RGBA")))
+
+
+def test_only_a_figure_too_large_for_memory_is_saved_in_strips(monkeypatch, tmp_path):
+    used = []
+    monkeypatch.setattr(common, "_save_in_strips", lambda fig, path, rows: used.append(path))
+
+    common.save(_tall_figure(), "small", str(tmp_path))
+    common.save(_tall_figure(), "large", str(tmp_path), max_pixels=1)
+
+    assert [os.path.basename(path) for path in used] == ["large.png"]

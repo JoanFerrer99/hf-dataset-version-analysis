@@ -6,8 +6,7 @@ mateixa paleta i el mateix format de números que la interfície
 (`ui/palette.py`, `ui/fmt.py`). Les dades de cada figura són al mart que
 llegeix. Les d'aquesta carpeta són del 21/12/2026: 17 execucions (13 del
 Joan i 4 de MLEvol) i els codis de `metadata_1`; 3.258 elegibles i 2.995
-comparacions fetes. `fig_versions_timeline.png` és encara la de les 13
-execucions (vegeu "Per llegir-les").
+comparacions fetes.
 
 | Fitxer | Pregunta | Origen |
 |---|---|---|
@@ -43,8 +42,10 @@ publicades (`web/data/hf_star_schema.duckdb`) donen les mateixes figures.
 - `fig_criterion_comparison`: una barra per categoria de nivell 1. Només
   compten les comparacions que s'han pogut fer (147 del Criteri A i 2.848
   del B).
-- `fig_versions_timeline`: té una fila per dataset elegible. Amb 3.258 faria
-  uns 340.000 píxels d'alt i uns 5 GB de memòria, i no es pot llegir. No
-  s'ha tornat a fer; la proposta és a `docs/dubtes_correccions.md`, 3.4.
+- `fig_versions_timeline`: té una fila per dataset amb versions (3.247) i
+  fa 4.135 × 338.076 píxels (45,6 MB). Desada d'una sola vegada necessitaria
+  més de 5 GB de memòria per a la imatge. Per això `common.save` la desa per
+  franges de 20.000 files, ajuntades fila a fila en un sol PNG (decisió
+  T-66). El resultat és la mateixa imatge, píxel a píxel.
 - `fig_census_validation`: C510 no té cap columna (precisió 0, recall sense
   definir: el motor el marca dues vegades i el paper cap).
