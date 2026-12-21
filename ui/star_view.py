@@ -11,7 +11,7 @@ import data
 import palette
 from fmt import measure as format_measure
 from fmt import num, table
-from star import Dimension, Star
+from star import BAND_SOURCES, Attribute, Dimension, Star
 
 PILLS = 6  # fins a quants valors es veuen tots; si n'hi ha més, en una llista desplegable
 
@@ -34,8 +34,52 @@ def _clear(star: Star) -> None:
         st.session_state[_key(star, key)] = "" if attribute.kind == "text" else []
 
 
+def _prune(star: Star) -> None:
+    """
+    Treu dels filtres els valors que ja no són a sota del que s'ha triat al pare (p.e. un trimestre si
+    s'ha canviat l'any, o una categoria de nivell 2 d'una altra de nivell 1). Els pares van abans que els
+    fills a `star.attributes`.
+    """
+    for key, attribute in star.attributes.items():
+        chosen = st.session_state.get(_key(star, key))
+        if attribute.parent and chosen:
+            options = data.star_options(star, key, current(star))
+            kept = [v for v in chosen if v in options]
+            if len(kept) < len(chosen):
+                st.session_state[_key(star, key)] = kept
+
+
+def text_of(attribute: Attribute):
+    """
+    :return: com es veu cada valor d'un atribut; els intervals k-means, amb el mínim i el màxim de la mesura.
+    """
+    if attribute.key not in BAND_SOURCES:
+        return attribute.text
+    ranges, unit = data.band_ranges()[attribute.key], BAND_SOURCES[attribute.key][2]
+
+    def text(value) -> str:
+        if value not in ranges:
+            return attribute.text(value)
+        low, high = ranges[value]
+        return f"{attribute.text(value)} ({format_measure(low, unit)} to {format_measure(high, unit)})"
+    return text
+
+
+def help_of(attribute: Attribute) -> str | None:
+    """:return: l'explicació d'un filtre; la dels intervals k-means diu de què surten i com es calculen."""
+    if attribute.key not in BAND_SOURCES:
+        return attribute.help or None
+    _, name, _, population = BAND_SOURCES[attribute.key]
+    return (f"Groups of the {name}, made with k-means: 3 clusters on log(1 + value), over {population}, named "
+            "by the order of their centres. Each group shows the smallest and the largest value in it. Unknown: "
+            "no value (e.g. the datasets that are not eligible have no initial size).")
+
+
 def _dimension_filter(star: Star, dimension: Dimension, selection: dict) -> None:
-    """El filtre d'una dimensió: un botó que obre els seus atributs, i que diu quants n'hi ha de triats."""
+    """
+    El filtre d'una dimensió: un botó que obre els seus atributs, i que diu quants n'hi ha de triats. Un
+    atribut amb pare només ofereix els valors que són a sota dels triats al pare.
+    """
     active = sum(a.key in selection for a in dimension.attributes)
     label = f"{dimension.label} · {active}" if active else dimension.label
     with st.popover(label, icon=dimension.icon, type="primary" if active else "secondary",
@@ -45,13 +89,14 @@ def _dimension_filter(star: Star, dimension: Dimension, selection: dict) -> None
             if attribute.kind == "text":
                 st.text_input(attribute.label, key=key, placeholder="Contains…", persist_state="session")
                 continue
-            options = data.star_options(star, attribute.key)
+            options = data.star_options(star, attribute.key, selection)
+            text = text_of(attribute)
             if len(options) <= PILLS:
-                st.pills(attribute.label, options, selection_mode="multi", format_func=attribute.text, key=key,
-                         persist_state="session")
+                st.pills(attribute.label, options, selection_mode="multi", format_func=text, key=key,
+                         help=help_of(attribute), persist_state="session")
             else:
-                st.multiselect(attribute.label, options, format_func=attribute.text, key=key, placeholder="All",
-                               persist_state="session")
+                st.multiselect(attribute.label, options, format_func=text, key=key, placeholder="All",
+                               help=help_of(attribute), persist_state="session")
 
 
 def filters(star: Star) -> dict:
@@ -62,6 +107,7 @@ def filters(star: Star) -> dict:
     :param star: l'estrella.
     :return: els filtres triats (`current`).
     """
+    _prune(star)
     selection = current(star)
     with st.container(horizontal=True, vertical_alignment="center", gap="small"):
         for dimension in star.dimensions:
@@ -93,9 +139,10 @@ def fact_table(star: Star, selection: dict) -> None:
                 st.metric(star.noun.capitalize(), num(data.star_count(star, selection)), border=True)
             for m in measures:
                 found = values[m.key]
-                help_ = f"From {num(found['n'])} {star.noun} with a value."
-                if agg == "avg":
-                    help_ += f" Median: {format_measure(found['median'], m.unit)}."
+                spread = " · ".join(f"{part.capitalize()} {format_measure(found[part], m.unit)}"
+                                    for part in ("min", "median", "max"))
+                help_ = (f"{m.help}\n\n{spread} per {star.noun[:-1]}, from {num(found['n'])} {star.noun} with a "
+                         "value." if found["n"] else f"{m.help}\n\nNo {star.noun} with a value.")
                 st.metric(m.label, format_measure(found["value"], m.unit), border=True, help=help_)
 
 
@@ -135,7 +182,8 @@ def over_time(star: Star, selection: dict) -> None:
             if df.empty:
                 st.info(f"No {star.noun} with this measure for these filters.")
                 continue
-            log = bool(df["value"].max() > 1000)
+            log = st.checkbox("Logarithmic scale", value=bool(df["value"].max() > 1000),
+                              key=f"log_{star.key}_{key}", persist_state="session")
             df = df.assign(color=df["color"].map(attribute.text), text=[format_measure(v, m.unit) for v in df["value"]])
             st.altair_chart(charts.points(df, title, f"{m.label} (days)" if m.unit == "days" else m.label,
                                           attribute.label, list(attribute.labels.values()), colors, m.unit,
@@ -148,33 +196,37 @@ def over_time(star: Star, selection: dict) -> None:
 
 @st.fragment
 def by_dimension(star: Star, selection: dict) -> None:
-    """Dibuixa una mesura segons qualsevol atribut de qualsevol dimensió, i la taula amb totes les mesures."""
+    """
+    Dibuixa una mesura segons qualsevol atribut de qualsevol dimensió (*roll-up*), i la taula amb tots els grups
+    i totes les mesures. El gràfic només té els grups més grans.
+    """
     grouped = {f"{d.label}: {a.label}" if len(d.attributes) > 1 else d.label: a
                for d in star.dimensions for a in d.attributes}
     measures = {f"Number of {star.noun}": None, **{m.title: m for m in star.measures}}
-    with st.container(horizontal=True):
-        dimension = st.selectbox("Group by", list(grouped), index=1, key=f"group_{star.key}", persist_state="session")
+    with st.container(horizontal=True, vertical_alignment="bottom"):
+        dimension = st.selectbox("Roll-up", list(grouped), index=1, key=f"group_{star.key}", persist_state="session")
         chosen = st.selectbox("Measure", list(measures), key=f"measure_{star.key}", persist_state="session")
+        log = st.checkbox("Logarithmic scale", key=f"log_{star.key}_groups", persist_state="session")
     attribute, m = grouped[dimension], measures[chosen]
     df = data.star_groups(star, selection, attribute.key)
     if df.empty:
         st.info("Nothing to show for these filters.")
         return
-    df = df.assign(label=df["value"].map(attribute.text))
+    df = df.assign(label=df["value"].map(text_of(attribute)))
     column, unit = (m.key, m.unit) if m else ("n_rows_in_group", "count")
     drawn = df.dropna(subset=[column])
+    if len(drawn) > data.TOP_GROUPS:
+        drawn = drawn[drawn.index.isin(drawn["n_rows_in_group"].nlargest(data.TOP_GROUPS, keep="first").index)]
     if drawn.empty:
         st.info("This measure has no value in any group.")
     else:
         bars = drawn[["label"]].assign(value=drawn[column], text=[format_measure(v, unit) for v in drawn[column]])
-        st.altair_chart(charts.bars(bars, chosen, palette.current()), width="stretch")
+        st.altair_chart(charts.bars(bars, chosen, palette.current(), log=log), width="stretch")
     notes = []
-    if len(df) == data.TOP_GROUPS:
-        notes.append(f"The {data.TOP_GROUPS} largest groups.")
-    elif attribute.kind != "list" and (unknown := data.star_count(star, selection) - df["n_rows_in_group"].sum()):
-        notes.append(f"{num(unknown)} {star.noun} without this value are not shown.")
+    if len(df) > len(drawn):
+        notes.append(f"The chart shows the {len(drawn)} largest groups; the table has all {num(len(df))}.")
     if attribute.kind == "list":
-        notes.append("A version with several values counts in each of them.")
+        notes.append(f"A {star.noun[:-1]} with several values counts in each of them.")
     if notes:
         st.caption(" ".join(notes))
     rows = df[["label"]].assign(**{star.noun: df["n_rows_in_group"]})
@@ -193,7 +245,7 @@ def page(star: Star) -> None:
     if data.star_count(star, selection) == 0:
         st.info(f"No {star.noun} match these filters.")
         return
-    st.subheader("Fact table")
+    st.subheader("Summary")
     fact_table(star, selection)
     st.subheader("Over time")
     over_time(star, selection)

@@ -8,8 +8,10 @@ with classification as (
 ),
 
 facts as (
-    select versions.dataset_id, versions.commit_sha, unnest(string_split(differences.differences, '+')) as code
+    select details.dataset_id, details.commit_sha, unnest(string_split(differences.differences, '+')) as code
     from {{ ref('fact_version') }} as versions
+    inner join {{ ref('mart_version_detail') }} as details
+        on details.version_key = versions.version_key
     inner join {{ ref('dim_differences') }} as differences
         on differences.differences_key = versions.differences_key
     where differences.differences_status = 'changed'

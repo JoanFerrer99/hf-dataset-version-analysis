@@ -354,8 +354,9 @@ def test_33_scientific_notation_is_c323_unless_the_values_change(base):
 
 
 def test_34_columns_empty_on_every_paired_row_are_not_a_rename():
-    """Carlos, P09 (PDL-Bench): s'eliminen `Pz` i `HM`, s'afegeixen `task_version` i `TASK FILES`, i a les files
-    comunes totes quatre són buides. Buit contra buit no fa que siguin la mateixa columna: ni C223 ni C210."""
+    """Col·laborador de MLEvol, P09 (PDL-Bench): s'eliminen `Pz` i `HM`, s'afegeixen `task_version` i
+    `TASK FILES`, i a les files comunes totes quatre són buides. Buit contra buit no fa que siguin la mateixa
+    columna: ni C223 ni C210."""
     def version(ids):
         return pd.DataFrame({"ID": [f"t{i:03d}" for i in ids], "SOURCE": [["web", "book"][i % 2] for i in ids],
                              "PROMPT": [f"prompt {i}" for i in ids]})
@@ -373,9 +374,9 @@ def test_34_columns_empty_on_every_paired_row_are_not_a_rename():
 
 
 def test_35_lerobot_rows_that_move_to_the_next_file_are_one_dataset(tmp_path):
-    """Carlos, P20 (armnetbench, LeRobot): s'afegeixen episodis i, a partir d'un fitxer, les files passen al
-    següent. Fitxer a fitxer sortien C410, C422 i C520 (llavors, correlacions) falsos; com un sol dataset (T-37),
-    només hi ha files noves."""
+    """Col·laborador de MLEvol, P20 (armnetbench, LeRobot): s'afegeixen episodis i, a partir d'un fitxer, les
+    files passen al següent. Fitxer a fitxer sortien C410, C422 i C520 (llavors, correlacions) falsos; com un
+    sol dataset (T-37), només hi ha files noves."""
     from diffengine.datafiles import dataset_files
     from diffengine.engine import diff_tables
     from diffengine.load import load_files

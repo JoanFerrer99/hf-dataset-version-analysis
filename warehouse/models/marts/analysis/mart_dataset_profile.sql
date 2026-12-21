@@ -17,12 +17,14 @@ with datasets as (
 
 versions as (
     select
-        dataset_id,
+        details.dataset_id,
         count(*) as n_versions,
-        min(commit_date) as first_version_at,
-        max(commit_date) as last_version_at
-    from {{ ref('fact_version') }}
-    group by dataset_id
+        min(details.commit_date) as first_version_at,
+        max(details.commit_date) as last_version_at
+    from {{ ref('fact_version') }} as facts
+    inner join {{ ref('mart_version_detail') }} as details
+        on details.version_key = facts.version_key
+    group by details.dataset_id
 ),
 
 units as (

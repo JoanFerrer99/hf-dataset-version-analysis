@@ -151,33 +151,35 @@ Tota la lògica és a `src/errors.py`; la justificació completa, a
 
 ### 2.6 La taxonomia de canvis
 
-El director amb un equip d'investigació (Abelló et al.) va definir una
+El director amb el seu grup de recerca va definir una
 taxonomia dels tipus de canvi elementals que pot patir un dataset tabular.
-La versió revisada després del paper en té **16**: C100, les metadades del
-dataset, i 15 codis que afecten les columnes, les files o els valors
-(C210–C530), agrupats en quatre perspectives. Respecte del paper, s'hi
-afegeix C323 (decisió T-38) i els C5xx es redefineixen (T-43). Cada tipus
-té un codi:
+El magatzem segueix la **versió v0.1** (desembre de 2026, decisió T-63), que
+té quatre **dimensions**: *Related Information* (les metadades: C000 i
+C100), *Schema* (columnes i les seves característiques), *Instances* (files i
+valors) i *Storage* (on i com es guarden les dades). A sota de cada dimensió
+hi ha categories de nivell 1, 2 i 3; l'antiga *perspectiva* és la categoria
+de nivell 1. Cada tipus té un codi:
 
-| Codi | Canvi | Perspectiva |
-|---|---|---|
-| C100 | Metadades (font, llicència, format...) | Metadades del dataset |
-| C210 | Ordre de columnes | Conjunt de columnes |
-| C221 | Afegir columna | Conjunt de columnes |
-| C222 | Eliminar columna | Conjunt de columnes |
-| C223 | Renombrar columna | Conjunt de columnes |
-| C311 | Tipus d'una columna categòrica | Característiques d'una columna |
-| C312 | Valors d'una columna categòrica | Característiques d'una columna |
-| C321 | Tipus d'una columna numèrica | Característiques d'una columna |
-| C322 | Valors d'una columna numèrica | Característiques d'una columna |
-| C323 | Format d'una columna numèrica (coma decimal, notació científica) | Característiques d'una columna |
-| C410 | Ordre de files | Conjunt de files |
-| C421 | Afegir fila | Conjunt de files |
-| C422 | Eliminar fila | Conjunt de files |
-| C510 | Afegir valors absents (*Add missing*) | Valors de les dades |
-| C520 | Eliminar valors absents (*Remove missing*) | Valors de les dades |
-| C530 | Actualitzar valors sense absents (*Update value not involving missing*) | Valors de les dades |
+| Codi | Canvi (v0.1) | Dimensió | Categoria de nivell 1 |
+|---|---|---|---|
+| C210 | Columns order | Schema | Column set (C200) |
+| C221 | Extra column | Schema | Column set (C200) |
+| C222 | Absent column | Schema | Column set (C200) |
+| C223 | Renamed column | Schema | Column set (C200) |
+| C311 | Categorical column type | Schema | Column characteristics (C300) |
+| C312 | Allowed categorical column values | Schema | Column characteristics (C300) |
+| C321 | Numerical column type | Schema | Column characteristics (C300) |
+| C322 | Allowed numerical column values | Schema | Column characteristics (C300) |
+| C323 | Numerical column format (coma decimal, notació científica) | Schema | Column characteristics (C300) |
+| C410 | Rows order | Instances | Row set (C400) |
+| C421 | Extra row | Instances | Row set (C400) |
+| C422 | Absent row | Instances | Row set (C400) |
+| C510 | Extra missing value | Instances | Data values (C500) |
+| C520 | Absent missing value | Instances | Data values (C500) |
+| C530 | Value update not involving missing | Instances | Data values (C500) |
 
+Les categories de nivell 2 i el detall de cada codi són a
+`docs/taxonomy.md`.
 
 Abast del motor d'aquest projecte: **detecta els 15 codis tabulars**
 (C210–C530). C100 no el classifica (decisió T-14), i la taxonomia només
@@ -189,8 +191,8 @@ d'un model.
 Els canvis de la resta de fitxers (la fitxa, la llicència, on i en quin
 format es guarden les dades) els detecta l'eina de MLEvol, amb 7 codis:
 C000 i C100 (*Related Information*) i C610, C621, C622, C710 i C720
-(*Storage*). El C100 de MLEvol ocupa el lloc del C100 del paper; el seu nom
-és provisional, pendent del director. Arriben al magatzem pel mateix
+(*Storage*). C621 i C622 són a sota de C620 (*Storage format*), com a l'arbre
+de la v0.1. Arriben al magatzem pel mateix
 `change_classification.csv`, i la seed `warehouse/seeds/taxonomy.csv` té
 els **22 codis** (15 + 7, decisió T-48). La llista completa, a
 `docs/taxonomy.md`.
@@ -294,7 +296,7 @@ docs/               Documentació (ordre de lectura: docs/README.md)
 | `build_warehouse.py` | Fase 3: afegeix una carpeta d'execució al magatzem compartit, `data/warehouse/hf_changes.duckdb` (`--run-dir`), hi afegeix els codis de metadades de l'eina de MLEvol (`--metadata-dir`), o el torna a fer amb tot (`--rebuild`). |
 | `reprocess_runs.py` | Torna a passar per les Fases 0-2 les mostres de les execucions fetes amb un altre criteri d'elegibilitat, cadascuna en una carpeta nova (T-60). Es pot aturar i reprendre. Fa crides a Hugging Face. |
 | `export_star.py` | Copia la capa gold del magatzem a `web/data/` (un DuckDB i un zip de CSV), que és el que es publica (T-50). |
-| `figures/` | Figures de la memòria: un mòdul per figura, que llegeix un mart; `make_all.py` les fa totes a `docs/figures/` |
+| `figures/` | Figures de la memòria: un mòdul per figura, que llegeix un mart; `make_all.py` les fa totes a `docs/figures/`. Una figura de més de 100 Mpx es desa per franges (T-66) |
 | `diffengine/` | El motor: compara dues versions d'un dataset en 5 passos. `engine.py` n'és l'índex. |
 
 
@@ -818,7 +820,7 @@ Compara dues versions d'un dataset en 5 passos. `engine.py` n'és l'índex.
 | 1 | Trobar els fitxers del dataset a cada revisió i decidir si cal comparar-los | `datafiles.py`, `pairs.py` |
 | 2 | Llegir el dataset (tots els seus fitxers) i saber el tipus de cada columna | `load.py` |
 | 3 | Aparellar columnes i files (3a columnes pel nom, 3b files, 3c columnes pel contingut) | `columns.py`, `rows.py`, `transforms.py` |
-| 4 | Detectar els canvis, amb un fitxer per perspectiva de la taxonomia: `columns_set.py` (C2xx), `column_kind.py` (C3xx), `rows_set.py` (C4xx), `data.py` (C5xx); `common.py` és el que comparteixen | `detectors/` |
+| 4 | Detectar els canvis, amb un fitxer per categoria de nivell 1 de la taxonomia: `columns_set.py` (C2xx), `column_kind.py` (C3xx), `rows_set.py` (C4xx), `data.py` (C5xx); `common.py` és el que comparteixen | `detectors/` |
 | 5 | Escriure el resultat | `output.py` |
 
 `config.py` té tots els llindars, agrupats pels mateixos passos.
@@ -955,6 +957,12 @@ dbt build --project-dir warehouse --profiles-dir warehouse      # fixture sintè
 - `--rebuild` carrega les execucions i les carpetes de MLEvol per ordre: de
   cada una, només els models `history`, i les estrelles un cop, amb l'última
   execució. S'escriu al costat i substitueix l'anterior en acabar.
+- **Origen** (decisió T-64). Cada execució i cada codi diu qui el va fer:
+  `Joan` o `MLEvol`. La seed `run_origins` llista les execucions de MLEvol
+  (`run_931`–`run_934`, fetes amb el mateix codi i criteri); una carpeta
+  que no hi és és del Joan, i les de codis de metadades (`metadata_<id>`)
+  són de MLEvol (macro `origin`). Un codi del motor d'una execució de
+  MLEvol és de MLEvol.
 - Ni un `dbt build --full-refresh` no buida els models `history`
   (`full_refresh: false`): s'hi perdrien les altres execucions. La seed sí
   que es torna a crear a cada build.
@@ -986,7 +994,8 @@ dbt build --project-dir warehouse --profiles-dir warehouse      # fixture sintè
   `int_versions`, `int_comparison_status` i `int_failures` són les files de
   l'execució triada per a cada dataset. `int_change_classification` i
   `int_change_evidence` hi sumen les de les carpetes de MLEvol (la columna
-  `source` dels codis diu d'on surt cadascun). Tota la resta del magatzem llegeix aquests
+  `source` dels codis diu si surt d'una execució o d'una carpeta de
+  metadades, i `origin`, qui la va fer). Tota la resta del magatzem llegeix aquests
   models, no els de staging.
 - **Intermediate, mesures:** `int_version_measures` (una fila per versió, amb les
   mesures i les diferències amb l'anterior), `int_dataset_measures` (una per
@@ -996,23 +1005,33 @@ dbt build --project-dir warehouse --profiles-dir warehouse      # fixture sintè
   `Few/Medium/Many` per a les descàrregues, sobre tota la mostra, i
   `Low/Medium/High` per a la resta, sobre els elegibles.
 - **Gold, dues estrelles** (Star_Versions i Star_Dataset, validades pel
-  director). Les claus subrogades són l'md5 de la clau natural (macro
-  `surrogate_key`).
+  director i revisades amb els seus comentaris, T-62). Les claus subrogades
+  són l'md5 de la clau natural (macro `surrogate_key`). Les taules de fets només
+  tenen claus foranes i mesures, i cap clau forana és buida: cada dimensió té
+  el membre `Unknown`, amb la clau `'-1'` (`-1` a `dim_time`; macros
+  `dimension_key` i `time_key`).
 
 | Model | Gra | Mesures i claus |
 |---|---|---|
-| `fact_version` | una versió d'un dataset elegible | `lifespan_days` (fins a la següent), `conception_days` (des de l'anterior), `data_size_bytes`, `metadata_size_bytes`, `n_data_files`, `n_metadata_files`, `session_commit_count`, `n_rows`, `n_columns`; claus `dataset_key`, `differences_key`, `commit_time_key`, `version_kind_key`, `version_order_key` |
-| `fact_dataset` | un dataset de la mostra | `num_tags`, `num_branches`, `num_commits`, `num_tabular_commits`, `num_versions_found` (les de la Fase 0, abans del límit), `n_versions` (les comparades), mida i fitxers inicials i finals, columnes i files inicials (les de les versions, només dels elegibles); claus `dataset_key`, `owner_key`, `creation_time_key`, `eligibility_key`, `license_key`, `downloads_band_key` |
+| `fact_version` | una versió d'un dataset elegible | `conception_days` (des de l'anterior), `lifespan_days` (fins a la següent), `metadata_size_bytes`, `data_size_bytes`, `n_metadata_files`, `n_data_files`, `session_commit_count`, `n_rows`, `n_columns`; claus `dataset_key`, `run_key`, `differences_key`, `commit_time_key`, `version_kind_key`, `version_position_key` |
+| `fact_dataset` | un dataset de la mostra | `num_tags`, `num_branches`, `num_commits`, `num_tabular_commits`, `num_versions_found` (les de la Fase 0, abans del límit), `n_versions` (les comparades), mida i fitxers inicials i finals, columnes i files inicials (les de les versions, només dels elegibles); claus `owner_key`, `creation_time_key`, `eligibility_key`, `license_key`, `dataset_profile_key`, `run_key`. `dataset_key` identifica la fila i és la mateixa clau que `dim_dataset` |
 
 | Dimensió | Què és |
 |---|---|
-| `dim_dataset` | Tota la mostra: autor, creació, elegibilitat (`Si`, `Restringit`, `NoElegible`), criteri, on s'atura a la Fase 0 (`exclusion_reason`: `eligible`, el filtre, `restricted` o `error`), llicència, descàrregues i els intervals k-means (descàrregues, mida, files i columnes inicials, versions, commits tabulars). `run_id` i `snapshot_date`: l'execució d'on surt el dataset i el seu dia, el de `downloads`. |
-| `dim_differences` | *Junk dimension*: les diferències d'una versió amb l'anterior. Una fila per combinació de codis (`C221+C421`) més `first_version`, `no_changes` i `not_compared`, amb un indicador per nivell de la taxonomia: perspectiva (`has_c2`), grup (`has_c22`) i codi (`has_c221`). |
+| `dim_dataset` | Estrella de les versions. Tota la mostra: autor, creació, elegibilitat (`Si`, `Restringit`, `NoElegible`), criteri, on s'atura a la Fase 0 (`exclusion_reason`: `eligible`, el filtre, `restricted` o `error`), llicència, descàrregues, comptadors de la Fase 0 i els intervals k-means (descàrregues, mida, files i columnes inicials, versions, commits tabulars). |
+| `dim_differences` | *Junk dimension*: les diferències d'una versió amb l'anterior. Una fila per combinació de codis (`C221+C421`), estat de la comparació (`comparison_status`) i origen dels codis (`code_origins`: `Joan`, `MLEvol` o `Joan, MLEvol`), més `first_version`, `no_changes` i `not_compared`. Té les dimensions i les categories de nivell 1 que hi surten, en text, i un indicador per dimensió de la taxonomia v0.1 (`has_schema`) i per categoria de nivell 1, 2 i 3 (`has_c200`, `has_c220`, `has_c221`). |
 | `dim_time` | Hores amb alguna versió o creació: hora, dia, mes, trimestre i any. Rols: el commit i la creació. |
-| `dim_version_kind`, `dim_version_order` | `tag`/`commit`; `First`/`Intermediate`/`Last`. |
-| `dim_owner`, `dim_eligibility`, `dim_license`, `dim_downloads_band` | Les dimensions de l'estrella dels datasets. |
-| `dim_kind_of_change` | Els 22 codis (els 15 del motor i els 7 de MLEvol), amb el nom i els nivells (seed `warehouse/seeds/taxonomy.csv`). |
+| `dim_run` | L'execució d'on surt la fila (`run_<id>`), el seu dia, el de `downloads`, i qui la va fer (`origin`: `Joan` o `MLEvol`). És de les dues estrelles. |
+| `dim_version_kind`, `dim_version_position` | `tag`/`commit`; `First`/`Intermediate`/`Last`. |
+| `dim_dataset_profile` | Estrella dels datasets. *Junk dimension* amb els sis intervals k-means, una fila per combinació. Les descàrregues en tenen a tota la mostra; la resta, només els elegibles. |
+| `dim_eligibility` | Estrella dels datasets. Tres nivells: elegibilitat, criteri (`A`, `B`) i on s'atura a la Fase 0. |
+| `dim_owner`, `dim_license` | Estrella dels datasets. `dim_license` té una fila per combinació de llicències declarada i la llista (`licenses`): un dataset en pot tenir més d'una. |
+| `dim_kind_of_change` | Els 22 codis (els 15 del motor i els 7 de MLEvol), amb el nom i la jerarquia de la taxonomia v0.1: dimensió i categories de nivell 1, 2 i 3, amb el codi i el nom (seed `warehouse/seeds/taxonomy.csv`, `docs/taxonomy.md`). No és dimensió de cap fet: és la llista de codis de `dim_differences`. |
 
+- **Fora de les estrelles:** `mart_version_detail` té, per a cada versió, el
+  dataset, el commit, l'etiqueta, el número (1, 2...) i la data exacta.
+  Els fa servir l'Explorer i els marts que lliguen una versió amb
+  `change_classification.csv`.
 - **Gold, marts:** una taula per pregunta (`mart_funnel`, amb una fila per pas de l'embut: mostra,
   classificats, els cinc filtres de la secció 7.2 i elegibles; `mart_change_units`,
   `mart_code_frequency`, `mart_change_share`, `mart_changes_by_quarter`,
@@ -1052,15 +1071,35 @@ els valors dels filtres com a paràmetres.
 
 | Pàgina | Què hi ha |
 |---|---|
-| Home | Les xifres clau: mostra, elegibles, versions, comparacions i canvis, i les dades per descarregar. |
-| Versions | L'estrella de les versions (`fact_version`): un filtre per dimensió, gràfics en el temps (data del commit), barres per qualsevol atribut i la taula de fets. |
-| Datasets | L'estrella dels datasets (`fact_dataset`), igual, amb la data de creació. El filtre d'elegibilitat té també el motiu pel qual no és elegible (*Why not eligible*), i hi ha les mesures *Commits* i *Versions found*. |
-| Explorer | Cerca paginada d'un dataset (`?dataset=` a l'adreça): versions, comparacions, codis i, si n'hi ha, d'on surten els codis de metadades. D'un dataset no elegible, el filtre on s'ha aturat. |
+| Home | Les xifres clau: mostra, elegibles, versions, comparacions amb canvis i les dades per descarregar. Cada xifra porta a una pàgina; *See versions with changes* obre Versions amb *Result: Changed* i *Pair-wise comparison: Made*, que dona el mateix nombre que la xifra. |
+| Datasets | L'estrella dels datasets (`fact_dataset`): un filtre per dimensió, un resum (*Summary*), gràfics en el temps (data de creació) i un *roll-up* per qualsevol atribut. L'elegibilitat és una jerarquia: elegibilitat, i a sota el criteri o el filtre on s'ha aturat (*Why not eligible*). *Profile* té els sis intervals k-means. |
+| Versions | L'estrella de les versions (`fact_version`), igual, amb la data del commit. *Differences* té el resultat, si s'ha fet la comparació, i la dimensió i les categories de nivell 1, 2 i 3 de la taxonomia v0.1. |
+| Explorer | Cerca paginada d'un dataset (`?dataset=` a l'adreça), ordenada per canvis, versions, descàrregues o nom, en els dos sentits, de 10 a 100 per pàgina: versions, comparacions entre parells de versions, codis i, si n'hi ha, d'on surten els codis de metadades. D'un dataset no elegible, el filtre on s'ha aturat. |
 
 Versions i Datasets es construeixen a partir d'un model de cada estrella
 (`ui/star.py`: dimensions, atributs i mesures, amb mitjanes per a les mesures
 grans i sumes per a les additives). Els atributs d'un filtre es combinen amb
-AND.
+AND. Altres regles (decisió T-65):
+- **Jerarquies.** Un atribut pot tenir pare (`Attribute.parent`). Si s'hi ha
+  triat algun valor, el fill només ofereix els que hi van a sota, i se'n
+  treuen els que ja no hi van:
+  - any → trimestre → mes (el trimestre i el mes són genèrics: 4 i 12
+    valors);
+  - elegibilitat → criteri i motiu;
+  - dimensió → categoria de nivell 1 → 2 → 3, segons la taxonomia
+    (`dim_kind_of_change`).
+- **Files sense valor.** Un atribut té un valor més per a les files que no
+  en tenen (el membre `Unknown`, o "None" si una versió no té codis). Així,
+  triar tots els valors dona sempre el total.
+- **Llicències.** Són una llista: un dataset compta a cada una de les
+  seves, i no són disjuntes.
+- **Intervals k-means.** Cada valor diu el mínim i el màxim de la mesura de
+  què surt, calculats del magatzem, i el "?" explica com es fan.
+- **Mesures.** El "?" de cada xifra en dona la definició, i el mínim, la
+  mediana i el màxim per fila.
+- **Gràfics.** Els temporals diuen l'any, i tots tenen l'opció d'escala
+  logarítmica. El *roll-up* dibuixa els 15 grups més grans, però la taula
+  els té tots.
 
 ```bash
 streamlit run ui/app.py                          # el magatzem compartit
@@ -1068,12 +1107,14 @@ WAREHOUSE_PATH=web/data/hf_star_schema.duckdb streamlit run ui/app.py
 ```
 
 **Publicació.** `src/export_star.py` copia les taules gold (`dim_*`,
-`fact_*`, `mart_*`) a `web/data/hf_star_schema.duckdb` (10 MB, a git) i a
-`hf_star_schema_csv.zip`, un CSV per taula. Vercel executa
+`fact_*`, `mart_*`) a `web/data/hf_star_schema.duckdb` (20 MB, a git) i a
+`hf_star_schema_csv.zip`, amb dos CSV desnormalitzats, un per estrella:
+`versions.csv` i `datasets.csv`, amb el fet i tots els atributs de les seves
+dimensions, sense claus subrogades. Vercel executa
 `node web/build.mjs`, que copia `web/` i els fitxers de `ui/` a `dist/`.
 `web/index.html` hi carrega stlite (Streamlit sobre Pyodide), que executa
 `ui/app.py` al navegador amb aquest DuckDB: no hi ha cap servidor. Les
-adreces de les pàgines (`/versions`, `/datasets`, `/explorer`) tornen
+adreces de les pàgines (`/datasets`, `/versions`, `/explorer`) tornen
 `index.html` (`vercel.json`). La primera càrrega triga entre 15 i 30 s.
 Vercel publica la branca `main`, i cada branca amb push té la seva pàgina de
 prova (*preview*).
@@ -1081,6 +1122,10 @@ prova (*preview*).
 Per publicar dades noves: `build_warehouse.py --run-dir` (una execució) o
 `--metadata-dir` (els codis de MLEvol), `export_star.py`, i fer commit de
 `web/data/`. La pàgina ensenya tot el que hi ha carregat, no només l'últim.
+Una execució que no és del Joan s'ha d'afegir abans a la seed `run_origins`.
+Les dues estrelles tenen el filtre *Origin* (qui va fer l'execució i, a les
+versions, qui va fer els codis), i la taula de canvis de l'Explorer diu
+l'origen de cada codi.
 
 ---
 

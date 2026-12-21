@@ -9,7 +9,10 @@ with versions as (
 ),
 
 facts as (
-    select dataset_id, commit_sha from {{ ref('fact_version') }}
+    select details.dataset_id, details.commit_sha
+    from {{ ref('fact_version') }} as versions
+    inner join {{ ref('mart_version_detail') }} as details
+        on details.version_key = versions.version_key
 )
 
 select 'versió' as grain, * from (select * from versions except select * from facts)
@@ -20,5 +23,8 @@ select 'dataset', dataset_id, null
 from (
     select dataset_id from {{ ref('int_eligibility_report') }}
     except
-    select dataset_id from {{ ref('fact_dataset') }}
+    select datasets.dataset_id
+    from {{ ref('fact_dataset') }} as facts
+    inner join {{ ref('dim_dataset') }} as datasets
+        on datasets.dataset_key = facts.dataset_key
 )

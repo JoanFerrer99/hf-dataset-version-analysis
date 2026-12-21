@@ -1,0 +1,23 @@
+{
+  "timestamp": "2026-12-17T19:38:23.312206",
+  "sampling_method": "same_sample_as_run_913",
+  "sample_size": 5000,
+  "population_scanned": 1171190,
+  "eligible_Criteri_A": 16,
+  "eligible_Criteri_B": 356,
+  "session_gap_hours": 24.0,
+  "max_commits": 500,
+  "max_versions": 10,
+  "eligible": 372,
+  "ineligible": 4318,
+  "access_restricted": 238,
+  "errors": 72,
+  "eligible_proportion": 0.0793,
+  "eligible_proportion_of_attempts": 0.0744,
+  "estimated_eligible_in_scanned_population": 87137,
+  "attempts_per_eligible": 13.4,
+  "duration_eligibility_s": 5373.7,
+  "duration_versions_s": 5139.2,
+  "duration_classification_s": 9474.6,
+  "duration_total_s": 14613.8
+}

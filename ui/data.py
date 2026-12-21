@@ -16,12 +16,13 @@ import duckdb
 import pandas as pd
 import streamlit as st
 
-from star import Star
+from star import BAND_SOURCES, MISSING, TAXONOMY, Attribute, Star
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 DEFAULT_WAREHOUSE = os.path.join("data", "warehouse", "hf_changes.duckdb")
 HF = "https://huggingface.co/datasets/"
-TOP_GROUPS = 15  # grups que es dibuixen d'un atribut amb molts valors
+TOP_GROUPS = 15  # grups que es dibuixen d'un atribut amb molts valors (la taula els té tots)
+MAX_GROUPS = 1000  # grups que es porten a la taula
 MAX_OPTIONS = 200  # valors que es porten a un filtre
 
 
@@ -77,13 +78,17 @@ def _query(sql: str, params: list | None = None) -> pd.DataFrame:
 def run_info() -> dict:
     """
     :return: `n_runs` (de quantes execucions surten els datasets), `run_id` (la carpeta, si només n'hi ha
-        una) i `run_date` (el dia de l'última).
+        una), `run_date` (el dia de l'última) i `by_origin` (quantes n'ha fet cada origen, T-64).
     """
-    row = _query("""
-        select count(distinct run_id) as n_runs, max(run_id) as run_id, max(snapshot_date) as run_date
-        from dim_dataset
-    """).iloc[0]
-    return {"n_runs": int(row["n_runs"]), "run_id": row["run_id"], "run_date": row["run_date"]}
+    runs = _query("""
+        select r.origin, count(distinct r.run_id) as n_runs, max(r.run_id) as run_id, max(r.run_date) as run_date
+        from fact_dataset as f
+        inner join dim_run as r on r.run_key = f.run_key
+        group by r.origin
+        order by r.origin
+    """)
+    return {"n_runs": int(runs["n_runs"].sum()), "run_id": runs["run_id"].max(), "run_date": runs["run_date"].max(),
+            "by_origin": dict(zip(runs["origin"], runs["n_runs"].astype(int)))}
 
 
 def key_figures() -> dict:
@@ -118,10 +123,10 @@ def key_figures() -> dict:
 def top_codes(limit: int = 8) -> pd.DataFrame:
     """
     :param limit: quants codis.
-    :return: els codis que surten a més comparacions: `label`, `perspective` i `n_units`.
+    :return: els codis que surten a més comparacions: `label`, `dimension` i `n_units`.
     """
     return _query("""
-        select kinds.code || ' ' || kinds.name_en as label, kinds.perspective, frequency.n_units
+        select kinds.code || ' ' || kinds.name_en as label, kinds.dimension, frequency.n_units
         from mart_code_frequency as frequency
         inner join dim_kind_of_change as kinds on kinds.code = frequency.code
         where frequency.n_units > 0
@@ -144,10 +149,37 @@ def like_pattern(text: str) -> str:
     return f"%{text}%"
 
 
+def _missing(value) -> bool:
+    return isinstance(value, str) and value == MISSING
+
+
+def _clean(value):
+    """Un valor que torna DuckDB, a Python: `MISSING` si és buit, i sencer si ho és (pandas en fa `float`)."""
+    if value is None or (isinstance(value, float) and value != value) or value is pd.NA:
+        return MISSING
+    if hasattr(value, "item"):
+        value = value.item()
+    return int(value) if isinstance(value, float) and value.is_integer() else value
+
+
+def _sort_key(attribute: Attribute):
+    """L'ordre dels valors d'un atribut: el seu, o el natural; el de les files sense valor, l'últim."""
+    position = {v: i for i, v in enumerate(attribute.order)}
+    return lambda v: (_missing(v), position.get(v, len(position)), "" if _missing(v) else v)
+
+
+def _grouped(attribute: Attribute) -> str:
+    """L'expressió amb què s'agrupa: per a una llista, una fila per valor, i una de buida si no en té cap."""
+    key = attribute.key
+    if attribute.kind == "list":
+        return f"unnest(case when len(coalesce({key}, [])) = 0 then [null] else {key} end)"
+    return key
+
+
 def star_conditions(star: Star, selection: dict) -> tuple[str, list]:
     """
     La condició dels filtres d'una estrella: un valor o un altre dins de cada
-    atribut, i `and` entre atributs.
+    atribut, i `and` entre atributs. `MISSING` són les files sense valor.
 
     :param star: l'estrella.
     :param selection: clau de l'atribut -> valors triats (o el text que es cerca).
@@ -162,30 +194,78 @@ def star_conditions(star: Star, selection: dict) -> tuple[str, list]:
             clauses.append(f"{key} ilike ? escape '!'")
             params.append(like_pattern(chosen))
             continue
-        marks = ", ".join("?" * len(chosen))
-        clauses.append(f"list_has_any({key}, [{marks}])" if attribute.kind == "list" else f"{key} in ({marks})")
-        params += list(chosen)
+        values = [v for v in chosen if not _missing(v)]
+        parts = []
+        if values:
+            marks = ", ".join("?" * len(values))
+            parts.append(f"list_has_any({key}, [{marks}])" if attribute.kind == "list" else f"{key} in ({marks})")
+            params += values
+        if len(values) < len(chosen):
+            parts.append(f"len(coalesce({key}, [])) = 0" if attribute.kind == "list" else f"{key} is null")
+        clauses.append(parts[0] if len(parts) == 1 else "(" + " or ".join(parts) + ")")
     return (" and ".join(clauses) or "true"), params
 
 
-def star_options(star: Star, key: str) -> list:
+def _taxonomy_children(key: str, ancestor: str, chosen: tuple) -> set:
+    """
+    :return: els valors d'un nivell de la taxonomia que són a sota dels triats en un de superior (i
+        `MISSING`, si s'hi han triat les files sense codis).
+    """
+    values = [v for v in chosen if not _missing(v)]
+    found = set()
+    if values:
+        found = set(_query(f"""
+            select distinct {TAXONOMY[key]} as value
+            from dim_kind_of_change
+            where {TAXONOMY[ancestor]} in ({", ".join("?" * len(values))})
+        """, values)["value"])
+    return found | ({MISSING} if len(values) < len(chosen) else set())
+
+
+def star_options(star: Star, key: str, selection: dict | None = None) -> list:
     """
     :param star: l'estrella.
     :param key: un atribut que no sigui de text.
-    :return: els valors que té, en l'ordre de l'atribut (o, si no en té, natural).
+    :param selection: els filtres triats. Si n'hi ha en un atribut de sobre a la jerarquia (`Attribute.parent`),
+        només es donen els valors que hi van a sota.
+    :return: els valors que té, en l'ordre de l'atribut (o, si no en té, natural), i `MISSING` al final si hi ha
+        files sense valor.
     """
     attribute = star.attributes[key]
-    column = f"unnest({key})" if attribute.kind == "list" else key
-    values = _query(f"""
-        select value from (select {column} as value from ({star.rows}))
-        where value is not null
+    within = {a: selection[a] for a in star.ancestors(key) if selection and selection.get(a)}
+    allowed = None
+    if attribute.kind == "list" and key in TAXONOMY:
+        nearest = next(iter(within), None)
+        if nearest in TAXONOMY:
+            allowed = _taxonomy_children(key, nearest, within[nearest])
+        within = {}
+    where, params = star_conditions(star, within)
+    found = [_clean(v) for v in _query(f"""
+        select value from (select {_grouped(attribute)} as value from ({star.rows}) where {where})
         group by value
-        order by count(*) desc, value
+        order by count(*) desc, value nulls last
         limit {MAX_OPTIONS}
-    """)["value"].tolist()
-    if attribute.order:
-        return [v for v in attribute.order if v in values]
-    return values if key == "license" else sorted(values)
+    """, params)["value"]]
+    if allowed is not None:
+        found = [v for v in found if v in allowed]
+    if key == "license":
+        return found
+    return sorted(found, key=_sort_key(attribute))
+
+
+def band_ranges() -> dict[str, dict]:
+    """
+    :return: per a cada interval k-means (`BAND_SOURCES`), el mínim i el màxim de la mesura de què surt a
+        cada valor (p.e. `{"downloads_band": {"Few": (0, 12), ...}}`).
+    """
+    parts = [f"""select '{band}' as band, d.{band} as value, min({measure}) as low, max({measure}) as high
+                 from fact_dataset as f inner join dim_dataset as d on d.dataset_key = f.dataset_key
+                 where d.{band} is not null group by d.{band}"""
+             for band, (measure, *_) in BAND_SOURCES.items()]
+    ranges = {band: {} for band in BAND_SOURCES}
+    for row in _query(" union all ".join(parts)).itertuples():
+        ranges[row.band][row.value] = (row.low, row.high)
+    return ranges
 
 
 def star_count(star: Star, selection: dict) -> int:
@@ -204,14 +284,17 @@ def star_measures(star: Star, selection: dict) -> dict[str, dict]:
 
     :param star: l'estrella.
     :param selection: els filtres.
-    :return: clau de la mesura -> `value` (suma o mitjana), `median` i `n` (files que en tenen valor).
+    :return: clau de la mesura -> `value` (suma o mitjana), `median`, `min`, `max` i `n` (files que en tenen
+        valor).
     """
     where, params = star_conditions(star, selection)
+    parts = ("value", "median", "min", "max", "n")
     columns = ",\n            ".join(
-        f"{m.agg}({m.key}) as {m.key}__value, median({m.key}) as {m.key}__median, count({m.key}) as {m.key}__n"
+        f"{m.agg}({m.key}) as {m.key}__value, median({m.key}) as {m.key}__median, min({m.key}) as {m.key}__min, "
+        f"max({m.key}) as {m.key}__max, count({m.key}) as {m.key}__n"
         for m in star.measures)
     row = _query(f"select {columns} from ({star.rows}) where {where}", params).iloc[0]
-    return {m.key: {part: row[f"{m.key}__{part}"] for part in ("value", "median", "n")} for m in star.measures}
+    return {m.key: {part: row[f"{m.key}__{part}"] for part in parts} for m in star.measures}
 
 
 def star_groups(star: Star, selection: dict, key: str) -> pd.DataFrame:
@@ -222,28 +305,27 @@ def star_groups(star: Star, selection: dict, key: str) -> pd.DataFrame:
     :param star: l'estrella.
     :param selection: els filtres.
     :param key: l'atribut.
-    :return: `value` (buit si no se sap), `n_rows_in_group` i una columna per mesura; com a molt
-        `TOP_GROUPS` grups, els que tenen més files.
+    :return: `value` (`MISSING` per a les files sense valor), `n_rows_in_group` i una columna per mesura; com a
+        molt `MAX_GROUPS` grups, els que tenen més files, en l'ordre de l'atribut.
     """
     where, params = star_conditions(star, selection)
     attribute = star.attributes[key]
-    value = f"unnest({key})" if attribute.kind == "list" else key
     columns = ", ".join(f"{m.agg}({m.key}) as {m.key}" for m in star.measures)
     df = _query(f"""
         with grouped as (
-            select *, {value} as group_value from ({star.rows}) where {where}
+            select *, {_grouped(attribute)} as group_value from ({star.rows}) where {where}
         )
         select group_value as value, count(*) as n_rows_in_group, {columns}
         from grouped
-        where group_value is not null
         group by group_value
-        order by n_rows_in_group desc, value
-        limit {TOP_GROUPS}
+        order by n_rows_in_group desc, value nulls last
+        limit {MAX_GROUPS}
     """, params)
+    df["value"] = [_clean(v) for v in df["value"]]
     if attribute.kind == "text" or key == "license":
         return df
-    order = {v: i for i, v in enumerate(attribute.order)} if attribute.order else None
-    return df.sort_values("value", key=lambda v: v.map(order) if order else v).reset_index(drop=True)
+    order = _sort_key(attribute)
+    return df.iloc[sorted(range(len(df)), key=lambda i: order(df["value"].iloc[i]))].reset_index(drop=True)
 
 
 def star_points(star: Star, selection: dict, date: str, measure: str) -> pd.DataFrame:
@@ -256,7 +338,7 @@ def star_points(star: Star, selection: dict, date: str, measure: str) -> pd.Data
     """
     where, params = star_conditions(star, selection)
     return _query(f"""
-        select dataset_id, {date} as date, {measure} as value, {star.color} as color
+        select dataset_id, {date} as date, {measure} as value, coalesce({star.color}, '{MISSING}') as color
         from ({star.rows})
         where {where} and {date} is not null and {measure} is not null
         order by dataset_id, date
@@ -290,8 +372,10 @@ def star_by_quarter(star: Star, selection: dict, date: str) -> pd.DataFrame:
 # Explorador: cerca paginada al magatzem i tot el que se sap d'un dataset
 # ---------------------------------------------------------------------------
 
-SORTS = {"Most changes": "n_changes desc nulls last", "Most versions": "n_versions desc nulls last",
-         "Most downloads": "downloads desc nulls last", "Name": "dataset_id"}
+# Com es pot ordenar la cerca: columna i sentit per defecte (de més a menys, i el nom de la A a la Z).
+SORTS = {"Changes": ("p.n_changes", "desc"), "Versions": ("p.n_versions", "desc"), "Downloads": ("d.downloads", "desc"),
+         "Name": ("d.dataset_id", "asc")}
+PAGE_SIZES = (10, 20, 50, 100)
 
 
 @dataclass(frozen=True)
@@ -307,8 +391,8 @@ class Page:
     total: int
 
 
-def search_datasets(text: str = "", only_eligible: bool = True, sort: str = "Most changes", page: int = 1,
-                    page_size: int = 10) -> Page:
+def search_datasets(text: str = "", only_eligible: bool = True, sort: str = "Changes", page: int = 1,
+                    page_size: int = 10, reverse: bool = False) -> Page:
     """
     Cerca datasets pel nom. El magatzem filtra, ordena i pagina: la interfície
     només rep una pàgina, i no depèn de quants datasets hi hagi.
@@ -318,6 +402,7 @@ def search_datasets(text: str = "", only_eligible: bool = True, sort: str = "Mos
     :param sort: una clau de `SORTS`.
     :param page: pàgina, des d'1.
     :param page_size: files per pàgina.
+    :param reverse: l'ordre al revés (els que no tenen valor, sempre al final).
     :return: la pàgina.
     """
     clauses, params = ["true"], []
@@ -327,14 +412,18 @@ def search_datasets(text: str = "", only_eligible: bool = True, sort: str = "Mos
     if only_eligible:
         clauses.append("d.is_eligible")
     where = " and ".join(clauses)
-    total = int(_query(f"select count(*) as n from dim_dataset as d where {where}", params)["n"].iloc[0])
+    column, direction = SORTS[sort]
+    if reverse:
+        direction = "asc" if direction == "desc" else "desc"
+    datasets = "fact_dataset as f inner join dim_dataset as d on d.dataset_key = f.dataset_key"
+    total = int(_query(f"select count(*) as n from {datasets} where {where}", params)["n"].iloc[0])
     rows = _query(f"""
         select d.dataset_id, d.eligibility, d.eligibility_criterion, d.downloads, p.n_versions, p.n_units,
                p.n_compared_units, p.n_changes, p.codes
-        from dim_dataset as d
+        from {datasets}
         left join mart_dataset_profile as p on p.dataset_id = d.dataset_id
         where {where}
-        order by {SORTS[sort]}, d.dataset_id
+        order by {column} {direction} nulls last, d.dataset_id
         limit ? offset ?
     """, params + [page_size, (max(page, 1) - 1) * page_size])
     return Page(rows, total)
@@ -347,11 +436,12 @@ def dataset_detail(dataset_id: str) -> dict | None:
         `None` si no és a la mostra.
     """
     df = _query("""
-        select d.* exclude (dataset_key), f.initial_size_bytes, f.final_size_bytes, f.initial_n_files,
-               f.final_n_files, f.initial_n_rows, f.initial_n_columns, p.n_versions, p.n_units,
+        select d.* exclude (dataset_key), r.run_id, r.run_date, r.origin, f.initial_size_bytes, f.final_size_bytes,
+               f.initial_n_files, f.final_n_files, f.initial_n_rows, f.initial_n_columns, p.n_versions, p.n_units,
                p.n_compared_units, p.n_units_with_change, p.n_changes, p.codes
         from dim_dataset as d
         inner join fact_dataset as f on f.dataset_key = d.dataset_key
+        inner join dim_run as r on r.run_key = f.run_key
         left join mart_dataset_profile as p on p.dataset_id = d.dataset_id
         where d.dataset_id = ?
     """, [dataset_id])
@@ -364,16 +454,17 @@ def dataset_versions(dataset_id: str) -> pd.DataFrame:
     :return: les seves versions (`fact_version`), amb l'enllaç al commit.
     """
     return _query(f"""
-        select v.version_label, k.version_kind, o.version_position, v.commit_date, x.differences, v.lifespan_days,
+        select i.version_label, k.version_kind, o.version_position, i.commit_date, x.differences, v.lifespan_days,
                v.conception_days, v.n_rows, v.n_columns, v.data_size_bytes, v.metadata_size_bytes, v.n_data_files,
                v.n_metadata_files, v.session_commit_count,
-               '{HF}' || v.dataset_id || '/commit/' || v.commit_sha as commit_url
+               '{HF}' || i.dataset_id || '/commit/' || i.commit_sha as commit_url
         from fact_version as v
+        inner join mart_version_detail as i on i.version_key = v.version_key
         inner join dim_version_kind as k on k.version_kind_key = v.version_kind_key
-        inner join dim_version_order as o on o.version_order_key = v.version_order_key
+        inner join dim_version_position as o on o.version_position_key = v.version_position_key
         inner join dim_differences as x on x.differences_key = v.differences_key
-        where v.dataset_id = ?
-        order by v.version_order
+        where i.dataset_id = ?
+        order by i.version_order
     """, [dataset_id])
 
 
@@ -418,8 +509,9 @@ def dataset_comparisons(dataset_id: str) -> pd.DataFrame:
 def dataset_changes(dataset_id: str) -> pd.DataFrame:
     """
     :param dataset_id: el dataset.
-    :return: cada codi detectat, amb la versió on surt (`version_label`), el nom, la perspectiva i, si és de
-        metadades, d'on surt (`evidence`, T-48; buit per als del motor).
+    :return: cada codi detectat, amb la versió on surt (`version_label`), la dimensió, el nom, qui va fer la
+        carpeta d'on surt (`origin`, T-64) i, si és de metadades, d'on surt (`evidence`, T-48; buit per als del
+        motor).
     """
     return _query("""
         with evidence as (
@@ -428,9 +520,9 @@ def dataset_changes(dataset_id: str) -> pd.DataFrame:
             where counts and dataset_id = ?
             group by dataset_id, version_to, code
         )
-        select v.version_label, c.code, kinds.name_en, kinds.perspective, e.evidence
+        select v.version_label, kinds.dimension, c.code, kinds.name_en, c.origin, e.evidence
         from mart_version_codes as c
-        inner join fact_version as v on v.version_key = c.version_key
+        inner join mart_version_detail as v on v.version_key = c.version_key
         inner join dim_kind_of_change as kinds on kinds.code = c.code
         left join evidence as e on e.dataset_id = c.dataset_id and e.version_to = v.commit_sha and e.code = c.code
         where c.dataset_id = ?
@@ -448,6 +540,6 @@ def dataset_evidence(dataset_id: str) -> pd.DataFrame:
         select e.label_to, e.code, e.element, e.description, e.evidence, e.file, e.counts, e.interest
         from mart_change_evidence as e
         where e.dataset_id = ?
-        order by (select min(v.version_order) from fact_version as v
+        order by (select min(v.version_order) from mart_version_detail as v
                   where v.dataset_id = e.dataset_id and v.commit_sha = e.version_to), e.code, e.element
     """, [dataset_id])

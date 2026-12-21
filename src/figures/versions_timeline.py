@@ -1,7 +1,7 @@
 """
 Figura: les versions de cada dataset elegible al llarg del temps.
 Pregunta: quantes versions té cada dataset elegible, i quan es van publicar?
-Mart: fact_version (amb dim_version_kind), de l'estrella de les versions.
+Mart: fact_version (amb dim_version_kind i mart_version_detail), de l'estrella de les versions.
 """
 
 import matplotlib.pyplot as plt
@@ -21,12 +21,14 @@ def draw(con) -> plt.Figure:
     :param con: connexió al magatzem.
     """
     df = common.query(con, """
-        select v.dataset_id, k.version_kind as version_source, v.commit_date
+        select i.dataset_id, k.version_kind as version_source, i.commit_date
         from fact_version as v
+        inner join mart_version_detail as i
+            on i.version_key = v.version_key
         inner join dim_version_kind as k
             on k.version_kind_key = v.version_kind_key
-        where v.commit_date is not null
-        order by v.dataset_id, v.commit_date
+        where i.commit_date is not null
+        order by i.dataset_id, i.commit_date
     """)
     datasets = sorted(df["dataset_id"].unique(), reverse=True)
     rows = {dataset: i for i, dataset in enumerate(datasets)}

@@ -4,5 +4,5 @@
   "installCommand": "",
   "buildCommand": "node web/build.mjs",
   "outputDirectory": "dist",
-  "rewrites": [{ "source": "/(versions|datasets|explorer)", "destination": "/index.html" }]
+  "rewrites": [{ "source": "/(datasets|versions|explorer)", "destination": "/index.html" }]
 }

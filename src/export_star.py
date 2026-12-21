@@ -8,7 +8,7 @@ La pàgina publicada (`web/`) llegeix aquest DuckDB, i tots dos es poden descarr
 
 Output:
   web/data/hf_star_schema.duckdb
-  web/data/hf_star_schema_csv.zip: un CSV per taula
+  web/data/hf_star_schema_csv.zip: dos CSV desnormalitzats, un per estrella (versions.csv i datasets.csv)
 """
 
 import argparse
@@ -29,6 +29,51 @@ OUT_DIR = os.path.join(bw.REPO_ROOT, "web", "data")
 NAME = "hf_star_schema"
 GOLD_PREFIXES = ("dim_", "fact_", "mart_")
 ZIP_DATE = (1980, 1, 1, 0, 0, 0)  # sempre la mateixa: les mateixes dades donen el mateix fitxer
+
+# Els CSV que es publiquen: un per estrella, amb el fet i tots els atributs de les seves dimensions en una sola
+# taula (desnormalitzada), per obrir-los amb un full de càlcul. Les claus subrogades no hi són.
+FLAT_CSV = {
+    "versions": """
+        select
+            i.dataset_id, i.version_label, i.version_order, i.commit_sha, i.commit_date,
+            k.version_kind, o.version_position,
+            x.differences_status, x.comparison_status, x.differences, x.dimensions, x.level_1_categories,
+            x.code_origins,
+            r.run_id, r.run_date, r.origin as run_origin,
+            d.owner, d.created_at, d.license, d.eligibility_criterion, d.downloads, d.downloads_band,
+            d.initial_size_band, d.initial_rows_band, d.initial_columns_band, d.n_versions_band,
+            d.n_tabular_commits_band,
+            v.conception_days, v.lifespan_days, v.n_metadata_files, v.metadata_size_bytes, v.n_data_files,
+            v.data_size_bytes, v.session_commit_count, v.n_rows, v.n_columns
+        from source.fact_version as v
+        inner join source.mart_version_detail as i on i.version_key = v.version_key
+        inner join source.dim_dataset as d on d.dataset_key = v.dataset_key
+        inner join source.dim_run as r on r.run_key = v.run_key
+        inner join source.dim_differences as x on x.differences_key = v.differences_key
+        inner join source.dim_version_kind as k on k.version_kind_key = v.version_kind_key
+        inner join source.dim_version_position as o on o.version_position_key = v.version_position_key
+        order by i.dataset_id, i.version_order
+    """,
+    "datasets": """
+        select
+            d.dataset_id, w.owner, t.hour_start as created_at, e.eligibility, e.eligibility_criterion,
+            e.exclusion_reason, l.license, l.n_licenses, d.downloads, p.downloads_band, p.initial_size_band,
+            p.initial_rows_band, p.initial_columns_band, p.n_versions_band, p.n_tabular_commits_band,
+            r.run_id, r.run_date, r.origin as run_origin,
+            f.num_tags, f.num_branches, f.num_commits, f.num_tabular_commits, f.num_versions_found, f.n_versions,
+            f.initial_n_files, f.final_n_files, f.initial_size_bytes, f.final_size_bytes, f.initial_n_rows,
+            f.initial_n_columns
+        from source.fact_dataset as f
+        inner join source.dim_dataset as d on d.dataset_key = f.dataset_key
+        inner join source.dim_owner as w on w.owner_key = f.owner_key
+        inner join source.dim_time as t on t.time_key = f.creation_time_key
+        inner join source.dim_eligibility as e on e.eligibility_key = f.eligibility_key
+        inner join source.dim_license as l on l.license_key = f.license_key
+        inner join source.dim_dataset_profile as p on p.dataset_profile_key = f.dataset_profile_key
+        inner join source.dim_run as r on r.run_key = f.run_key
+        order by d.dataset_id
+    """,
+}
 
 
 def gold_tables(connection: duckdb.DuckDBPyConnection, catalog: str) -> list[str]:
@@ -64,10 +109,11 @@ def export(warehouse: str = WAREHOUSE, out_dir: str = OUT_DIR) -> list[str]:
             tables = gold_tables(connection, "source")
             for table in tables:
                 connection.execute(f"create table target.{table} as from source.{table}")
-                csv = os.path.join(folder, f"{table}.csv")
-                connection.execute(f"copy target.{table} to '{csv}' (header)")
+            for name, sql in FLAT_CSV.items():
+                csv = os.path.join(folder, f"{name}.csv")
+                connection.execute(f"copy ({sql}) to '{csv}' (header)")
                 with open(csv, "rb") as f:
-                    archive.writestr(zipfile.ZipInfo(f"{table}.csv", ZIP_DATE), f.read(), zipfile.ZIP_DEFLATED)
+                    archive.writestr(zipfile.ZipInfo(f"{name}.csv", ZIP_DATE), f.read(), zipfile.ZIP_DEFLATED)
             connection.execute("detach target")
         os.replace(new, path)
         os.replace(os.path.join(folder, "new.zip"), os.path.join(out_dir, f"{NAME}_csv.zip"))

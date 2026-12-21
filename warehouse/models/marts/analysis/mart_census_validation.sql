@@ -8,7 +8,7 @@ with by_code as (
 ),
 
 kinds as (
-    select code, name, perspective
+    select code, name, dimension, level_1
     from {{ ref('dim_kind_of_change') }}
 ),
 
@@ -16,7 +16,8 @@ measured as (
     select
         by_code.code,
         kinds.name,
-        kinds.perspective,
+        kinds.dimension,
+        kinds.level_1,
         by_code.true_positives,
         by_code.false_negatives,
         by_code.false_positives,
@@ -32,7 +33,8 @@ measured as (
 select
     code,
     name,
-    perspective,
+    dimension,
+    level_1,
     true_positives,
     false_negatives,
     false_positives,

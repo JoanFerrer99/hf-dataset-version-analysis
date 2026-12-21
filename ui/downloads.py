@@ -23,7 +23,9 @@ def is_published() -> bool:
 
 def buttons() -> None:
     """Dibuixa els botons de descàrrega."""
-    st.markdown("The full star schema: the two fact tables, their dimensions and the analysis marts.")
+    st.markdown("**DuckDB file:** the full star schema (the two fact tables, their dimensions and the analysis "
+                "marts). **CSV files:** one flat table per star, `versions.csv` and `datasets.csv`, with every "
+                "attribute of its dimensions.")
     with st.container(horizontal=True):
         if is_published():
             for label, path in FILES.items():

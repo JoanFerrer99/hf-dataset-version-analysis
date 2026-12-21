@@ -90,7 +90,8 @@ def _query(warehouse, sql):
 
 
 def _dataset_runs(warehouse):
-    return dict(_query(warehouse, "select dataset_id, run_id from dim_dataset"))
+    return dict(_query(warehouse, "select d.dataset_id, r.run_id from fact_dataset as f "
+                                  "inner join dim_dataset as d using (dataset_key) inner join dim_run as r using (run_key)"))
 
 
 def _codes(warehouse, dataset_id, source):
@@ -119,7 +120,8 @@ def test_a_classified_row_beats_a_newer_error(history):
 
 def test_versions_and_comparisons_follow_the_chosen_run(history):
     _, warehouse = history
-    versions = dict(_query(warehouse, "select dataset_id, count(*) from fact_version group by dataset_id"))
+    versions = dict(_query(warehouse, "select dataset_id, count(*) from fact_version "
+                                      "inner join mart_version_detail using (version_key) group by dataset_id"))
     assert versions == {"org/tags-a": 2, "org/sessions-b": 2, "org/tags-c": 2}
     units = _query(warehouse, "select count(*) from mart_change_units where dataset_id = 'org/tags-a'")
     assert units == [(1,)]
@@ -137,12 +139,37 @@ def test_metadata_codes_are_added_to_the_codes_of_the_engine(history):
     assert engine and "C100" not in engine
     assert _codes(warehouse, "org/tags-a", "metadata") == {"C100"}
     differences = _query(warehouse, "select differences from fact_version inner join dim_differences "
-                                    "using (differences_key) where dataset_id = 'org/tags-a' and version_order = 2")
+                                    "using (differences_key) inner join mart_version_detail using (version_key) "
+                                    "where dataset_id = 'org/tags-a' and version_order = 2")
     assert differences == [("+".join(sorted(engine | {"C100"})),)]
     n_codes = _query(warehouse, "select n_codes from mart_change_units where dataset_id = 'org/tags-a'")
     assert n_codes == [(len(engine) + 1,)]
     evidence = _query(warehouse, "select dataset_id, code, evidence from mart_change_evidence")
     assert evidence == [("org/tags-a", "C100", "mit -> apache-2.0")]
+
+
+def test_each_run_and_code_says_who_made_it(history):
+    _, warehouse = history
+    assert _query(warehouse, "select distinct origin from dim_run where run_id <> 'Unknown'") == [("Joan",)]
+    origins = _query(warehouse, "select source, string_agg(distinct origin, ',') from int_change_classification "
+                                "group by source order by source")
+    assert origins == [("metadata", "MLEvol"), ("run", "Joan")]
+    mixed = _query(warehouse, "select code_origins from fact_version inner join dim_differences "
+                              "using (differences_key) inner join mart_version_detail using (version_key) "
+                              "where dataset_id = 'org/tags-a' and version_order = 2")
+    assert mixed == [("Joan, MLEvol",)]
+    assert _query(warehouse, "select origin from mart_version_codes "
+                             "where dataset_id = 'org/tags-a' and code = 'C100'") == [("MLEvol",)]
+
+
+def test_a_run_listed_in_the_seed_is_from_mlevol(tmp_path):
+    shutil.copytree(FIXTURE, tmp_path / "run_931")
+    warehouse = str(tmp_path / "hf_changes.duckdb")
+
+    bw.load_run(str(tmp_path / "run_931"), warehouse)
+
+    assert _query(warehouse, "select origin from dim_run where run_id = 'run_931'") == [("MLEvol",)]
+    assert _query(warehouse, "select distinct origin from mart_version_codes") == [("MLEvol",)]
 
 
 def test_metadata_codes_of_unknown_commits_are_not_shown(history):

@@ -1738,7 +1738,7 @@ Data: novembre 2026
 Responsable: Joan
 Estat: Fet
 
-  MOTIU: Carlos va provar l'eina amb 20 parelles de versions i, per
+  MOTIU: el col·laborador de MLEvol va provar l'eina amb 20 parelles de versions i, per
   usabilitat, proposa poder canviar el llindar que decideix si ha canviat la
   distribució d'una columna sense tocar el codi.
 
@@ -1760,7 +1760,7 @@ Data: novembre 2026
 Responsable: Joan
 Estat: Fet (la repetició de files de PDL-Bench es resol a T-44)
 
-  MOTIU: Carlos va revisar a mà l'eina (`develop`, commit cb8e4ce) amb 20
+  MOTIU: el col·laborador de MLEvol va revisar a mà l'eina (`develop`, commit cb8e4ce) amb 20
   parelles de versions i va trobar falsos positius en dues:
   - P09 (`Poindexter-Labs/PDL-Bench`, v1 → v2.0): C223 `Pz` → `TASK FILES`
     i `HM` → `task_version`, i C210. Les quatre columnes són buides a les
@@ -1782,10 +1782,10 @@ Estat: Fet (la repetició de files de PDL-Bench es resol a T-44)
 
   RESULTAT: P09 reproduït amb dades sintètiques. Abans: C223 (2) i C210.
   Ara: C222 a les 12 columnes eliminades i C221 a les 4 afegides, com diu
-  Carlos. Tests: `test_34` i `test_35` de
+  el col·laborador. Tests: `test_34` i `test_35` de
   `tests/test_diffengine_regressions.py`.
 
-  AMB LES DADES REALS (les revisions de Carlos, el motor de T-37 a T-41 i
+  AMB LES DADES REALS (les revisions del col·laborador, el motor de T-37 a T-41 i
   els valors per defecte):
   - P09: C222 a les 12 columnes de marques i C221 a les 4 noves, sense C223
     ni C210. Com que ara es compara el repositori sencer (T-37) i no només
@@ -1800,7 +1800,7 @@ Estat: Fet (la repetició de files de PDL-Bench es resol a T-44)
     PROMPT no ve de la duplicació: surt dels enunciats reescrits, i
     sortiria igual sense files repetides (comprovat amb dades sintètiques).
   - P20: C322 (`episode_index`, `renumbered`) i C421, el mateix que va
-    obtenir Carlos comparant la taula sencera; cap C410, C422 ni C520. Els
+    obtenir el col·laborador comparant la taula sencera; cap C410, C422 ni C520. Els
     fitxers de dades de les dues versions sumen 99 MB (per sota del límit
     per defecte, 500 MB). La comparació triga uns 4 minuts, amb la
     descàrrega, i fa servir 3,8 GB de memòria.
@@ -1811,7 +1811,7 @@ Data: novembre 2026
 Responsable: Joan
 Estat: Fet (revisada a T-44: l'opció diu quins formats compten, i l'ordre ja no prioritza cap format)
 
-  MOTIU: Carlos va provar l'eina amb 20 parelles de versions i, per
+  MOTIU: el col·laborador de MLEvol va provar l'eina amb 20 parelles de versions i, per
   usabilitat, proposa poder fixar per paràmetre quin format es compara quan
   un dataset en té més d'un (p.e. CSV abans que JSON, o al revés).
   `config/formats.toml` (T-36) ja ho permetia sense tocar el codi, però
@@ -1981,7 +1981,7 @@ Estat: Fet (revisa T-36, T-37 i T-42; els documents JSON, revisats a T-45)
 
   MOTIU: T-37 unia tots els fitxers del format preferit. Amb les dades
   reals, això falla de dues maneres:
-  - Un fitxer que repeteix els altres. PDL-Bench (P09 de Carlos, T-41) té
+  - Un fitxer que repeteix els altres. PDL-Bench (P09 del col·laborador, T-41) té
     un fitxer per categoria i `overall`, amb totes les preguntes: la unió
     té cada fila dues vegades o més (163 files i 60 ID a la v1). L'ID
     deixa de ser clau, les files s'aparellen pel contingut i surt C422
@@ -2278,10 +2278,10 @@ Data: desembre 2026
 Responsable: Joan
 Estat: Fet (el nom de C100 és pendent del director)
 
-  MOTIU: l'eina de MLEvol (Carlos) detecta els canvis dels fitxers que no
+  MOTIU: l'eina de MLEvol detecta els canvis dels fitxers que no
   són taules: la fitxa (README), la llicència, on es guarden les dades i en
   quin format. El motor només compara taules (C2xx-C5xx). La proposta de
-  Carlos (MLEvol/DSDifferences, `docs/propuesta_joan_interfaz`) és que els
+  MLEvol (DSDifferences, `docs/propuesta_joan_interfaz`) és que els
   seus codis arribin al magatzem pel mateix `change_classification.csv`.
 
   DECISIÓ:
@@ -2304,9 +2304,6 @@ Estat: Fet (el nom de C100 és pendent del director)
 
   ALTERNATIVES DESCARTADES: una taula de codis a part per als de MLEvol.
   Les consultes i les estrelles haurien de tenir dues fonts de codis.
-
-  RISCOS: la carpeta real de Carlos (188 parells) no és al repositori, i
-  les seves dades són d'abans de T-46 i T-47.
 
   TESTS: `tests/test_warehouse_metadata_codes.py` (un C100 en una
   comparació massa gran, l'evidència a l'Explorer) i
@@ -2937,6 +2934,188 @@ Estat: Fet
   TESTS: `tests/test_errors.py` (`TestHttpTimeout`).
 
 
+DECISIÓ T-62: les estrelles segons els comentaris del tutor (figures 9.4 i 9.5)
+Data: 21 de desembre de 2026
+Responsable: Joan
+Estat: Fet; les propostes que cal confirmar són a `docs/dubtes_correccions.md`
+
+  MOTIU: al document de seguiment, el tutor va marcar camps repetits a les
+  taules de fets. A `fact_version`, `dataset_id` ja era a `dim_dataset`;
+  `commit_date`, a `dim_time`; `version_order` semblava la posició de
+  `dim_version_order`; i `comparison_status`, el `differences_status` de
+  `dim_differences`. També dubtava de `version_label`, `run_id` i
+  `commit_sha`. A l'estrella dels datasets, `dim_dataset` repetia atributs del
+  fet, i havia de ser una dimensió brossa amb els intervals.
+
+  DECISIÓ:
+  - `fact_version` només té claus foranes i mesures:
+    - `dataset_id` i `commit_date` surten del fet, perquè ja són a les
+      dimensions;
+    - `comparison_status` passa a `dim_differences`: la clau de la dimensió
+      brossa és ara la combinació de codis i l'estat. `differences_status`
+      no el substituïa: en resumeix els 10 valors en 4 (`not_compared` pot ser
+      `too_large`, `mixed_columns`...);
+    - `run_id` va a una dimensió nova, `dim_run`, que és també la de
+      l'estrella dels datasets;
+    - `version_label`, `commit_sha` i el número de la versió (1, 2...) surten
+      de l'estrella. Van a `mart_version_detail`, que fa servir l'Explorer per
+      a l'enllaç al commit.
+  - `dim_version_order` passa a ser `dim_version_position`, perquè no es
+    confongui amb el número de la versió.
+  - Estrella dels datasets:
+    - `dim_dataset` ja no hi és;
+    - `dim_dataset_profile` és una dimensió brossa amb els sis intervals
+      k-means, una fila per combinació, i substitueix `dim_downloads_band`;
+    - el criteri i el motiu d'exclusió van a `dim_eligibility`, que té tres
+      nivells: elegibilitat, criteri i on s'atura a la Fase 0;
+    - `fact_dataset` no té `dataset_id`. Conserva `dataset_key` com a
+      identificador de la fila: és la mateixa clau que `dim_dataset`, de
+      l'altra estrella, i l'Explorer els lliga per aquí.
+  - "Falta commits?": `num_commits` ja era a `fact_dataset` des de T-54, igual
+    que `num_versions_found` (T-55). La figura era d'abans.
+  - Cap clau forana d'una taula de fets és buida. Cada dimensió té un membre
+    `Unknown`:
+    - la clau és `'-1'`, i `-1` a `dim_time`;
+    - les macros `dimension_key` i `time_key` hi porten les claus que no se
+      saben;
+    - tots els `*_key` dels fets tenen els tests `not_null` i
+      `relationships`.
+  - `dim_kind_of_change` no té membre `Unknown`: cap fet no hi apunta. És la
+    llista de codis de `dim_differences`.
+  - `dim_license` té una fila per combinació de llicències (`cc-by-4.0,mit`),
+    amb la llista a `licenses`. Un dataset en pot declarar més d'una, i el
+    filtre ha de trobar tots els que en tenen una.
+
+  ALTERNATIVA DESCARTADA: posar `commit_sha` i `version_label` en una
+  dimensió de la versió. Hauria tingut una fila per fet, i no hi afegia res.
+
+  TESTS: `warehouse/models/marts/core/_core.yml` (claus i relacions) i les
+  conciliacions de `warehouse/tests/`, que ara lliguen el fet amb
+  `mart_version_detail`.
+
+
+DECISIÓ T-65: les correccions del tutor al dashboard
+Data: 21 de desembre de 2026
+Responsable: Joan
+Estat: Fet
+
+  MOTIU: el tutor va revisar el dashboard publicat i va enviar una llista de
+  correccions per pàgina (Home, Datasets, Versions, Explorer). Moltes són de
+  noms i d'ordre, però n'hi ha quatre de fons:
+  - els filtres no segueixen les jerarquies (es podia triar el 2026 i el
+    trimestre 2022Q1);
+  - triar tots els valors d'un atribut no donava el total;
+  - les llicències tenien comes als valors;
+  - la cerca petava amb un text sense resultats amb versions.
+
+  DECISIÓ:
+  - **Jerarquies.** Un atribut del model (`ui/star.py`) pot tenir pare. El
+    fill només ofereix els valors que són a sota dels triats al pare, i en
+    treu els que ja no hi van.
+    - El trimestre i el mes són genèrics (4 i 12 valors), com proposava el
+      tutor.
+    - L'elegibilitat té a sota el criteri i el motiu.
+    - A la taxonomia, el que hi ha a sota surt de `dim_kind_of_change`, no
+      del que surt junt a les versions: una versió amb codis de dues
+      dimensions no ha de fer aparèixer categories de l'altra.
+  - **Files sense valor.** Al magatzem ja no hi ha cap clau buida (T-62),
+    però el membre `Unknown` té els atributs buits. La interfície hi afegeix
+    un valor ("Unknown", o "None" si una versió no té codis) que també es
+    pot triar i agrupar: així, triar-ho tot dona el total.
+  - **Llicències.** A l'estrella dels datasets surten de `dim_license.licenses`
+    (una llista). Un dataset compta a cada una de les seves, i el filtre
+    diu que no són disjuntes.
+  - **Intervals k-means.**
+    - Els rangs surten del magatzem: el mínim i el màxim de la mesura de
+      cada interval.
+    - La manera de calcular-los (3 clústers sobre `log1p`, sobre tota la
+      mostra o sobre els elegibles) és la de `int_dataset_bands`.
+    - L'estrella dels datasets té tots sis intervals a la dimensió
+      *Profile*, que és `dim_dataset_profile`.
+  - **Xifres.** El "?" de cada xifra en dona la definició, i el mínim, la
+    mediana i el màxim. *Versions* passa a dir-se *Versions kept*, al costat
+    de *Versions found*, i cada una explica què és.
+  - **Pair-wise comparison.** A les versions hi ha un atribut nou, *Made* o
+    *Not made*. Amb els codis de MLEvol, una versió pot tenir canvis encara
+    que no s'hagi comparat (p.e. una de massa gran). Per això
+    *Result: Changed* sol (3.281) no coincideix amb les comparacions amb
+    canvis de la pàgina d'inici (2.734). L'enllaç de la pàgina d'inici tria
+    tots dos filtres, i surt el mateix nombre.
+  - **CSV.** Dos fitxers desnormalitzats, un per estrella (`versions.csv` i
+    `datasets.csv`), sense claus subrogades. Sense comprimir fan 2,7 MB i
+    7,1 MB, i el zip passa de 8,8 a 2,1 MB.
+  - **Error de la cerca.** `value != value` no serveix amb `pd.NA`, que és
+    com torna DuckDB un enter buit. Es fa servir `pd.isna`, també a
+    `fmt.measure`.
+  - **"Totes les hores, una sola versió".** No s'ha pogut reproduir: amb les
+    dades de 17 execucions, triar les 24 hores dona les 9.294 versions. Hi
+    ha un test que ho comprova.
+  - **Noms i ordre.**
+    - Datasets va abans que Versions.
+    - "Group by" es diu "Roll-up".
+    - Les dimensions "Order" i "Kind" es diuen "Position" i "Kind of version".
+    - Les columnes i els gràfics de l'Explorer van en l'ordre que va demanar
+      el tutor.
+    - "Comparisons" es diu "Pair-wise comparisons".
+    - "Size (both versions)" es diu "Data size of the pair" i té una
+      explicació.
+
+  ALTERNATIVA DESCARTADA: posar els rangs dels intervals com a dimensió del
+  magatzem. Els rangs depenen de les dades carregades, i calcular-los a la
+  consulta evita que quedin desfasats.
+
+  TESTS: `tests/test_ui.py`:
+  - triar tots els valors dona el total;
+  - el fill només ofereix els valors de sota del pare;
+  - llicències;
+  - intervals;
+  - definicions;
+  - l'enllaç de la pàgina d'inici;
+  - totes les hores.
+
+  `tests/test_export_star.py`: els dos CSV.
+
+
+DECISIÓ T-66: les figures molt altes es desen per franges
+Data: 21 de desembre de 2026
+Responsable: Joan
+Estat: Fet
+
+  MOTIU: `fig_versions_timeline` té una fila per dataset amb versions. Amb
+  les 17 execucions (3.247 datasets) fa 4.135 × 338.076 píxels. Per desar-la,
+  `savefig` amb `bbox_inches="tight"` crea dues vegades una imatge RGBA de
+  la mida de tota la figura, més de 5 GB cada una. Al portàtil no hi cabia.
+
+  DECISIÓ: `common.save` mira la mida de la figura a 300 ppp. Si passa de
+  100 milions de píxels, la desa per franges:
+  - calcula el mateix requadre que `bbox_inches="tight"`, amb un renderer de
+    8 × 8 píxels;
+  - dibuixa franges de 20.000 files (`savefig` amb el requadre de cada
+    franja, en RGBA cru);
+  - escriu el PNG fila a fila (filtre Up i zlib), amb els 300 ppp a la
+    capçalera.
+  La imatge mai no és sencera a la memòria: la figura de les versions es
+  desa en uns 3 minuts i amb menys de 2 GB. Les altres figures es desen com
+  abans.
+
+  ALTERNATIVES DESCARTADES:
+  - Tancar aplicacions per tenir prou memòria: no escala, i a cada mostra
+    nova la figura creix.
+  - Baixar els ppp de la figura: seria l'única de la carpeta amb una altra
+    resolució, i els noms dels datasets no es llegirien.
+  - Fer una figura diferent (els 50 datasets amb més versions, o un
+    histograma): és una proposta per a la memòria
+    (`docs/dubtes_correccions.md`, 3.4), però la figura completa també ha
+    d'existir.
+
+  TESTS: `tests/test_figures.py`:
+  - una figura desada per franges és la mateixa imatge, píxel a píxel, que
+    desada de cop;
+  - només es desa per franges una figura que passa del límit.
+
+
+
+
 ================================================================================
 BLOC 4 — DECISIONS D'ABAST
 ================================================================================
@@ -3270,11 +3449,9 @@ PRÒXIMES DECISIONS PENDENTS
     i els 7 de MLEvol, amb els tres nivells (T-48).
 [ ] Nom definitiu de C100 (MLEvol l'anomena *Semantics (Internal)*) —
     pendent del director (T-48).
-[ ] Carregar la carpeta de MLEvol quan Carlos la tingui, amb
-    `build_warehouse.py --metadata-dir` (T-60). Els 188 parells que té són
-    d'execucions anteriors: els que tinguin els mateixos commits
-    s'aprofiten; per a la resta, cal passar l'eina per les parelles de
-    `comparison_status.csv` de les execucions noves.
+[x] Carregar la carpeta de MLEvol quan el col·laborador la tingui, amb
+    `build_warehouse.py --metadata-dir` (T-60). Fet amb `metadata_1`
+    (T-64): els 1.309 codis troben la seva comparació.
 [ ] Tornar a executar `validate_census_income.py` després de T-43 per
     confirmar l'efecte als C5xx (`docs/architecture.md`, secció 14.2).
 [x] Llindar de les sessions a 24 h, el del director i de MLEvol (T-53).

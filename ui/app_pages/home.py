@@ -11,7 +11,7 @@ from fmt import num, pct
 
 target = shell.figure_cards(shell.figure_cards_data(data.key_figures(), num, pct))
 if target:
-    st.switch_page(shell.page(target)["path"])
+    st.switch_page(shell.page(shell.open_target(target))["path"])
 
 codes = data.top_codes()
 if not codes.empty:

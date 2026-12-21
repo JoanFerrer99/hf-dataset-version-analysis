@@ -1,28 +1,25 @@
 -- Fet de les versions (Star_Versions). Gra: una versió d'un dataset elegible
--- (un tag, o el commit més recent d'una sessió). Les diferències respecte a la
--- versió anterior són a `dim_differences`. `commit_sha`, `version_label` i
--- `version_order` són dimensions degenerades.
+-- (un tag, o el commit més recent d'una sessió). Només claus foranes, mai buides
+-- (cada dimensió té el membre `Unknown`), i mesures. Les diferències respecte a la
+-- versió anterior i l'estat de la comparació són a `dim_differences`; el dataset, el
+-- commit, l'etiqueta i el número de la versió, fora de l'estrella, a
+-- `mart_version_detail` (T-62).
 
 select
     {{ surrogate_key(['versions.dataset_id', 'versions.commit_sha']) }} as version_key,
-    {{ surrogate_key(['versions.dataset_id']) }} as dataset_key,
-    {{ surrogate_key(['versions.differences']) }} as differences_key,
-    cast(strftime(versions.commit_date, '%Y%m%d%H') as integer) as commit_time_key,
-    {{ surrogate_key(['versions.version_kind']) }} as version_kind_key,
-    {{ surrogate_key(['versions.version_position']) }} as version_order_key,
-    versions.run_id,
-    versions.dataset_id,
-    versions.commit_sha,
-    versions.version_label,
-    versions.version_order,
-    versions.commit_date,
-    versions.comparison_status,
-    versions.lifespan_days,
+    {{ dimension_key(['versions.dataset_id']) }} as dataset_key,
+    {{ dimension_key(['versions.run_id']) }} as run_key,
+    {{ dimension_key(['versions.differences', 'versions.comparison_status', 'versions.code_origins']) }}
+        as differences_key,
+    {{ time_key('versions.commit_date') }} as commit_time_key,
+    {{ dimension_key(['versions.version_kind']) }} as version_kind_key,
+    {{ dimension_key(['versions.version_position']) }} as version_position_key,
     versions.conception_days,
-    versions.data_size_bytes,
+    versions.lifespan_days,
     versions.metadata_size_bytes,
-    versions.n_data_files,
+    versions.data_size_bytes,
     versions.n_metadata_files,
+    versions.n_data_files,
     versions.session_commit_count,
     versions.n_rows,
     versions.n_columns
