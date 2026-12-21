@@ -133,14 +133,11 @@ VERSIONS = Star(
     rows="""
         select
             v.version_key,
-            v.dataset_id,
-            v.version_label,
-            v.version_order,
-            v.commit_sha,
-            v.commit_date as commit_at,
+            d.dataset_id,
+            t.hour_start as commit_at,
             d.created_at,
             d.owner,
-            coalesce(d.license, 'Not declared') as license,
+            coalesce(d.license, 'Unknown') as license,
             d.eligibility_criterion,
             d.downloads_band,
             d.initial_size_band,
@@ -175,9 +172,9 @@ VERSIONS = Star(
         from fact_version as v
         inner join dim_dataset as d on d.dataset_key = v.dataset_key
         inner join dim_version_kind as k on k.version_kind_key = v.version_kind_key
-        inner join dim_version_order as o on o.version_order_key = v.version_order_key
+        inner join dim_version_position as o on o.version_position_key = v.version_position_key
         inner join dim_differences as x on x.differences_key = v.differences_key
-        left join dim_time as t on t.time_key = v.commit_time_key
+        inner join dim_time as t on t.time_key = v.commit_time_key
         left join (
             select
                 listed.differences_key,
@@ -244,17 +241,17 @@ DATASETS = Star(
     rows="""
         select
             f.dataset_key,
-            f.dataset_id,
-            d.created_at,
+            d.dataset_id,
+            t.hour_start as created_at,
             w.owner,
             t.year as created_year,
             t.year || ' Q' || t.quarter as created_quarter,
             t.month as created_month,
             e.eligibility,
-            d.eligibility_criterion,
-            d.exclusion_reason,
-            coalesce(l.license, 'Not declared') as license,
-            b.downloads_band,
+            e.eligibility_criterion,
+            e.exclusion_reason,
+            l.license,
+            p.downloads_band,
             f.num_tags,
             f.num_branches,
             f.num_commits,
@@ -271,9 +268,9 @@ DATASETS = Star(
         inner join dim_dataset as d on d.dataset_key = f.dataset_key
         inner join dim_owner as w on w.owner_key = f.owner_key
         inner join dim_eligibility as e on e.eligibility_key = f.eligibility_key
-        left join dim_time as t on t.time_key = f.creation_time_key
-        left join dim_license as l on l.license_key = f.license_key
-        left join dim_downloads_band as b on b.downloads_band_key = f.downloads_band_key
+        inner join dim_time as t on t.time_key = f.creation_time_key
+        inner join dim_license as l on l.license_key = f.license_key
+        inner join dim_dataset_profile as p on p.dataset_profile_key = f.dataset_profile_key
     """,
     dimensions=(
         Dimension("Author", ":material/person:", (OWNER,)),

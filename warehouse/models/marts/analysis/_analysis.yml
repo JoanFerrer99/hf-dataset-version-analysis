@@ -196,3 +196,19 @@ models:
           - not_null
       - name: counts
         description: Si el canvi compta (el seu interès comença per «sí»).
+
+  - name: mart_version_detail
+    description: >
+      Els identificadors de cada versió de fact_version, fora de l'estrella (T-62): dataset,
+      commit, etiqueta, número dins del dataset, data exacta del commit i execució. Per a
+      l'Explorer (l'enllaç al commit) i per lligar una versió amb change_classification.csv.
+    columns:
+      - name: version_key
+        description: La clau de fact_version.
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments: {to: ref('fact_version'), field: version_key}
+      - name: commit_sha
+        data_tests: [not_null]

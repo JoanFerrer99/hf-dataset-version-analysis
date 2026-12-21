@@ -1,8 +1,13 @@
 version: 2
 
+# Les dues estrelles (T-62). Cap clau forana d'una taula de fets és buida: cada
+# dimensió té el membre `Unknown` (clau '-1'; -1 a dim_time) per a les que no se saben.
+
 models:
   - name: dim_kind_of_change
-    description: Els tipus de canvi de la taxonomia (de la seed `taxonomy`). Dona els noms i els nivells.
+    description: >
+      Els tipus de canvi de la taxonomia (de la seed `taxonomy`). Dona els noms i els nivells.
+      No és una dimensió de cap fet: és la llista de codis de dim_differences.
     columns:
       - name: kind_key
         description: Clau subrogada (md5 del codi).
@@ -15,11 +20,12 @@ models:
 
   - name: dim_dataset
     description: >
-      Tota la mostra de la Fase 0. Porta l'autor, la creació, l'elegibilitat, la
-      llicència i els intervals k-means (`int_dataset_bands`).
+      Els datasets de l'estrella de les versions: tota la mostra de la Fase 0, amb l'autor, la
+      creació, l'elegibilitat, la llicència, els comptadors i els intervals k-means. fact_dataset
+      en comparteix la clau. Té el membre `Unknown`.
     columns:
       - name: dataset_key
-        description: Clau subrogada (md5 de `dataset_id`).
+        description: Clau subrogada (md5 de `dataset_id`); '-1' és el membre `Unknown`.
         data_tests: [unique, not_null]
       - name: dataset_id
         description: Dataset de Hugging Face (`propietari/nom`).
@@ -27,7 +33,9 @@ models:
       - name: eligibility
         description: "`Si`, `Restringit` (403) o `NoElegible` (també els que van fallar)."
         data_tests:
-          - not_null
+          - not_null:
+              config:
+                where: "dataset_key <> '-1'"
           - accepted_values:
               arguments:
                 values: ["Si", "Restringit", "NoElegible"]
@@ -42,11 +50,15 @@ models:
           On s'atura a la Fase 0: `eligible`, el filtre (`no_tabular_files`, `too_many_commits`,
           `one_session`, `no_tabular_commits`, `no_tabular_change`), `restricted` (403) o `error`.
         data_tests:
-          - not_null
+          - not_null:
+              config:
+                where: "dataset_key <> '-1'"
           - accepted_values:
               arguments:
                 values: ["eligible", "no_tabular_files", "too_many_commits", "one_session",
                          "no_tabular_commits", "no_tabular_change", "restricted", "error"]
+      - name: license
+        description: Les llicències que declara, ordenades i separades per comes; buit si no en declara cap.
       - name: num_commits
         description: Commits de la branca principal (només candidats; T-54).
       - name: num_versions_found
@@ -66,81 +78,120 @@ models:
           - accepted_values:
               arguments:
                 values: ["Low", "Medium", "High"]
-      - name: snapshot_date
-        description: Dia de l'execució d'on surt el dataset (el de `downloads`).
-      - name: run_id
-        description: L'execució d'on surt el dataset (`run_<id>`).
-        data_tests: [not_null]
+
+  - name: dim_dataset_profile
+    description: >
+      Dimensió brossa (junk) de l'estrella dels datasets: una fila per combinació dels intervals
+      k-means de la mostra. Les descàrregues en tenen a tota la mostra; la resta, només als
+      elegibles. Sense cap interval, el membre `Unknown`.
+    columns:
+      - name: dataset_profile_key
+        description: md5 de la combinació d'intervals; '-1' és el membre `Unknown`.
+        data_tests: [unique, not_null]
+      - name: downloads_band
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Few", "Medium", "Many"]
+      - name: initial_size_band
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Low", "Medium", "High"]
 
   - name: dim_differences
     description: >
-      Dimensió brossa (junk): les diferències d'una versió respecte a
-      l'anterior. Una fila per combinació de codis de l'execució, més
-      `first_version`, `no_changes` i `not_compared`. Indicadors per nivell:
-      `has_c2` (perspectiva), `has_c22` (grup) i `has_c221` (codi).
+      Dimensió brossa (junk): les diferències d'una versió respecte a l'anterior. Una fila per
+      combinació de codis i estat de la comparació, més `first_version`, `no_changes`,
+      `not_compared` i el membre `Unknown`. Indicadors per nivell: `has_c2` (perspectiva),
+      `has_c22` (grup) i `has_c221` (codi).
     columns:
       - name: differences_key
-        description: Clau subrogada (md5 de `differences`).
+        description: md5 de `differences` i `comparison_status`; '-1' és el membre `Unknown`.
         data_tests: [unique, not_null]
       - name: differences
         description: Els codis units amb `+` (p.e. `C221+C421`) o l'estat.
-        data_tests: [unique, not_null]
+        data_tests: [not_null]
+      - name: comparison_status
+        description: >
+          L'estat de la Fase 2 de la comparació que arriba a la versió (`ok`, `too_large`...);
+          buit a la primera versió i si la comparació no té estat.
       - name: differences_status
-        description: "`changed`, `first_version`, `no_changes` o `not_compared`."
+        description: "`changed`, `first_version`, `no_changes`, `not_compared` o `unknown`."
         data_tests:
           - not_null
           - accepted_values:
               arguments:
-                values: ["changed", "first_version", "no_changes", "not_compared"]
+                values: ["changed", "first_version", "no_changes", "not_compared", "unknown"]
 
   - name: dim_time
     description: >
-      Les hores (`time_key` AAAAMMDDHH) amb alguna versió o creació d'un
-      dataset. Rols: el commit a fact_version i la creació a fact_dataset.
+      Les hores (`time_key` AAAAMMDDHH) amb alguna versió o creació d'un dataset, i el membre
+      `Unknown` (-1). Rols: el commit a fact_version i la creació a fact_dataset.
     columns:
       - name: time_key
+        description: AAAAMMDDHH; -1 és el membre `Unknown`.
         data_tests: [unique, not_null]
+      - name: quarter
+        description: Trimestre de l'any (1 a 4).
       - name: year_quarter
         description: Any i trimestre (p.e. 2025-T1).
 
-  - name: dim_version_kind
-    description: "`tag` o `commit`."
+  - name: dim_run
+    description: L'execució d'on surt la fila (`run_<id>`) i el seu dia. Té el membre `Unknown`.
     columns:
-      - name: version_kind_key
+      - name: run_key
+        description: md5 de `run_id`; '-1' és el membre `Unknown`.
+        data_tests: [unique, not_null]
+      - name: run_id
         data_tests: [unique, not_null]
 
-  - name: dim_version_order
-    description: "`First`, `Intermediate` o `Last`."
+  - name: dim_version_kind
+    description: "`tag`, `commit` o `Unknown`."
     columns:
-      - name: version_order_key
+      - name: version_kind_key
+        description: md5 del tipus; '-1' és el membre `Unknown`.
+        data_tests: [unique, not_null]
+
+  - name: dim_version_position
+    description: "`First`, `Intermediate`, `Last` o `Unknown`."
+    columns:
+      - name: version_position_key
+        description: md5 de la posició; '-1' és el membre `Unknown`.
         data_tests: [unique, not_null]
 
   - name: dim_owner
     columns:
       - name: owner_key
+        description: md5 de l'autor; '-1' és el membre `Unknown`.
         data_tests: [unique, not_null]
 
   - name: dim_eligibility
+    description: >
+      Elegibilitat en tres nivells: `eligibility`, el criteri (`A`, `B`) i on s'atura a la Fase 0
+      (`exclusion_reason`). Una fila per combinació possible i el membre `Unknown`.
     columns:
       - name: eligibility_key
+        description: md5 dels tres nivells; '-1' és el membre `Unknown`.
         data_tests: [unique, not_null]
 
   - name: dim_license
+    description: >
+      Una fila per combinació de llicències declarada (`license`), amb la llista (`licenses`):
+      un dataset en pot tenir més d'una. El membre `Unknown`: cap de declarada o no llegida.
     columns:
       - name: license_key
+        description: md5 de la combinació; '-1' és el membre `Unknown`.
         data_tests: [unique, not_null]
-
-  - name: dim_downloads_band
-    columns:
-      - name: downloads_band_key
-        data_tests: [unique, not_null]
+      - name: licenses
+        description: Les llicències de la combinació, una per element.
 
   - name: fact_version
     description: >
-      Star_Versions. Gra: una versió d'un dataset elegible. Mesures:
-      `lifespan_days` (fins a la versió següent), `conception_days` (des de
-      l'anterior), mida i fitxers de dades i de metadades, commits de la
-      sessió, files i columnes (buides si no s'ha llegit el dataset).
+      Star_Versions. Gra: una versió d'un dataset elegible. Només claus foranes i mesures:
+      `conception_days` (des de l'anterior), `lifespan_days` (fins a la següent), mida i fitxers
+      de metadades i de dades, commits de la sessió, files i columnes (buides si no s'ha llegit
+      el dataset). Els identificadors (commit, etiqueta, número) són a mart_version_detail.
     columns:
       - name: version_key
         description: Clau subrogada (md5 de `dataset_id` i `commit_sha`).
@@ -150,14 +201,20 @@ models:
           - not_null
           - relationships:
               arguments: {to: ref('dim_dataset'), field: dataset_key}
+      - name: run_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('dim_run'), field: run_key}
       - name: differences_key
         data_tests:
           - not_null
           - relationships:
               arguments: {to: ref('dim_differences'), field: differences_key}
       - name: commit_time_key
-        description: Hora del commit; buida si no se sap.
+        description: Hora del commit; -1 si no se sap.
         data_tests:
+          - not_null
           - relationships:
               arguments: {to: ref('dim_time'), field: time_key}
       - name: version_kind_key
@@ -165,17 +222,18 @@ models:
           - not_null
           - relationships:
               arguments: {to: ref('dim_version_kind'), field: version_kind_key}
-      - name: version_order_key
+      - name: version_position_key
         data_tests:
           - not_null
           - relationships:
-              arguments: {to: ref('dim_version_order'), field: version_order_key}
+              arguments: {to: ref('dim_version_position'), field: version_position_key}
 
   - name: fact_dataset
     description: >
-      Star_Dataset. Gra: un dataset de la mostra. Les mesures de les versions
-      (versions, mida, fitxers, files i columnes, inicials i finals) només es
-      tenen per als elegibles.
+      Star_Dataset. Gra: un dataset de la mostra. `dataset_key` identifica la fila (la comparteix
+      amb dim_dataset, per a l'Explorer); la resta són claus foranes i mesures. Les mesures de les
+      versions (versions, mida, fitxers, files i columnes, inicials i finals) només es tenen per
+      als elegibles.
     columns:
       - name: dataset_key
         data_tests:
@@ -189,7 +247,9 @@ models:
           - relationships:
               arguments: {to: ref('dim_owner'), field: owner_key}
       - name: creation_time_key
+        description: Hora de creació; -1 si no se sap.
         data_tests:
+          - not_null
           - relationships:
               arguments: {to: ref('dim_time'), field: time_key}
       - name: eligibility_key
@@ -199,9 +259,16 @@ models:
               arguments: {to: ref('dim_eligibility'), field: eligibility_key}
       - name: license_key
         data_tests:
+          - not_null
           - relationships:
               arguments: {to: ref('dim_license'), field: license_key}
-      - name: downloads_band_key
+      - name: dataset_profile_key
         data_tests:
+          - not_null
           - relationships:
-              arguments: {to: ref('dim_downloads_band'), field: downloads_band_key}
+              arguments: {to: ref('dim_dataset_profile'), field: dataset_profile_key}
+      - name: run_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('dim_run'), field: run_key}

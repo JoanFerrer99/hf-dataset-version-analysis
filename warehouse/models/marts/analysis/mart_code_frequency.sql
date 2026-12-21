@@ -8,7 +8,7 @@ with version_codes as (
     select versions.version_key, versions.dataset_key, unnest(string_split(differences.differences, '+')) as code,
         -- els codis de metadades també surten en unitats no comparades: la proporció sobre les
         -- comparacions fetes només compta les unitats comparades (ok, identical_content)
-        coalesce(versions.comparison_status in ('ok', 'identical_content'), false) as is_compared
+        coalesce(differences.comparison_status in ('ok', 'identical_content'), false) as is_compared
     from {{ ref('fact_version') }} as versions
     inner join {{ ref('dim_differences') }} as differences
         on differences.differences_key = versions.differences_key

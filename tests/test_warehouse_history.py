@@ -90,7 +90,8 @@ def _query(warehouse, sql):
 
 
 def _dataset_runs(warehouse):
-    return dict(_query(warehouse, "select dataset_id, run_id from dim_dataset"))
+    return dict(_query(warehouse, "select d.dataset_id, r.run_id from fact_dataset as f "
+                                  "inner join dim_dataset as d using (dataset_key) inner join dim_run as r using (run_key)"))
 
 
 def _codes(warehouse, dataset_id, source):
@@ -119,7 +120,8 @@ def test_a_classified_row_beats_a_newer_error(history):
 
 def test_versions_and_comparisons_follow_the_chosen_run(history):
     _, warehouse = history
-    versions = dict(_query(warehouse, "select dataset_id, count(*) from fact_version group by dataset_id"))
+    versions = dict(_query(warehouse, "select dataset_id, count(*) from fact_version "
+                                      "inner join mart_version_detail using (version_key) group by dataset_id"))
     assert versions == {"org/tags-a": 2, "org/sessions-b": 2, "org/tags-c": 2}
     units = _query(warehouse, "select count(*) from mart_change_units where dataset_id = 'org/tags-a'")
     assert units == [(1,)]
@@ -137,7 +139,8 @@ def test_metadata_codes_are_added_to_the_codes_of_the_engine(history):
     assert engine and "C100" not in engine
     assert _codes(warehouse, "org/tags-a", "metadata") == {"C100"}
     differences = _query(warehouse, "select differences from fact_version inner join dim_differences "
-                                    "using (differences_key) where dataset_id = 'org/tags-a' and version_order = 2")
+                                    "using (differences_key) inner join mart_version_detail using (version_key) "
+                                    "where dataset_id = 'org/tags-a' and version_order = 2")
     assert differences == [("+".join(sorted(engine | {"C100"})),)]
     n_codes = _query(warehouse, "select n_codes from mart_change_units where dataset_id = 'org/tags-a'")
     assert n_codes == [(len(engine) + 1,)]

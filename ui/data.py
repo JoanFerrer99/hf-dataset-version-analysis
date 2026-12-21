@@ -80,8 +80,9 @@ def run_info() -> dict:
         una) i `run_date` (el dia de l'última).
     """
     row = _query("""
-        select count(distinct run_id) as n_runs, max(run_id) as run_id, max(snapshot_date) as run_date
-        from dim_dataset
+        select count(distinct r.run_id) as n_runs, max(r.run_id) as run_id, max(r.run_date) as run_date
+        from fact_dataset as f
+        inner join dim_run as r on r.run_key = f.run_key
     """).iloc[0]
     return {"n_runs": int(row["n_runs"]), "run_id": row["run_id"], "run_date": row["run_date"]}
 
@@ -327,11 +328,12 @@ def search_datasets(text: str = "", only_eligible: bool = True, sort: str = "Mos
     if only_eligible:
         clauses.append("d.is_eligible")
     where = " and ".join(clauses)
-    total = int(_query(f"select count(*) as n from dim_dataset as d where {where}", params)["n"].iloc[0])
+    datasets = "fact_dataset as f inner join dim_dataset as d on d.dataset_key = f.dataset_key"
+    total = int(_query(f"select count(*) as n from {datasets} where {where}", params)["n"].iloc[0])
     rows = _query(f"""
         select d.dataset_id, d.eligibility, d.eligibility_criterion, d.downloads, p.n_versions, p.n_units,
                p.n_compared_units, p.n_changes, p.codes
-        from dim_dataset as d
+        from {datasets}
         left join mart_dataset_profile as p on p.dataset_id = d.dataset_id
         where {where}
         order by {SORTS[sort]}, d.dataset_id
@@ -347,11 +349,12 @@ def dataset_detail(dataset_id: str) -> dict | None:
         `None` si no és a la mostra.
     """
     df = _query("""
-        select d.* exclude (dataset_key), f.initial_size_bytes, f.final_size_bytes, f.initial_n_files,
-               f.final_n_files, f.initial_n_rows, f.initial_n_columns, p.n_versions, p.n_units,
+        select d.* exclude (dataset_key), r.run_id, r.run_date, f.initial_size_bytes, f.final_size_bytes,
+               f.initial_n_files, f.final_n_files, f.initial_n_rows, f.initial_n_columns, p.n_versions, p.n_units,
                p.n_compared_units, p.n_units_with_change, p.n_changes, p.codes
         from dim_dataset as d
         inner join fact_dataset as f on f.dataset_key = d.dataset_key
+        inner join dim_run as r on r.run_key = f.run_key
         left join mart_dataset_profile as p on p.dataset_id = d.dataset_id
         where d.dataset_id = ?
     """, [dataset_id])
@@ -364,16 +367,17 @@ def dataset_versions(dataset_id: str) -> pd.DataFrame:
     :return: les seves versions (`fact_version`), amb l'enllaç al commit.
     """
     return _query(f"""
-        select v.version_label, k.version_kind, o.version_position, v.commit_date, x.differences, v.lifespan_days,
+        select i.version_label, k.version_kind, o.version_position, i.commit_date, x.differences, v.lifespan_days,
                v.conception_days, v.n_rows, v.n_columns, v.data_size_bytes, v.metadata_size_bytes, v.n_data_files,
                v.n_metadata_files, v.session_commit_count,
-               '{HF}' || v.dataset_id || '/commit/' || v.commit_sha as commit_url
+               '{HF}' || i.dataset_id || '/commit/' || i.commit_sha as commit_url
         from fact_version as v
+        inner join mart_version_detail as i on i.version_key = v.version_key
         inner join dim_version_kind as k on k.version_kind_key = v.version_kind_key
-        inner join dim_version_order as o on o.version_order_key = v.version_order_key
+        inner join dim_version_position as o on o.version_position_key = v.version_position_key
         inner join dim_differences as x on x.differences_key = v.differences_key
-        where v.dataset_id = ?
-        order by v.version_order
+        where i.dataset_id = ?
+        order by i.version_order
     """, [dataset_id])
 
 
@@ -430,7 +434,7 @@ def dataset_changes(dataset_id: str) -> pd.DataFrame:
         )
         select v.version_label, c.code, kinds.name_en, kinds.perspective, e.evidence
         from mart_version_codes as c
-        inner join fact_version as v on v.version_key = c.version_key
+        inner join mart_version_detail as v on v.version_key = c.version_key
         inner join dim_kind_of_change as kinds on kinds.code = c.code
         left join evidence as e on e.dataset_id = c.dataset_id and e.version_to = v.commit_sha and e.code = c.code
         where c.dataset_id = ?
@@ -448,6 +452,6 @@ def dataset_evidence(dataset_id: str) -> pd.DataFrame:
         select e.label_to, e.code, e.element, e.description, e.evidence, e.file, e.counts, e.interest
         from mart_change_evidence as e
         where e.dataset_id = ?
-        order by (select min(v.version_order) from fact_version as v
+        order by (select min(v.version_order) from mart_version_detail as v
                   where v.dataset_id = e.dataset_id and v.commit_sha = e.version_to), e.code, e.element
     """, [dataset_id])

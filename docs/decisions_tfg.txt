@@ -2937,6 +2937,66 @@ Estat: Fet
   TESTS: `tests/test_errors.py` (`TestHttpTimeout`).
 
 
+DECISIÓ T-62: les estrelles segons els comentaris del tutor (figures 9.4 i 9.5)
+Data: 21 de desembre de 2026
+Responsable: Joan
+Estat: Fet; les propostes que cal confirmar són a `docs/dubtes_correccions.md`
+
+  MOTIU: al document de seguiment, el tutor va marcar camps repetits a les
+  taules de fets. A `fact_version`, `dataset_id` ja era a `dim_dataset`;
+  `commit_date`, a `dim_time`; `version_order` semblava la posició de
+  `dim_version_order`; i `comparison_status`, el `differences_status` de
+  `dim_differences`. També dubtava de `version_label`, `run_id` i
+  `commit_sha`. A l'estrella dels datasets, `dim_dataset` repetia atributs del
+  fet, i havia de ser una dimensió brossa amb els intervals.
+
+  DECISIÓ:
+  - `fact_version` només té claus foranes i mesures:
+    - `dataset_id` i `commit_date` surten del fet, perquè ja són a les
+      dimensions;
+    - `comparison_status` passa a `dim_differences`: la clau de la dimensió
+      brossa és ara la combinació de codis i l'estat. `differences_status`
+      no el substituïa: en resumeix els 10 valors en 4 (`not_compared` pot ser
+      `too_large`, `mixed_columns`...);
+    - `run_id` va a una dimensió nova, `dim_run`, que és també la de
+      l'estrella dels datasets;
+    - `version_label`, `commit_sha` i el número de la versió (1, 2...) surten
+      de l'estrella. Van a `mart_version_detail`, que fa servir l'Explorer per
+      a l'enllaç al commit.
+  - `dim_version_order` passa a ser `dim_version_position`, perquè no es
+    confongui amb el número de la versió.
+  - Estrella dels datasets:
+    - `dim_dataset` ja no hi és;
+    - `dim_dataset_profile` és una dimensió brossa amb els sis intervals
+      k-means, una fila per combinació, i substitueix `dim_downloads_band`;
+    - el criteri i el motiu d'exclusió van a `dim_eligibility`, que té tres
+      nivells: elegibilitat, criteri i on s'atura a la Fase 0;
+    - `fact_dataset` no té `dataset_id`. Conserva `dataset_key` com a
+      identificador de la fila: és la mateixa clau que `dim_dataset`, de
+      l'altra estrella, i l'Explorer els lliga per aquí.
+  - "Falta commits?": `num_commits` ja era a `fact_dataset` des de T-54, igual
+    que `num_versions_found` (T-55). La figura era d'abans.
+  - Cap clau forana d'una taula de fets és buida. Cada dimensió té un membre
+    `Unknown`:
+    - la clau és `'-1'`, i `-1` a `dim_time`;
+    - les macros `dimension_key` i `time_key` hi porten les claus que no se
+      saben;
+    - tots els `*_key` dels fets tenen els tests `not_null` i
+      `relationships`.
+  - `dim_kind_of_change` no té membre `Unknown`: cap fet no hi apunta. És la
+    llista de codis de `dim_differences`.
+  - `dim_license` té una fila per combinació de llicències (`cc-by-4.0,mit`),
+    amb la llista a `licenses`. Un dataset en pot declarar més d'una, i el
+    filtre ha de trobar tots els que en tenen una.
+
+  ALTERNATIVA DESCARTADA: posar `commit_sha` i `version_label` en una
+  dimensió de la versió. Hauria tingut una fila per fet, i no hi afegia res.
+
+  TESTS: `warehouse/models/marts/core/_core.yml` (claus i relacions) i les
+  conciliacions de `warehouse/tests/`, que ara lliguen el fet amb
+  `mart_version_detail`.
+
+
 ================================================================================
 BLOC 4 — DECISIONS D'ABAST
 ================================================================================

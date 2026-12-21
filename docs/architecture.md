@@ -996,23 +996,33 @@ dbt build --project-dir warehouse --profiles-dir warehouse      # fixture sintè
   `Few/Medium/Many` per a les descàrregues, sobre tota la mostra, i
   `Low/Medium/High` per a la resta, sobre els elegibles.
 - **Gold, dues estrelles** (Star_Versions i Star_Dataset, validades pel
-  director). Les claus subrogades són l'md5 de la clau natural (macro
-  `surrogate_key`).
+  director i revisades amb els seus comentaris, T-62). Les claus subrogades
+  són l'md5 de la clau natural (macro `surrogate_key`). Les taules de fets només
+  tenen claus foranes i mesures, i cap clau forana és buida: cada dimensió té
+  el membre `Unknown`, amb la clau `'-1'` (`-1` a `dim_time`; macros
+  `dimension_key` i `time_key`).
 
 | Model | Gra | Mesures i claus |
 |---|---|---|
-| `fact_version` | una versió d'un dataset elegible | `lifespan_days` (fins a la següent), `conception_days` (des de l'anterior), `data_size_bytes`, `metadata_size_bytes`, `n_data_files`, `n_metadata_files`, `session_commit_count`, `n_rows`, `n_columns`; claus `dataset_key`, `differences_key`, `commit_time_key`, `version_kind_key`, `version_order_key` |
-| `fact_dataset` | un dataset de la mostra | `num_tags`, `num_branches`, `num_commits`, `num_tabular_commits`, `num_versions_found` (les de la Fase 0, abans del límit), `n_versions` (les comparades), mida i fitxers inicials i finals, columnes i files inicials (les de les versions, només dels elegibles); claus `dataset_key`, `owner_key`, `creation_time_key`, `eligibility_key`, `license_key`, `downloads_band_key` |
+| `fact_version` | una versió d'un dataset elegible | `conception_days` (des de l'anterior), `lifespan_days` (fins a la següent), `metadata_size_bytes`, `data_size_bytes`, `n_metadata_files`, `n_data_files`, `session_commit_count`, `n_rows`, `n_columns`; claus `dataset_key`, `run_key`, `differences_key`, `commit_time_key`, `version_kind_key`, `version_position_key` |
+| `fact_dataset` | un dataset de la mostra | `num_tags`, `num_branches`, `num_commits`, `num_tabular_commits`, `num_versions_found` (les de la Fase 0, abans del límit), `n_versions` (les comparades), mida i fitxers inicials i finals, columnes i files inicials (les de les versions, només dels elegibles); claus `owner_key`, `creation_time_key`, `eligibility_key`, `license_key`, `dataset_profile_key`, `run_key`. `dataset_key` identifica la fila i és la mateixa clau que `dim_dataset` |
 
 | Dimensió | Què és |
 |---|---|
-| `dim_dataset` | Tota la mostra: autor, creació, elegibilitat (`Si`, `Restringit`, `NoElegible`), criteri, on s'atura a la Fase 0 (`exclusion_reason`: `eligible`, el filtre, `restricted` o `error`), llicència, descàrregues i els intervals k-means (descàrregues, mida, files i columnes inicials, versions, commits tabulars). `run_id` i `snapshot_date`: l'execució d'on surt el dataset i el seu dia, el de `downloads`. |
-| `dim_differences` | *Junk dimension*: les diferències d'una versió amb l'anterior. Una fila per combinació de codis (`C221+C421`) més `first_version`, `no_changes` i `not_compared`, amb un indicador per nivell de la taxonomia: perspectiva (`has_c2`), grup (`has_c22`) i codi (`has_c221`). |
+| `dim_dataset` | Estrella de les versions. Tota la mostra: autor, creació, elegibilitat (`Si`, `Restringit`, `NoElegible`), criteri, on s'atura a la Fase 0 (`exclusion_reason`: `eligible`, el filtre, `restricted` o `error`), llicència, descàrregues, comptadors de la Fase 0 i els intervals k-means (descàrregues, mida, files i columnes inicials, versions, commits tabulars). |
+| `dim_differences` | *Junk dimension*: les diferències d'una versió amb l'anterior. Una fila per combinació de codis (`C221+C421`) i estat de la comparació (`comparison_status`), més `first_version`, `no_changes` i `not_compared`, amb un indicador per nivell de la taxonomia: perspectiva (`has_c2`), grup (`has_c22`) i codi (`has_c221`). |
 | `dim_time` | Hores amb alguna versió o creació: hora, dia, mes, trimestre i any. Rols: el commit i la creació. |
-| `dim_version_kind`, `dim_version_order` | `tag`/`commit`; `First`/`Intermediate`/`Last`. |
-| `dim_owner`, `dim_eligibility`, `dim_license`, `dim_downloads_band` | Les dimensions de l'estrella dels datasets. |
-| `dim_kind_of_change` | Els 22 codis (els 15 del motor i els 7 de MLEvol), amb el nom i els nivells (seed `warehouse/seeds/taxonomy.csv`). |
+| `dim_run` | L'execució d'on surt la fila (`run_<id>`) i el seu dia, el de `downloads`. És de les dues estrelles. |
+| `dim_version_kind`, `dim_version_position` | `tag`/`commit`; `First`/`Intermediate`/`Last`. |
+| `dim_dataset_profile` | Estrella dels datasets. *Junk dimension* amb els sis intervals k-means, una fila per combinació. Les descàrregues en tenen a tota la mostra; la resta, només els elegibles. |
+| `dim_eligibility` | Estrella dels datasets. Tres nivells: elegibilitat, criteri (`A`, `B`) i on s'atura a la Fase 0. |
+| `dim_owner`, `dim_license` | Estrella dels datasets. `dim_license` té una fila per combinació de llicències declarada i la llista (`licenses`): un dataset en pot tenir més d'una. |
+| `dim_kind_of_change` | Els 22 codis (els 15 del motor i els 7 de MLEvol), amb el nom i els nivells (seed `warehouse/seeds/taxonomy.csv`). No és dimensió de cap fet: és la llista de codis de `dim_differences`. |
 
+- **Fora de les estrelles:** `mart_version_detail` té, per a cada versió, el
+  dataset, el commit, l'etiqueta, el número (1, 2...) i la data exacta.
+  Els fa servir l'Explorer i els marts que lliguen una versió amb
+  `change_classification.csv`.
 - **Gold, marts:** una taula per pregunta (`mart_funnel`, amb una fila per pas de l'embut: mostra,
   classificats, els cinc filtres de la secció 7.2 i elegibles; `mart_change_units`,
   `mart_code_frequency`, `mart_change_share`, `mart_changes_by_quarter`,

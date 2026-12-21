@@ -7,8 +7,6 @@ with version_codes as (
         versions.version_key,
         versions.dataset_key,
         versions.commit_time_key,
-        versions.dataset_id,
-        versions.commit_sha,
         unnest(string_split(differences.differences, '+')) as code
     from {{ ref('fact_version') }} as versions
     inner join {{ ref('dim_differences') }} as differences
@@ -19,8 +17,8 @@ with version_codes as (
 select
     version_codes.version_key,
     version_codes.dataset_key,
-    version_codes.dataset_id,
-    version_codes.commit_sha,
+    details.dataset_id,
+    details.commit_sha,
     datasets.eligibility_criterion,
     version_codes.code,
     kinds.name,
@@ -30,6 +28,8 @@ select
     times.quarter,
     times.year_quarter
 from version_codes
+inner join {{ ref('mart_version_detail') }} as details
+    on details.version_key = version_codes.version_key
 inner join {{ ref('dim_dataset') }} as datasets
     on datasets.dataset_key = version_codes.dataset_key
 inner join {{ ref('dim_kind_of_change') }} as kinds
