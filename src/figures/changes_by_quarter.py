@@ -38,7 +38,9 @@ def draw(con) -> plt.Figure:
     for position, total in zip(x, bottom):
         ax.annotate(common.fmt.num(total), (position, total), xytext=(0, 3), textcoords="offset points",
                     ha="center", fontsize=9, color=common.COLORS["text"])
-    ax.set_xticks(list(x), table["year_quarter"].str.replace("-", "\n"))  # 2024\nT1: no es trepitgen
+    # L'any només al primer trimestre de cada any (o al primer de la figura): amb molts trimestres no es trepitgen.
+    first = table["year"].ne(table["year"].shift())
+    ax.set_xticks(list(x), [f"T{q}\n{y}" if f else f"T{q}" for q, y, f in zip(table["quarter"], table["year"], first)])
     ax.yaxis.set_major_formatter(common.thousands())
     ax.grid(axis="x", visible=False)
     ax.set_xlabel("Trimestre de la versió nova")

@@ -77,14 +77,17 @@ def _query(sql: str, params: list | None = None) -> pd.DataFrame:
 def run_info() -> dict:
     """
     :return: `n_runs` (de quantes execucions surten els datasets), `run_id` (la carpeta, si només n'hi ha
-        una) i `run_date` (el dia de l'última).
+        una), `run_date` (el dia de l'última) i `by_origin` (quantes n'ha fet cada origen, T-64).
     """
-    row = _query("""
-        select count(distinct r.run_id) as n_runs, max(r.run_id) as run_id, max(r.run_date) as run_date
+    runs = _query("""
+        select r.origin, count(distinct r.run_id) as n_runs, max(r.run_id) as run_id, max(r.run_date) as run_date
         from fact_dataset as f
         inner join dim_run as r on r.run_key = f.run_key
-    """).iloc[0]
-    return {"n_runs": int(row["n_runs"]), "run_id": row["run_id"], "run_date": row["run_date"]}
+        group by r.origin
+        order by r.origin
+    """)
+    return {"n_runs": int(runs["n_runs"].sum()), "run_id": runs["run_id"].max(), "run_date": runs["run_date"].max(),
+            "by_origin": dict(zip(runs["origin"], runs["n_runs"].astype(int)))}
 
 
 def key_figures() -> dict:
@@ -349,7 +352,7 @@ def dataset_detail(dataset_id: str) -> dict | None:
         `None` si no és a la mostra.
     """
     df = _query("""
-        select d.* exclude (dataset_key), r.run_id, r.run_date, f.initial_size_bytes, f.final_size_bytes,
+        select d.* exclude (dataset_key), r.run_id, r.run_date, r.origin, f.initial_size_bytes, f.final_size_bytes,
                f.initial_n_files, f.final_n_files, f.initial_n_rows, f.initial_n_columns, p.n_versions, p.n_units,
                p.n_compared_units, p.n_units_with_change, p.n_changes, p.codes
         from dim_dataset as d
@@ -422,8 +425,9 @@ def dataset_comparisons(dataset_id: str) -> pd.DataFrame:
 def dataset_changes(dataset_id: str) -> pd.DataFrame:
     """
     :param dataset_id: el dataset.
-    :return: cada codi detectat, amb la versió on surt (`version_label`), la dimensió, el nom i, si és de
-        metadades, d'on surt (`evidence`, T-48; buit per als del motor).
+    :return: cada codi detectat, amb la versió on surt (`version_label`), la dimensió, el nom, qui va fer la
+        carpeta d'on surt (`origin`, T-64) i, si és de metadades, d'on surt (`evidence`, T-48; buit per als del
+        motor).
     """
     return _query("""
         with evidence as (
@@ -432,7 +436,7 @@ def dataset_changes(dataset_id: str) -> pd.DataFrame:
             where counts and dataset_id = ?
             group by dataset_id, version_to, code
         )
-        select v.version_label, kinds.dimension, c.code, kinds.name_en, e.evidence
+        select v.version_label, kinds.dimension, c.code, kinds.name_en, c.origin, e.evidence
         from mart_version_codes as c
         inner join mart_version_detail as v on v.version_key = c.version_key
         inner join dim_kind_of_change as kinds on kinds.code = c.code

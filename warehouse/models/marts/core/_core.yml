@@ -104,12 +104,12 @@ models:
   - name: dim_differences
     description: >
       Dimensió brossa (junk): les diferències d'una versió respecte a l'anterior. Una fila per
-      combinació de codis i estat de la comparació, més `first_version`, `no_changes`,
+      combinació de codis, estat de la comparació i origen dels codis, més `first_version`, `no_changes`,
       `not_compared` i el membre `Unknown`. Indicadors per dimensió (`has_schema`) i per
       categoria de nivell 1, 2 i 3 (`has_c200`, `has_c220`, `has_c221`).
     columns:
       - name: differences_key
-        description: md5 de `differences` i `comparison_status`; '-1' és el membre `Unknown`.
+        description: md5 de `differences`, `comparison_status` i `code_origins`; '-1' és el membre `Unknown`.
         data_tests: [unique, not_null]
       - name: differences
         description: Els codis units amb `+` (p.e. `C221+C421`) o l'estat.
@@ -125,6 +125,14 @@ models:
           - accepted_values:
               arguments:
                 values: ["changed", "first_version", "no_changes", "not_compared", "unknown"]
+      - name: code_origins
+        description: >
+          Qui va fer les carpetes d'on surten els codis (`Joan`, `MLEvol` o `Joan, MLEvol`, T-64); buit
+          si no hi ha codis.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Joan", "MLEvol", "Joan, MLEvol"]
 
   - name: dim_time
     description: >
@@ -140,13 +148,21 @@ models:
         description: Any i trimestre (p.e. 2025-T1).
 
   - name: dim_run
-    description: L'execució d'on surt la fila (`run_<id>`) i el seu dia. Té el membre `Unknown`.
+    description: >
+      L'execució d'on surt la fila (`run_<id>`), el seu dia i qui la va fer. Té el membre `Unknown`.
     columns:
       - name: run_key
         description: md5 de `run_id`; '-1' és el membre `Unknown`.
         data_tests: [unique, not_null]
       - name: run_id
         data_tests: [unique, not_null]
+      - name: origin
+        description: Qui va fer l'execució (`Joan` o `MLEvol`, de la seed `run_origins`; T-64).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Joan", "MLEvol", "Unknown"]
 
   - name: dim_version_kind
     description: "`tag`, `commit` o `Unknown`."

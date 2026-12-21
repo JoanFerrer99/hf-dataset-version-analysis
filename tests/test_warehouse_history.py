@@ -148,6 +148,30 @@ def test_metadata_codes_are_added_to_the_codes_of_the_engine(history):
     assert evidence == [("org/tags-a", "C100", "mit -> apache-2.0")]
 
 
+def test_each_run_and_code_says_who_made_it(history):
+    _, warehouse = history
+    assert _query(warehouse, "select distinct origin from dim_run where run_id <> 'Unknown'") == [("Joan",)]
+    origins = _query(warehouse, "select source, string_agg(distinct origin, ',') from int_change_classification "
+                                "group by source order by source")
+    assert origins == [("metadata", "MLEvol"), ("run", "Joan")]
+    mixed = _query(warehouse, "select code_origins from fact_version inner join dim_differences "
+                              "using (differences_key) inner join mart_version_detail using (version_key) "
+                              "where dataset_id = 'org/tags-a' and version_order = 2")
+    assert mixed == [("Joan, MLEvol",)]
+    assert _query(warehouse, "select origin from mart_version_codes "
+                             "where dataset_id = 'org/tags-a' and code = 'C100'") == [("MLEvol",)]
+
+
+def test_a_run_listed_in_the_seed_is_from_mlevol(tmp_path):
+    shutil.copytree(FIXTURE, tmp_path / "run_931")
+    warehouse = str(tmp_path / "hf_changes.duckdb")
+
+    bw.load_run(str(tmp_path / "run_931"), warehouse)
+
+    assert _query(warehouse, "select origin from dim_run where run_id = 'run_931'") == [("MLEvol",)]
+    assert _query(warehouse, "select distinct origin from mart_version_codes") == [("MLEvol",)]
+
+
 def test_metadata_codes_of_unknown_commits_are_not_shown(history):
     _, warehouse = history
     assert _codes(warehouse, "org/unknown", "metadata") == set()

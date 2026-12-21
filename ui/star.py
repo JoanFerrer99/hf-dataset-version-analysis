@@ -121,6 +121,8 @@ EXCLUSION = {
     "restricted": "Restricted (403)",
     "error": "Error",
 }
+# Qui va fer l'execució d'on surt la fila, o la carpeta d'on surt un codi (T-64).
+ORIGINS = ("Joan", "MLEvol")
 DOWNLOADS = Attribute("downloads_band", "Downloads", order=("Few", "Medium", "Many"))
 LICENSE = Attribute("license", "License")
 OWNER = Attribute("owner", "Author", kind="text")
@@ -157,6 +159,8 @@ VERSIONS = Star(
             o.version_position,
             x.differences,
             x.differences_status,
+            string_split(x.code_origins, ', ') as code_origins,
+            r.origin,
             c.dimensions,
             c.level_1,
             c.level_2,
@@ -176,6 +180,7 @@ VERSIONS = Star(
         inner join dim_version_position as o on o.version_position_key = v.version_position_key
         inner join dim_differences as x on x.differences_key = v.differences_key
         inner join dim_time as t on t.time_key = v.commit_time_key
+        inner join dim_run as r on r.run_key = v.run_key
         left join (
             select
                 listed.differences_key,
@@ -221,6 +226,10 @@ VERSIONS = Star(
             Attribute("version_kind", "Kind of version", labels={"tag": "Tag", "commit": "Commit session"}),)),
         Dimension("Order", ":material/format_list_numbered:", (
             Attribute("version_position", "Position in the history", order=("First", "Intermediate", "Last")),)),
+        Dimension("Origin", ":material/group:", (
+            Attribute("origin", "Run origin", order=ORIGINS),
+            Attribute("code_origins", "Code origin", kind="list", order=ORIGINS),
+        )),
     ),
     measures=(
         Measure("n_data_files", "Data files", "sum"),
@@ -255,6 +264,7 @@ DATASETS = Star(
             e.exclusion_reason,
             l.license,
             p.downloads_band,
+            r.origin,
             f.num_tags,
             f.num_branches,
             f.num_commits,
@@ -274,6 +284,7 @@ DATASETS = Star(
         inner join dim_time as t on t.time_key = f.creation_time_key
         inner join dim_license as l on l.license_key = f.license_key
         inner join dim_dataset_profile as p on p.dataset_profile_key = f.dataset_profile_key
+        inner join dim_run as r on r.run_key = f.run_key
     """,
     dimensions=(
         Dimension("Author", ":material/person:", (OWNER,)),
@@ -285,6 +296,7 @@ DATASETS = Star(
         )),
         Dimension("License", ":material/license:", (LICENSE,)),
         Dimension("Downloads", ":material/download:", (DOWNLOADS,)),
+        Dimension("Origin", ":material/group:", (Attribute("origin", "Run origin", order=ORIGINS),)),
     ),
     measures=(
         Measure("num_tags", "Tags", "sum"),

@@ -4,16 +4,18 @@ Generades amb `src/figures/` (un mòdul per figura) a partir del magatzem
 compartit, el mateix que la interfície (decisió T-51): PNG a 300 ppp, amb la
 mateixa paleta i el mateix format de números que la interfície
 (`ui/palette.py`, `ui/fmt.py`). Les dades de cada figura són al mart que
-llegeix. Les d'aquesta carpeta són del 13/12/2026: 14 execucions, 95
-elegibles i 95 comparacions fetes.
+llegeix. Les d'aquesta carpeta són del 21/12/2026: 17 execucions (13 del
+Joan i 4 de MLEvol) i els codis de `metadata_1`; 3.258 elegibles i 2.995
+comparacions fetes. `fig_versions_timeline.png` és encara la de les 13
+execucions (vegeu "Per llegir-les").
 
 | Fitxer | Pregunta | Origen |
 |---|---|---|
 | `fig_funnel.png` | Quants datasets passen cada filtre de la Fase 0? | `mart_funnel` |
 | `fig_versions_timeline.png` | Quantes versions té cada dataset elegible, i quan es van publicar? | `fact_version`, `dim_version_kind` |
-| `fig_code_frequency.png` | Amb quina freqüència surt cada codi i cada perspectiva? | `mart_code_frequency` |
-| `fig_changes_by_quarter.png` | Com evolucionen els canvis al llarg del temps, per perspectiva? | `mart_changes_by_quarter` |
-| `fig_criterion_comparison.png` | Els datasets del Criteri A (tags) i del B (sessions) canvien de manera diferent? | `mart_criterion_comparison` |
+| `fig_code_frequency.png` | Amb quina freqüència surt cada codi, i de quina dimensió de la taxonomia és? | `mart_code_frequency` |
+| `fig_changes_by_quarter.png` | Com evolucionen els canvis al llarg del temps, per dimensió? | `mart_changes_by_quarter` |
+| `fig_criterion_comparison.png` | Els datasets del Criteri A (tags) i del B (sessions) canvien de manera diferent, per categoria de nivell 1? | `mart_criterion_comparison` |
 | `fig_census_validation.png` | Com encerta el motor els codis de la Taula 1 del paper (Census Income)? | `mart_census_validation` |
 
 ## Com es regeneren
@@ -35,10 +37,14 @@ publicades (`web/data/hf_star_schema.duckdb`) donen les mateixes figures.
 - `fig_funnel`: escala logarítmica, perquè la mostra és de milers i els
   elegibles, un centenar.
 - `fig_code_frequency` i `fig_changes_by_quarter`: un canvi és un codi en una
-  comparació (una versió contra la següent). Els codis de MLEvol (C000, C100,
-  C6xx, C7xx) només hi surten quan el magatzem en té.
-- `fig_criterion_comparison`: només compten les comparacions que s'han pogut
-  fer (37 del Criteri A i 58 del B). *Related Information* i *Storage* són a
-  0 perquè encara no hi ha cap carpeta de MLEvol carregada.
+  comparació (una versió contra la següent). El color és la dimensió de la
+  taxonomia v0.1 (T-63). Els codis de MLEvol (C000, C100, C6xx, C7xx) surten
+  de `data/metadata_1`.
+- `fig_criterion_comparison`: una barra per categoria de nivell 1. Només
+  compten les comparacions que s'han pogut fer (147 del Criteri A i 2.848
+  del B).
+- `fig_versions_timeline`: té una fila per dataset elegible. Amb 3.258 faria
+  uns 340.000 píxels d'alt i uns 5 GB de memòria, i no es pot llegir. No
+  s'ha tornat a fer; la proposta és a `docs/dubtes_correccions.md`, 3.4.
 - `fig_census_validation`: C510 no té cap columna (precisió 0, recall sense
   definir: el motor el marca dues vegades i el paper cap).

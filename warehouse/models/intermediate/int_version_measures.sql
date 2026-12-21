@@ -6,6 +6,8 @@
 --                mateix contingut) o `not_compared` (massa gran, il·legible,
 --                columnes diferents, o sense estat). Un parell amb codis (p.e. de
 --                metadades) els mostra sigui quin sigui l'estat de la comparació.
+--   code_origins qui va fer les carpetes d'on surten els codis (`Joan`, `MLEvol` o
+--                `Joan, MLEvol`, T-64); buit si no n'hi ha.
 -- Les files i columnes surten de la comparació que llegeix la versió (com a
 -- nova o com a antiga). Si la comparació va ser `identical_content`, no es va
 -- llegir: la versió hereta les de l'anterior.
@@ -50,7 +52,11 @@ outgoing as (
 ),
 
 codes as (
-    select dataset_id, version_to as commit_sha, string_agg(code, '+' order by code) as codes
+    select
+        dataset_id,
+        version_to as commit_sha,
+        string_agg(code, '+' order by code) as codes,
+        string_agg(distinct origin, ', ' order by origin) as code_origins
     from {{ ref('int_change_classification') }}
     group by dataset_id, version_to
 ),
@@ -59,6 +65,7 @@ joined as (
     select
         ordered.*,
         incoming.status as comparison_status,
+        codes.code_origins,
         coalesce(incoming.n_rows, outgoing.n_rows) as read_rows,
         coalesce(incoming.n_columns, outgoing.n_columns) as read_columns,
         case
@@ -101,6 +108,7 @@ select
     commit_date,
     comparison_status,
     differences,
+    code_origins,
     date_diff('day', commit_date, next_date) as lifespan_days,
     date_diff('day', previous_date, commit_date) as conception_days,
     data_size_bytes,

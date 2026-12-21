@@ -69,7 +69,8 @@ def detail(dataset_id: str) -> None:
         facts.append(f"Why: {EXCLUSION.get(found['exclusion_reason'], found['exclusion_reason']).lower()}")
     if found["created_at"] is not None:
         facts.append(f"Created {found['created_at']:%d %b %Y}")
-    facts += [f"License {found['license'] or 'not declared'}", f"Seen on {found['run_date']:%d %b %Y}"]
+    facts += [f"License {found['license'] or 'not declared'}",
+              f"Seen on {found['run_date']:%d %b %Y} in a run by {found['origin']}"]
     st.markdown(" · ".join(facts) + f" · [Open on Hugging Face]({data.HF}{dataset_id})")
 
     tiles = {"Downloads": found["downloads"], "Tags": found["num_tags"], "Branches": found["num_branches"],
@@ -136,7 +137,7 @@ def detail(dataset_id: str) -> None:
         st.dataframe(changes if changes["evidence"].notna().any() else changes.drop(columns="evidence"),
                      hide_index=True, placeholder="–", column_config={
                          "version_label": "Version", "dimension": "Dimension", "code": "Code", "name_en": "Change",
-                         "evidence": st.column_config.TextColumn("Evidence", width="large")})
+                         "origin": "Origin", "evidence": st.column_config.TextColumn("Evidence", width="large")})
     evidence = data.dataset_evidence(dataset_id)
     if not evidence.empty:
         counted = int(evidence["counts"].sum())

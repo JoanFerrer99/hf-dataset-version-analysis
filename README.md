@@ -15,23 +15,33 @@ amb una interfície web.
 > classifies each difference with a change taxonomy. The results live in a
 > DuckDB star schema with a read-only web interface.
 
-## Estat actual (20 de desembre de 2026)
+## Estat actual (21 de desembre de 2026)
 
-13 execucions de 2.000 datasets aleatoris, totes amb el mateix criteri
-d'elegibilitat (`data/run_1` a `data/run_13`):
+17 execucions amb el mateix criteri d'elegibilitat:
+- 13 del Joan, de 2.000 datasets aleatoris cadascuna (`data/run_1` a
+  `data/run_13`);
+- 4 del grup MLEvol, de 5.000 cadascuna, fetes amb el mateix codi
+  (`data/run_931` a `data/run_934`).
+
+Els datasets que surten a més d'una execució es compten un cop.
 
 | | |
 |---|---|
-| Datasets de la mostra | 25.683 |
-| Elegibles (amb ≥2 versions reals) | 1.832 (7,6%): 65 pel Criteri A i 1.767 pel B |
-| Versions | 5.153 |
-| Comparacions (cada versió amb la següent) | 3.320 |
-| Comparacions fetes | 1.677, i 1.498 tenen algun canvi (89%) |
+| Datasets de la mostra | 45.245 |
+| Elegibles (amb ≥2 versions reals) | 3.258 (7,7%): 117 pel Criteri A i 3.141 pel B |
+| Versions | 9.294 |
+| Comparacions (cada versió amb la següent) | 6.047 |
+| Comparacions fetes | 2.995, i 2.734 tenen algun canvi (91%) |
 
-Les comparacions que no es fan són, sobretot, datasets de més de 500 MB
-(`too_large`) o amb fitxers de columnes diferents (`mixed_columns`). Els
-codis de metadades i d'emmagatzematge (C000, C100, C6xx, C7xx) els detecta
-l'eina de MLEvol, i el magatzem ja els admet.
+Les comparacions que no es fan són, sobretot, de dos tipus:
+- datasets de més de 500 MB (`too_large`);
+- datasets amb fitxers de columnes diferents (`mixed_columns`).
+
+Els codis de metadades i d'emmagatzematge (C000, C100, C6xx, C7xx) els
+detecta l'eina de MLEvol. El magatzem en té 1.309 (`data/metadata_1`).
+
+Cada execució i cada codi diu qui l'ha fet (*Origin*: Joan o MLEvol), i a la
+interfície es pot filtrar per origen.
 
 ## Veure els resultats
 

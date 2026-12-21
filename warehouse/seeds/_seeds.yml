@@ -60,3 +60,27 @@ seeds:
           - not_null
       - name: level_3
         description: El nom de la categoria de nivell 3.
+
+  - name: run_origins
+    description: >
+      Les execucions (`data/run_<id>/`) que no són del Joan, amb qui les va fer (T-64). Les de MLEvol
+      es van fer amb el codi del Joan (commit a4ba355) i el mateix criteri. Una carpeta que no hi és
+      és del Joan, i les carpetes de codis de metadades (`data/metadata_<id>/`) són de MLEvol, que és
+      qui té l'eina (macro `origin`).
+    config:
+      column_types:
+        folder: varchar
+        origin: varchar
+    columns:
+      - name: folder
+        description: Nom de la carpeta (p.e. `run_931`).
+        data_tests:
+          - unique
+          - not_null
+      - name: origin
+        description: Qui va fer l'execució.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Joan", "MLEvol"]

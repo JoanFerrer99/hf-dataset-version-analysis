@@ -9,7 +9,8 @@ select
     {{ surrogate_key(['versions.dataset_id', 'versions.commit_sha']) }} as version_key,
     {{ dimension_key(['versions.dataset_id']) }} as dataset_key,
     {{ dimension_key(['versions.run_id']) }} as run_key,
-    {{ dimension_key(['versions.differences', 'versions.comparison_status']) }} as differences_key,
+    {{ dimension_key(['versions.differences', 'versions.comparison_status', 'versions.code_origins']) }}
+        as differences_key,
     {{ time_key('versions.commit_date') }} as commit_time_key,
     {{ dimension_key(['versions.version_kind']) }} as version_kind_key,
     {{ dimension_key(['versions.version_position']) }} as version_position_key,

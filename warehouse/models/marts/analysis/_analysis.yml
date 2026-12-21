@@ -173,7 +173,8 @@ models:
     description: >
       Els codis de cada versió respecte a l'anterior (dim_differences
       desplegada): una fila per versió i codi, amb el dataset, el criteri, la
-      dimensió, la categoria de nivell 1 i el trimestre. La interfície hi aplica els filtres.
+      dimensió, la categoria de nivell 1, el trimestre i l'origen del codi. La interfície hi aplica
+      els filtres.
     data_tests:
       - unique_combination:
           arguments:
@@ -184,6 +185,13 @@ models:
           - not_null
           - relationships:
               arguments: {to: ref('fact_version'), field: version_key}
+      - name: origin
+        description: Qui va fer la carpeta d'on surt el codi (`Joan` o `MLEvol`, T-64).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Joan", "MLEvol"]
 
   - name: mart_change_evidence
     description: >

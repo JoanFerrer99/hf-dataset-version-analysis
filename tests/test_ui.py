@@ -215,6 +215,14 @@ def test_filter_values_are_always_parameters(data, star):
     assert data.star_conditions(star.VERSIONS, {}) == ("true", [])
 
 
+def test_runs_and_codes_can_be_filtered_by_who_made_them(data, star):
+    assert data.star_options(star.VERSIONS, "origin") == data.star_options(star.DATASETS, "origin") == ["Joan"]
+    assert data.star_conditions(star.VERSIONS, {"code_origins": ("MLEvol",)}) == (
+        "list_has_any(code_origins, [?])", ["MLEvol"])
+    assert data.star_count(star.VERSIONS, {"code_origins": ("MLEvol",)}) == 0
+    assert data.star_count(star.DATASETS, {"origin": ("Joan",)}) == data.star_count(star.DATASETS, {})
+
+
 def test_quarters_without_rows_are_shown_as_zero(data, star):
     quarters = data.star_by_quarter(star.DATASETS, {"owner": "org", "eligibility": ("Si",)}, "created_at")
 

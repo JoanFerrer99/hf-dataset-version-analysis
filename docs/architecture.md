@@ -957,6 +957,12 @@ dbt build --project-dir warehouse --profiles-dir warehouse      # fixture sintè
 - `--rebuild` carrega les execucions i les carpetes de MLEvol per ordre: de
   cada una, només els models `history`, i les estrelles un cop, amb l'última
   execució. S'escriu al costat i substitueix l'anterior en acabar.
+- **Origen** (decisió T-64). Cada execució i cada codi diu qui el va fer:
+  `Joan` o `MLEvol`. La seed `run_origins` llista les execucions de MLEvol
+  (`run_931`–`run_934`, fetes amb el mateix codi i criteri); una carpeta
+  que no hi és és del Joan, i les de codis de metadades (`metadata_<id>`)
+  són de MLEvol (macro `origin`). Un codi del motor d'una execució de
+  MLEvol és de MLEvol.
 - Ni un `dbt build --full-refresh` no buida els models `history`
   (`full_refresh: false`): s'hi perdrien les altres execucions. La seed sí
   que es torna a crear a cada build.
@@ -988,7 +994,8 @@ dbt build --project-dir warehouse --profiles-dir warehouse      # fixture sintè
   `int_versions`, `int_comparison_status` i `int_failures` són les files de
   l'execució triada per a cada dataset. `int_change_classification` i
   `int_change_evidence` hi sumen les de les carpetes de MLEvol (la columna
-  `source` dels codis diu d'on surt cadascun). Tota la resta del magatzem llegeix aquests
+  `source` dels codis diu si surt d'una execució o d'una carpeta de
+  metadades, i `origin`, qui la va fer). Tota la resta del magatzem llegeix aquests
   models, no els de staging.
 - **Intermediate, mesures:** `int_version_measures` (una fila per versió, amb les
   mesures i les diferències amb l'anterior), `int_dataset_measures` (una per
@@ -1012,9 +1019,9 @@ dbt build --project-dir warehouse --profiles-dir warehouse      # fixture sintè
 | Dimensió | Què és |
 |---|---|
 | `dim_dataset` | Estrella de les versions. Tota la mostra: autor, creació, elegibilitat (`Si`, `Restringit`, `NoElegible`), criteri, on s'atura a la Fase 0 (`exclusion_reason`: `eligible`, el filtre, `restricted` o `error`), llicència, descàrregues, comptadors de la Fase 0 i els intervals k-means (descàrregues, mida, files i columnes inicials, versions, commits tabulars). |
-| `dim_differences` | *Junk dimension*: les diferències d'una versió amb l'anterior. Una fila per combinació de codis (`C221+C421`) i estat de la comparació (`comparison_status`), més `first_version`, `no_changes` i `not_compared`. Té les dimensions i les categories de nivell 1 que hi surten, en text, i un indicador per dimensió de la taxonomia v0.1 (`has_schema`) i per categoria de nivell 1, 2 i 3 (`has_c200`, `has_c220`, `has_c221`). |
+| `dim_differences` | *Junk dimension*: les diferències d'una versió amb l'anterior. Una fila per combinació de codis (`C221+C421`), estat de la comparació (`comparison_status`) i origen dels codis (`code_origins`: `Joan`, `MLEvol` o `Joan, MLEvol`), més `first_version`, `no_changes` i `not_compared`. Té les dimensions i les categories de nivell 1 que hi surten, en text, i un indicador per dimensió de la taxonomia v0.1 (`has_schema`) i per categoria de nivell 1, 2 i 3 (`has_c200`, `has_c220`, `has_c221`). |
 | `dim_time` | Hores amb alguna versió o creació: hora, dia, mes, trimestre i any. Rols: el commit i la creació. |
-| `dim_run` | L'execució d'on surt la fila (`run_<id>`) i el seu dia, el de `downloads`. És de les dues estrelles. |
+| `dim_run` | L'execució d'on surt la fila (`run_<id>`), el seu dia, el de `downloads`, i qui la va fer (`origin`: `Joan` o `MLEvol`). És de les dues estrelles. |
 | `dim_version_kind`, `dim_version_position` | `tag`/`commit`; `First`/`Intermediate`/`Last`. |
 | `dim_dataset_profile` | Estrella dels datasets. *Junk dimension* amb els sis intervals k-means, una fila per combinació. Les descàrregues en tenen a tota la mostra; la resta, només els elegibles. |
 | `dim_eligibility` | Estrella dels datasets. Tres nivells: elegibilitat, criteri (`A`, `B`) i on s'atura a la Fase 0. |
@@ -1093,6 +1100,10 @@ prova (*preview*).
 Per publicar dades noves: `build_warehouse.py --run-dir` (una execució) o
 `--metadata-dir` (els codis de MLEvol), `export_star.py`, i fer commit de
 `web/data/`. La pàgina ensenya tot el que hi ha carregat, no només l'últim.
+Una execució que no és del Joan s'ha d'afegir abans a la seed `run_origins`.
+Les dues estrelles tenen el filtre *Origin* (qui va fer l'execució i, a les
+versions, qui va fer els codis), i la taula de canvis de l'Explorer diu
+l'origen de cada codi.
 
 ---
 
