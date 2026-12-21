@@ -15,6 +15,8 @@ BAR = 18  # gruix de les barres (px)
 # Vega escriu totes les marques d'un eix amb el prefix de la més gran (el zero, "0k"): es formaten una per una.
 SHORT_LABELS = "replace(format(datum.value, '~s'), 'G', 'B')"
 SIZE_LABELS = "datum.value ? format(datum.value, '~s') + 'B' : '0'"
+# L'eix del temps diu sempre l'any (p.e. "Apr 2025"), no només el mes.
+DATE_AXIS = alt.Axis(format="%b %Y", labelOverlap="greedy")
 
 
 def _axes(chart: alt.Chart, palette: dict) -> alt.Chart:
@@ -43,19 +45,23 @@ def _value_axis(values: pd.Series, title: str, unit: str, log: bool, ticks: int)
                  scale=alt.Scale(type="symlog", domain=[0, top * 2]))
 
 
-def bars(df: pd.DataFrame, title: str, palette: dict) -> alt.Chart:
+def bars(df: pd.DataFrame, title: str, palette: dict, log: bool = False) -> alt.Chart:
     """
     Una barra horitzontal per categoria, en l'ordre de les files, amb el valor
     a l'extrem.
 
     :param df: `label`, `value` i `text` (el valor, formatat).
     :param title: què és el valor.
+    :param log: escala logarítmica, perquè un grup molt gran no aixafi els altres.
     """
+    top = max(float(df["value"].max()), 1e-9)
+    scale = (alt.Scale(type="symlog", domainMin=0, domainMax=top * 3) if log
+             else alt.Scale(domainMin=0, domainMax=top * 1.15))
     base = alt.Chart(df).encode(
         y=alt.Y("label:N", sort=list(df["label"]), title=None, axis=alt.Axis(labelLimit=300)),
         # El valor ja és a l'etiqueta: sense marques a l'eix, i amb lloc a la dreta per al text.
-        x=alt.X("value:Q", title=title, axis=alt.Axis(labels=False, ticks=False, grid=False),
-                scale=alt.Scale(domainMin=0, domainMax=max(float(df["value"].max()), 1e-9) * 1.15)),
+        x=alt.X("value:Q", title=f"{title} (logarithmic scale)" if log else title,
+                axis=alt.Axis(labels=False, ticks=False, grid=False), scale=scale),
         tooltip=[alt.Tooltip("label:N", title="Group"), alt.Tooltip("text:N", title=title)],
     )
     marks = base.mark_bar(size=BAR, cornerRadiusEnd=4, color=palette["series"][0])
@@ -65,21 +71,21 @@ def bars(df: pd.DataFrame, title: str, palette: dict) -> alt.Chart:
 
 def code_bars(df: pd.DataFrame, palette: dict) -> alt.Chart:
     """
-    Una barra horitzontal per codi, del color de la seva perspectiva.
+    Una barra horitzontal per codi, del color de la seva dimensió de la taxonomia.
 
-    :param df: `data.top_codes` (label, perspective, n_units).
+    :param df: `data.top_codes` (label, dimension, n_units).
     """
-    domain, colors = palettes.perspective_scale(palette)
-    present = [(d, c) for d, c in zip(domain, colors) if d in set(df["perspective"])]
+    domain, colors = palettes.dimension_scale(palette)
+    present = [(d, c) for d, c in zip(domain, colors) if d in set(df["dimension"])]
     base = alt.Chart(df).encode(
         y=alt.Y("label:N", sort=list(df["label"]), title=None, axis=alt.Axis(labelLimit=300)),
-        x=alt.X("n_units:Q", title="Comparisons with the change",
+        x=alt.X("n_units:Q", title="Pair-wise comparisons with the change",
                 axis=alt.Axis(labels=False, ticks=False, grid=False)),
-        tooltip=[alt.Tooltip("label:N", title="Change"), alt.Tooltip("perspective:N", title="Perspective"),
-                 alt.Tooltip("n_units:Q", title="Comparisons", format=",d")],
+        tooltip=[alt.Tooltip("label:N", title="Change"), alt.Tooltip("dimension:N", title="Dimension"),
+                 alt.Tooltip("n_units:Q", title="Pair-wise comparisons", format=",d")],
     )
     marks = base.mark_bar(size=BAR, cornerRadiusEnd=4).encode(color=alt.Color(
-        "perspective:N", title="Perspective",
+        "dimension:N", title="Dimension",
         scale=alt.Scale(domain=[d for d, _ in present], range=[c for _, c in present])))
     labels = base.mark_text(align="left", dx=6, color=palette["text"]).encode(text=alt.Text("n_units:Q", format=",d"))
     return _axes((marks + labels).properties(height=alt.Step(30)), palette)
@@ -113,7 +119,7 @@ def points(df: pd.DataFrame, date_title: str, value_title: str, color_title: str
     present = [c for c in colors if c in set(df["color"])]
     shapes = ["circle", "square", "triangle-up"]
     base = alt.Chart(df).encode(
-        x=alt.X("date:T", title=date_title, scale=alt.Scale(padding=14)),
+        x=alt.X("date:T", title=date_title, scale=alt.Scale(padding=14), axis=DATE_AXIS),
         y=_value_axis(df["value"], value_title, unit, log, ticks=5),
     )
     marks = base.mark_point(filled=True, size=70, opacity=0.9, stroke=palette["surface"], strokeWidth=1).encode(
@@ -138,7 +144,7 @@ def history(df: pd.DataFrame, value_title: str, unit: str, palette: dict) -> alt
     :param unit: unitat dels valors (`star.Measure.unit`).
     """
     base = alt.Chart(df).encode(
-        x=alt.X("date:T", title=None, scale=alt.Scale(padding=14)),
+        x=alt.X("date:T", title=None, scale=alt.Scale(padding=14), axis=DATE_AXIS),
         y=_value_axis(df["value"], value_title, unit, log=False, ticks=4),
         tooltip=[alt.Tooltip("version_label:N", title="Version"), alt.Tooltip("date:T", title="Date"),
                  alt.Tooltip("text:N", title=value_title)],

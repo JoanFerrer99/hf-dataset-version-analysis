@@ -11,10 +11,10 @@ with shares as (
     select 'mart_code_frequency', code, share_of_compared_units, null, null
     from {{ ref('mart_code_frequency') }}
     union all
-    select 'mart_criterion_comparison', criterion || ' ' || perspective, share_of_compared_units, null, null
+    select 'mart_criterion_comparison', criterion || ' ' || level_1_code, share_of_compared_units, null, null
     from {{ ref('mart_criterion_comparison') }}
     union all
-    select 'mart_criterion_comparison', criterion || ' ' || perspective, share_of_criterion_changes, null, null
+    select 'mart_criterion_comparison', criterion || ' ' || level_1_code, share_of_criterion_changes, null, null
     from {{ ref('mart_criterion_comparison') }}
     union all
     select 'mart_census_validation', code, precision, null, null

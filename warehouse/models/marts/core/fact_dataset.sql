@@ -1,16 +1,20 @@
--- Fet dels datasets (Star_Dataset). Gra: un dataset de la mostra. Les mesures
--- de les versions (versions, mida, fitxers, files i columnes, inicials i
--- finals) només es tenen per als elegibles.
+-- Fet dels datasets (Star_Dataset). Gra: un dataset de la mostra. `dataset_key`
+-- identifica la fila (és la mateixa clau que `dim_dataset`, de l'altra estrella, per
+-- a l'Explorer); la resta són claus foranes, mai buides (cada dimensió té el membre
+-- `Unknown`), i mesures. Les mesures de les versions (versions, mida, fitxers, files i
+-- columnes, inicials i finals) només es tenen per als elegibles.
 
 select
     {{ surrogate_key(['measures.dataset_id']) }} as dataset_key,
-    {{ surrogate_key(['measures.owner']) }} as owner_key,
-    cast(strftime(measures.created_at, '%Y%m%d%H') as integer) as creation_time_key,
-    {{ surrogate_key(['measures.eligibility']) }} as eligibility_key,
-    case when measures.license is not null then {{ surrogate_key(['measures.license']) }} end as license_key,
-    case when bands.downloads_band is not null then {{ surrogate_key(['bands.downloads_band']) }} end
-        as downloads_band_key,
-    measures.dataset_id,
+    {{ dimension_key(['measures.owner']) }} as owner_key,
+    {{ time_key('measures.created_at') }} as creation_time_key,
+    {{ dimension_key(['measures.eligibility', 'measures.eligibility_criterion', 'measures.exclusion_reason']) }}
+        as eligibility_key,
+    {{ dimension_key(['measures.license']) }} as license_key,
+    {{ dimension_key(['bands.downloads_band', 'bands.initial_size_band', 'bands.initial_rows_band',
+                      'bands.initial_columns_band', 'bands.n_versions_band', 'bands.n_tabular_commits_band']) }}
+        as dataset_profile_key,
+    {{ dimension_key(['measures.run_id']) }} as run_key,
     measures.num_tags,
     measures.num_branches,
     measures.num_commits,

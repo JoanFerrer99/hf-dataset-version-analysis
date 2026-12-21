@@ -156,7 +156,7 @@ def _score_on_pairs(old: Table, new: Table, o: str, n: str, rows: RowAlignment, 
     if len(reliable) >= 10:
         a_idx, b_idx = reliable[:, 0], reliable[:, 1]
         ta, tb = ta_all.iloc[a_idx].to_numpy(), tb_all.iloc[b_idx].to_numpy()
-        # P.e. dues columnes buides a totes les files comunes coincidien al 100% (Carlos, P09).
+        # P.e. dues columnes buides a totes les files comunes coincidien al 100% (col·laborador de MLEvol, P09).
         informative = (ta != NULL_TOKEN) | (tb != NULL_TOKEN)
         if informative.sum() < 10:
             return 0.0, ""

@@ -8,7 +8,7 @@ with version_codes as (
     select versions.version_key, versions.dataset_key, unnest(string_split(differences.differences, '+')) as code,
         -- els codis de metadades també surten en unitats no comparades: la proporció sobre les
         -- comparacions fetes només compta les unitats comparades (ok, identical_content)
-        coalesce(versions.comparison_status in ('ok', 'identical_content'), false) as is_compared
+        coalesce(differences.comparison_status in ('ok', 'identical_content'), false) as is_compared
     from {{ ref('fact_version') }} as versions
     inner join {{ ref('dim_differences') }} as differences
         on differences.differences_key = versions.differences_key
@@ -24,7 +24,8 @@ by_code as (
     select
         kinds.code,
         kinds.name,
-        kinds.perspective,
+        kinds.dimension,
+        kinds.level_1_code,
         kinds.level_1,
         count(version_codes.version_key) as n_changes,
         count(distinct version_codes.version_key) as n_units,
@@ -33,13 +34,14 @@ by_code as (
     from {{ ref('dim_kind_of_change') }} as kinds
     left join version_codes
         on version_codes.code = kinds.code
-    group by kinds.code, kinds.name, kinds.perspective, kinds.level_1
+    group by kinds.code, kinds.name, kinds.dimension, kinds.level_1_code, kinds.level_1
 )
 
 select
     by_code.code,
     by_code.name,
-    by_code.perspective,
+    by_code.dimension,
+    by_code.level_1_code,
     by_code.level_1,
     by_code.n_changes,
     by_code.n_units,

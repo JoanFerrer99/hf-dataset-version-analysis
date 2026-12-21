@@ -4,6 +4,7 @@ magatzem i paginada (`data.search_datasets`): la pàgina no carrega mai la llist
 sencera. El dataset triat és a l'adreça (`?dataset=`), i es pot compartir.
 """
 
+import pandas as pd
 import streamlit as st
 
 import charts
@@ -11,9 +12,6 @@ import data
 import palette
 from fmt import measure, num, table
 from star import CRITERIA, ELIGIBILITY, EXCLUSION
-
-PAGE_SIZE = 10
-
 
 def search() -> str | None:
     """
@@ -24,29 +22,33 @@ def search() -> str | None:
     with st.container(horizontal=True, vertical_alignment="bottom"):
         text = st.text_input("Search by name or author", type="search", live="300ms", placeholder="e.g. lerobot",
                              key="explorer_text")
-        sort = st.selectbox("Sort by", list(data.SORTS), key="explorer_sort", width=200)
+        sort = st.selectbox("Sort by", list(data.SORTS), key="explorer_sort", width=160)
+        reverse = st.checkbox("Reverse order", key="explorer_reverse")
+        size = st.selectbox("Rows per page", data.PAGE_SIZES, key="explorer_page_size", width=130)
         everything = st.toggle("Include datasets without versions", key="explorer_all")
     # La pàgina és d'una cerca, i la fila triada, d'una pàgina: si canvien, es torna a començar.
-    searched = f"{text}_{sort}_{everything}"
+    searched = f"{text}_{sort}_{reverse}_{size}_{everything}"
     page = st.session_state.get(f"explorer_page_{searched}", 1)
-    found = data.search_datasets(text, not everything, sort, page, PAGE_SIZE)
+    found = data.search_datasets(text, not everything, sort, page, size, reverse)
     if found.total == 0:
         st.info("No dataset matches this search.")
         return None
     rows = found.rows.assign(
         eligibility=found.rows["eligibility"].map(ELIGIBILITY),
-        comparisons=[None if made != made else f"{num(made)} of {num(units)}"
+        comparisons=[None if pd.isna(made) else f"{num(made)} of {num(units)}"
                      for made, units in zip(found.rows["n_compared_units"], found.rows["n_units"])])
     event = st.dataframe(
         table(rows[["dataset_id", "eligibility", "n_versions", "comparisons", "n_changes", "codes", "downloads"]]),
         hide_index=True, on_select="rerun", selection_mode="single-row", placeholder="–",
         key=f"explorer_rows_{searched}_{page}",
         column_config={"dataset_id": st.column_config.TextColumn("Dataset", width="large"),
-                       "eligibility": "Eligibility", "n_versions": "Versions", "comparisons": "Compared",
+                       "eligibility": "Eligibility", "n_versions": "Versions",
+                       "comparisons": st.column_config.TextColumn(
+                           "Pair-wise comparisons", help="Comparisons made, of all the pairs of consecutive versions."),
                        "n_changes": "Changes", "codes": "Codes", "downloads": "Downloads"})
     with st.container(horizontal=True, vertical_alignment="center", horizontal_alignment="distribute"):
         st.caption(f"{num(found.total)} datasets. Select a row to see its details.")
-        st.pagination(-(-found.total // PAGE_SIZE), key=f"explorer_page_{searched}")
+        st.pagination(-(-found.total // size), key=f"explorer_page_{searched}")
     selected = event.selection.rows
     return rows["dataset_id"].iloc[selected[0]] if selected else None
 
@@ -69,14 +71,15 @@ def detail(dataset_id: str) -> None:
         facts.append(f"Why: {EXCLUSION.get(found['exclusion_reason'], found['exclusion_reason']).lower()}")
     if found["created_at"] is not None:
         facts.append(f"Created {found['created_at']:%d %b %Y}")
-    facts += [f"License {found['license'] or 'not declared'}", f"Seen on {found['snapshot_date']:%d %b %Y}"]
+    facts += [f"License {found['license'] or 'not declared'}",
+              f"Seen on {found['run_date']:%d %b %Y} in a run by {found['origin']}"]
     st.markdown(" · ".join(facts) + f" · [Open on Hugging Face]({data.HF}{dataset_id})")
 
     tiles = {"Downloads": found["downloads"], "Tags": found["num_tags"], "Branches": found["num_branches"],
              "Commits": found["num_commits"], "Tabular commits": found["num_tabular_commits"]}
     if found["n_versions"]:
-        tiles |= {"Versions": found["n_versions"], "Comparisons with changes": found["n_units_with_change"],
-                  "Changes": found["n_changes"]}
+        tiles |= {"Versions": found["n_versions"],
+                  "Pair-wise comparisons with changes": found["n_units_with_change"], "Changes": found["n_changes"]}
         if (found["num_versions_found"] or 0) > found["n_versions"]:
             tiles["Versions found"] = found["num_versions_found"]
     with st.container(horizontal=True):
@@ -93,8 +96,8 @@ def detail(dataset_id: str) -> None:
 
     versions = data.dataset_versions(dataset_id)
     st.markdown("**Versions**")
-    drawn = [(key, label, unit) for key, label, unit in (("n_rows", "Rows", "count"), ("n_columns", "Columns", "count"),
-                                                         ("data_size_bytes", "Data size", "size"))
+    drawn = [(key, label, unit) for key, label, unit in (("data_size_bytes", "Data size", "size"),
+                                                         ("n_rows", "Rows", "count"), ("n_columns", "Columns", "count"))
              if versions[key].notna().sum() > 1]
     for column, (key, label, unit) in zip(st.columns(len(drawn)) if drawn else [], drawn):
         df = versions[["version_label"]].assign(date=versions["commit_date"], value=versions[key]).dropna()
@@ -104,39 +107,43 @@ def detail(dataset_id: str) -> None:
     sized = versions.assign(data_size=[measure(v, "size") for v in versions["data_size_bytes"]],
                             metadata_size=[measure(v, "size") for v in versions["metadata_size_bytes"]])
     st.dataframe(
-        table(sized[["version_label", "version_kind", "commit_date", "differences", "n_rows", "n_columns", "data_size",
-                     "metadata_size", "n_data_files", "n_metadata_files", "session_commit_count", "conception_days",
-                     "lifespan_days", "commit_url"]]),
+        table(sized[["commit_date", "version_label", "version_kind", "n_metadata_files", "metadata_size",
+                     "n_data_files", "data_size", "n_rows", "n_columns", "session_commit_count", "conception_days",
+                     "lifespan_days", "differences", "commit_url"]]),
         hide_index=True, placeholder="–",
         column_config={
-            "version_label": "Version", "version_kind": "Kind",
+            "version_label": "Version", "version_kind": "Kind of version",
             "commit_date": st.column_config.DatetimeColumn("Date (UTC)", format="DD MMM YYYY, HH:mm"),
             "differences": "Differences", "n_rows": "Rows", "n_columns": "Columns", "data_size": "Data size", "metadata_size": "Metadata size",
             "n_data_files": "Data files", "n_metadata_files": "Metadata files", "session_commit_count": "Commits",
             "conception_days": "Days since previous", "lifespan_days": "Days until next",
             "commit_url": st.column_config.LinkColumn("Commit", display_text=r"commit/([0-9a-f]{7})")})
 
-    st.markdown("**Comparisons**")
+    st.markdown("**Pair-wise comparisons**")
     comparisons = data.dataset_comparisons(dataset_id)
     if comparisons.empty:
         st.info("This dataset has a single version: there is nothing to compare.")
         return
     st.dataframe(
         table(comparisons.assign(size=[measure(v, "size") for v in comparisons["size_bytes"]])[
-            ["label_from", "label_to", "date_to", "status_label", "codes", "format_to", "n_files_from", "n_files_to",
-             "size"]]),
+            ["date_to", "label_from", "label_to", "format_to", "n_files_from", "n_files_to", "size", "status_label",
+             "codes"]]),
         hide_index=True, placeholder="–",
         column_config={"label_from": "From", "label_to": "To",
                        "date_to": st.column_config.DatetimeColumn("Date (UTC)", format="DD MMM YYYY"),
                        "status_label": "Result", "codes": "Codes", "format_to": "Format",
-                       "n_files_from": "Files before", "n_files_to": "Files after", "size": "Size (both versions)"})
+                       "n_files_from": "Files before", "n_files_to": "Files after",
+                       "size": st.column_config.TextColumn(
+                           "Data size of the pair",
+                           help="The data files of the two versions, added up. It is what Phase 2 compares with "
+                                "its limit (500 MB): a larger pair is not compared.")})
     changes = data.dataset_changes(dataset_id)
     if not changes.empty:
         st.markdown("**Changes**")
         st.dataframe(changes if changes["evidence"].notna().any() else changes.drop(columns="evidence"),
                      hide_index=True, placeholder="–", column_config={
-                         "version_label": "Version", "code": "Code", "name_en": "Change", "perspective": "Perspective",
-                         "evidence": st.column_config.TextColumn("Evidence", width="large")})
+                         "version_label": "Version", "dimension": "Dimension", "code": "Code", "name_en": "Change",
+                         "origin": "Origin", "evidence": st.column_config.TextColumn("Evidence", width="large")})
     evidence = data.dataset_evidence(dataset_id)
     if not evidence.empty:
         counted = int(evidence["counts"].sum())

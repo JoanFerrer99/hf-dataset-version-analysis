@@ -28,6 +28,8 @@ current = st.navigation(list(pages.values()), position="hidden")
 
 run = data.run_info()
 source = f"{run['n_runs']} runs" if run["n_runs"] > 1 else run["run_id"]
+if len(run["by_origin"]) > 1:
+    source += " (" + ", ".join(f"{n} by {origin}" for origin, n in run["by_origin"].items()) + ")"
 badge = f"{source} · updated {run['run_date']:%d %b %Y}" if run["run_date"] is not None else source
 clicked = shell.nav_bar(shell.PAGES, current.title, badge)
 if clicked and clicked in pages:

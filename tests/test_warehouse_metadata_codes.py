@@ -69,6 +69,7 @@ def data(gold_path, monkeypatch):
 
 def test_the_code_is_shown_even_if_the_tables_were_not_compared(gold):
     row = gold.sql("select differences from fact_version inner join dim_differences using (differences_key) "
+                   "inner join mart_version_detail using (version_key) "
                    "where dataset_id = 'org/tags-c' and version_label = 'v2'").fetchone()
 
     assert row == ("C100",)

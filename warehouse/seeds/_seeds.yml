@@ -3,21 +3,24 @@ version: 2
 seeds:
   - name: taxonomy
     description: >
-      Els codis de la taxonomia: els 15 tabulars, que detecta el motor (docs/architecture.md,
-      secció 2.6, i docs/taxonomy.md), i els 7 de metadades i emmagatzematge (C000, C100, C6xx, C7xx;
-      T-48), que venen d'una altra font. És l'única llista de codis del magatzem: per afegir-ne un, n'hi
-      ha prou amb una fila. Els nivells segueixen les xifres del codi: level_1 és la perspectiva,
-      level_2 el grup de dues xifres (p.e. C22, C31) i level_3 el canvi concret.
+      Els codis de la taxonomia v0.1 (desembre de 2026, docs/taxonomy.md, T-63): els 15 tabulars,
+      que detecta el motor, i els 7 de metadades i emmagatzematge (C000, C100, C6xx, C7xx; T-48), que
+      venen de l'eina de MLEvol. És l'única llista de codis del magatzem: per afegir-ne un, n'hi ha
+      prou amb una fila. Cada codi és a una dimensió i a una categoria de nivell 1, 2 i 3; quan la
+      branca és més curta, el nivell que falta repeteix l'anterior (p.e. C210 té el nivell 2 i el 3
+      iguals).
     config:
       column_types:
         code: varchar
         name: varchar
-        perspective: varchar
-        level_1: varchar
-        level_2: varchar
-        level_3: varchar
         name_en: varchar
-        level_2_en: varchar
+        dimension: varchar
+        level_1_code: varchar
+        level_1: varchar
+        level_2_code: varchar
+        level_2: varchar
+        level_3_code: varchar
+        level_3: varchar
     columns:
       - name: code
         description: Codi de la taxonomia (C000...C720).
@@ -25,26 +28,59 @@ seeds:
           - unique
           - not_null
       - name: name
-        description: El canvi, en català (els de metadades i emmagatzematge, en anglès, com al document).
+        description: El canvi, en català (el de les figures de la memòria).
         data_tests:
           - not_null
-      - name: perspective
-        description: Categoria de la taxonomia (Columns Set, Column Kind, Rows Set, Data Value; abans de T-43, Data Characteristics).
+      - name: name_en
+        description: El canvi, en anglès, com a la taxonomia (el de la interfície).
         data_tests:
+          - not_null
+      - name: dimension
+        description: El nivell superior de la taxonomia.
+        data_tests:
+          - not_null
           - accepted_values:
               arguments:
-                values: ["Columns Set", "Column Kind", "Rows Set", "Data Value", "Related Information", "Storage"]
+                values: ["Related Information", "Schema", "Instances", "Storage"]
+      - name: level_1_code
+        description: Categoria de nivell 1 (C000, C100, C200...C700).
+        data_tests:
+          - not_null
       - name: level_1
-        description: Perspectiva, en català (primera xifra del codi).
+        description: El nom de la categoria de nivell 1 (p.e. Column set).
+      - name: level_2_code
+        description: Categoria de nivell 2 (p.e. C220); a les branques curtes, el mateix codi.
+        data_tests:
+          - not_null
       - name: level_2
-        description: Grup de dues xifres del codi.
+        description: El nom de la categoria de nivell 2.
+      - name: level_3_code
+        description: Categoria de nivell 3, que és el codi.
+        data_tests:
+          - not_null
       - name: level_3
-        description: El canvi concret (tercera xifra).
-      - name: name_en
-        description: El canvi, en anglès (el de la interfície).
+        description: El nom de la categoria de nivell 3.
+
+  - name: run_origins
+    description: >
+      Les execucions (`data/run_<id>/`) que no són del Joan, amb qui les va fer (T-64). Les de MLEvol
+      es van fer amb el codi del Joan (commit a4ba355) i el mateix criteri. Una carpeta que no hi és
+      és del Joan, i les carpetes de codis de metadades (`data/metadata_<id>/`) són de MLEvol, que és
+      qui té l'eina (macro `origin`).
+    config:
+      column_types:
+        folder: varchar
+        origin: varchar
+    columns:
+      - name: folder
+        description: Nom de la carpeta (p.e. `run_931`).
+        data_tests:
+          - unique
+          - not_null
+      - name: origin
+        description: Qui va fer l'execució.
         data_tests:
           - not_null
-      - name: level_2_en
-        description: Grup de dues xifres, en anglès (el de la interfície).
-        data_tests:
-          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Joan", "MLEvol"]

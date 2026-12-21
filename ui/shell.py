@@ -23,10 +23,10 @@ BRAND = "How Hugging Face datasets change"
 PAGES = [
     {"path": "app_pages/home.py", "title": "Home", "eyebrow": "Overview",
      "subtitle": "How do tabular datasets on Hugging Face change from one version to the next?"},
-    {"path": "app_pages/versions.py", "title": "Versions", "eyebrow": "Star schema: versions",
-     "subtitle": "Every version of the eligible datasets: its measures, over time and by any dimension."},
     {"path": "app_pages/datasets.py", "title": "Datasets", "eyebrow": "Star schema: datasets",
      "subtitle": "Every sampled dataset: its measures, over time and by any dimension."},
+    {"path": "app_pages/versions.py", "title": "Versions", "eyebrow": "Star schema: versions",
+     "subtitle": "Every version of the eligible datasets: its measures, over time and by any dimension."},
     {"path": "app_pages/explorer.py", "title": "Explorer", "eyebrow": "Dataset detail",
      "subtitle": "Find a dataset and see its versions, its comparisons and what changed."},
 ]
@@ -92,7 +92,8 @@ def figure_cards_data(figures: dict, num, pct) -> list[dict]:
     :param figures: `data.key_figures()`.
     :param num: funció de format dels números (`fmt.num`).
     :param pct: funció de format dels percentatges (`fmt.pct`).
-    :return: una targeta per xifra, amb la pàgina on porta.
+    :return: una targeta per xifra, amb on porta (`target`: la pàgina i, després de `:`, els filtres que
+        s'hi trien; vegeu `PRESETS`).
     """
     changed = "No comparison yet"
     if figures["compared"]:
@@ -100,17 +101,38 @@ def figure_cards_data(figures: dict, num, pct) -> list[dict]:
                    f"{pct(figures['changed_low'], 0)} to {pct(figures['changed_high'], 0)})")
     return [
         {"label": "Datasets sampled", "value": num(figures["sampled"]), "hint": "Uniform random samples of the Hub",
-         "target": "Datasets", "action": "See the datasets"},
+         "target": "Datasets", "action": "See datasets"},
         {"label": "Eligible datasets", "value": num(figures["eligible"]),
          "hint": f"{pct(figures['eligible_share'])} have two or more versions whose tabular data changes (95% CI "
                  f"{pct(figures['eligible_low'])} to {pct(figures['eligible_high'])})",
-         "target": "Explorer", "action": "Explore them"},
+         "target": "Explorer", "action": "Explore datasets"},
         {"label": "Versions", "value": num(figures["versions"]),
          "hint": f"{num(figures['compared'])} of {num(figures['units'])} pairs could be compared",
-         "target": "Versions", "action": "See the versions"},
-        {"label": "Comparisons with changes", "value": num(figures["changed"]), "hint": changed,
-         "target": "Versions", "action": "See the changes"},
+         "target": "Versions:all", "action": "See versions"},
+        {"label": "Pair-wise comparisons with changes", "value": num(figures["changed"]), "hint": changed,
+         "target": "Versions:changed", "action": "See versions with changes"},
     ]
+
+
+# Els filtres que porta cada enllaç de les targetes (clau de `st.session_state` -> valors). "Versions with
+# changes" són les versions amb canvis d'una comparació feta: tantes com comparacions amb canvis.
+PRESETS = {
+    "all": {"filter_versions_differences_status": [], "filter_versions_comparison_made": []},
+    "changed": {"filter_versions_differences_status": ["changed"], "filter_versions_comparison_made": ["made"]},
+}
+
+
+def open_target(target: str) -> str:
+    """
+    Tria els filtres d'un enllaç de les targetes.
+
+    :param target: el `target` d'una targeta (p.e. `Versions:changed`).
+    :return: el títol de la pàgina on porta.
+    """
+    title, _, preset = target.partition(":")
+    for key, value in PRESETS.get(preset, {}).items():
+        st.session_state[key] = value
+    return title
 
 
 def figure_cards(cards: list[dict], key: str = "shell_cards") -> str | None:

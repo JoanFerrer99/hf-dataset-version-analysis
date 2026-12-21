@@ -1,5 +1,6 @@
 -- Una fila per dataset de la mostra (eligibility_report.csv), amb les mesures
--- de fact_dataset. `eligibility`: `Si` (elegible), `Restringit` (403) o
+-- de fact_dataset. `license` són les llicències que declara, ordenades i
+-- separades per comes (`dim_license`). `eligibility`: `Si` (elegible), `Restringit` (403) o
 -- `NoElegible` (la resta, també els que van fallar). `exclusion_reason`: el
 -- filtre de la Fase 0 on s'atura (`eligibility_outcome`), `eligible`,
 -- `restricted` o `error`. `num_versions_found` són les versions que troba la
@@ -25,7 +26,10 @@ with report as (
             else eligibility_outcome
         end as exclusion_reason,
         created_at,
-        license,
+        -- un dataset pot declarar més d'una llicència (`cc-by-4.0,mit`): sempre en el mateix ordre
+        nullif(array_to_string(list_sort(list_distinct(
+            list_filter(list_transform(string_split(license, ','), l -> trim(l)), l -> l <> ''))), ','), '')
+            as license,
         downloads,
         num_tags,
         num_branches,

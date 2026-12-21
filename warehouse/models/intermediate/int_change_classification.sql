@@ -2,7 +2,8 @@
 -- triada a `int_eligibility_report` (T-49), perquè versions, codis i estats d'un dataset
 -- surtin sempre de la mateixa execució. Els de metadades i emmagatzematge que venen a part, de
 -- l'eina de MLEvol (`source` = `metadata`), s'hi afegeixen a la comparació amb els mateixos
--- commits, encara que en vinguin de diverses carpetes (T-60).
+-- commits, encara que en vinguin de diverses carpetes (T-60). `origin` diu qui va fer la carpeta d'on
+-- surt el codi (`Joan` o `MLEvol`, T-64): els del motor d'una execució de MLEvol també són de MLEvol.
 
 with chosen as (
     select dataset_id, run_id
@@ -11,7 +12,7 @@ with chosen as (
 ),
 
 from_run as (
-    select history.*, 'run' as source
+    select history.*, 'run' as source, {{ origin('history.run_id') }} as origin
     from {{ ref('hist_change_classification') }} as history
     inner join chosen
         on chosen.dataset_id = history.dataset_id
@@ -19,7 +20,7 @@ from_run as (
 ),
 
 from_metadata as (
-    select history.*, 'metadata' as source
+    select history.*, 'metadata' as source, {{ origin('history.run_id') }} as origin
     from {{ ref('hist_change_classification') }} as history
     inner join {{ ref('int_comparison_status') }} as pairs
         on pairs.dataset_id = history.dataset_id

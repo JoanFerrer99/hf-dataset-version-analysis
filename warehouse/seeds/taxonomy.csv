@@ -1,23 +1,23 @@
-code,name,perspective,level_1,level_2,level_3,name_en,level_2_en
-C210,Ordre de columnes,Columns Set,Conjunt de columnes,Ordre de columnes,Ordre de columnes,Column order,Column order
-C221,Afegir columna,Columns Set,Conjunt de columnes,"Afegir, eliminar o renombrar columnes",Afegir columna,Add column,"Add, remove or rename columns"
-C222,Eliminar columna,Columns Set,Conjunt de columnes,"Afegir, eliminar o renombrar columnes",Eliminar columna,Remove column,"Add, remove or rename columns"
-C223,Renombrar columna,Columns Set,Conjunt de columnes,"Afegir, eliminar o renombrar columnes",Renombrar columna,Rename column,"Add, remove or rename columns"
-C311,Tipus d'una columna categòrica,Column Kind,Característiques d'una columna,Columna categòrica,Tipus,Categorical column type,Categorical column
-C312,Valors d'una columna categòrica,Column Kind,Característiques d'una columna,Columna categòrica,Valors,Categorical column values,Categorical column
-C321,Tipus d'una columna numèrica,Column Kind,Característiques d'una columna,Columna numèrica,Tipus,Numerical column type,Numerical column
-C322,Valors d'una columna numèrica,Column Kind,Característiques d'una columna,Columna numèrica,Valors,Numerical column values,Numerical column
-C323,Format d'una columna numèrica,Column Kind,Característiques d'una columna,Columna numèrica,Format,Numerical column format,Numerical column
-C410,Ordre de files,Rows Set,Conjunt de files,Ordre de files,Ordre de files,Row order,Row order
-C421,Afegir fila,Rows Set,Conjunt de files,Afegir o eliminar files,Afegir fila,Add rows,Add or remove rows
-C422,Eliminar fila,Rows Set,Conjunt de files,Afegir o eliminar files,Eliminar fila,Remove rows,Add or remove rows
-C510,Afegir valors absents,Data Value,Valors de les dades,Afegir valors absents,Afegir valors absents,Add missing values,Add missing values
-C520,Eliminar valors absents,Data Value,Valors de les dades,Eliminar valors absents,Eliminar valors absents,Remove missing values,Remove missing values
-C530,Actualitzar valors sense absents,Data Value,Valors de les dades,Actualitzar valors,Actualitzar valors sense absents,Update non-missing values,Update values
-C000,Context (External),Related Information,Related Information,External,External,Context (External),External
-C100,Semantics (Internal),Related Information,Related Information,Internal,Internal,Semantics (Internal),Internal
-C610,Storage location,Storage,Storage,Storage location,Storage location,Storage location,Storage location
-C621,Format type,Storage,Storage,Storage format,Format type,Format type,Storage format
-C622,Format configuration,Storage,Storage,Storage format,Format configuration,Format configuration,Storage format
-C710,Horizontal,Storage,Storage,Horizontal,Horizontal,Horizontal,Horizontal
-C720,Vertical,Storage,Storage,Vertical,Vertical,Vertical,Vertical
+code,name,name_en,dimension,level_1_code,level_1,level_2_code,level_2,level_3_code,level_3
+C210,Ordre de columnes,Columns order,Schema,C200,Column set,C210,Columns order,C210,Columns order
+C221,Afegir columna,Extra column,Schema,C200,Column set,C220,Column,C221,Extra column
+C222,Eliminar columna,Absent column,Schema,C200,Column set,C220,Column,C222,Absent column
+C223,Renombrar columna,Renamed column,Schema,C200,Column set,C220,Column,C223,Renamed column
+C311,Tipus d'una columna categòrica,Categorical column type,Schema,C300,Column characteristics,C310,Categorical,C311,Categorical column type
+C312,Valors d'una columna categòrica,Allowed categorical column values,Schema,C300,Column characteristics,C310,Categorical,C312,Allowed categorical column values
+C321,Tipus d'una columna numèrica,Numerical column type,Schema,C300,Column characteristics,C320,Numerical,C321,Numerical column type
+C322,Valors d'una columna numèrica,Allowed numerical column values,Schema,C300,Column characteristics,C320,Numerical,C322,Allowed numerical column values
+C323,Format d'una columna numèrica,Numerical column format,Schema,C300,Column characteristics,C320,Numerical,C323,Numerical column format
+C410,Ordre de files,Rows order,Instances,C400,Row set,C410,Rows order,C410,Rows order
+C421,Afegir fila,Extra row,Instances,C400,Row set,C420,Row,C421,Extra row
+C422,Eliminar fila,Absent row,Instances,C400,Row set,C420,Row,C422,Absent row
+C510,Afegir valors absents,Extra missing value,Instances,C500,Data values,C510,Extra missing value,C510,Extra missing value
+C520,Eliminar valors absents,Absent missing value,Instances,C500,Data values,C520,Absent missing value,C520,Absent missing value
+C530,Actualitzar valors sense absents,Value update not involving missing,Instances,C500,Data values,C530,Value update not involving missing,C530,Value update not involving missing
+C000,Informació externa,External,Related Information,C000,External,C000,External,C000,External
+C100,Informació interna,Internal,Related Information,C100,Internal,C100,Internal,C100,Internal
+C610,Ubicació,Storage location,Storage,C600,Characteristics,C610,Storage location,C610,Storage location
+C621,Tipus de format,Format type,Storage,C600,Characteristics,C620,Storage format,C621,Format type
+C622,Configuració del format,Format configuration,Storage,C600,Characteristics,C620,Storage format,C622,Format configuration
+C710,Fragmentació horitzontal,Horizontal,Storage,C700,Fragmentation,C710,Horizontal,C710,Horizontal
+C720,Fragmentació vertical,Vertical,Storage,C700,Fragmentation,C720,Vertical,C720,Vertical

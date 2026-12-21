@@ -4,8 +4,8 @@ comprovacions de daltonisme, contrast i separació: 6 categories en gràfics de
 barres, 2 en els de punts. El tema fosc té els seus propis tons, no una
 inversió del clar.
 
-El color segueix l'entitat, no la posició: cada perspectiva té sempre el
-mateix color, encara que un filtre en tregui alguna.
+El color segueix l'entitat, no la posició: cada dimensió de la taxonomia té
+sempre el mateix color, encara que un filtre en tregui alguna.
 """
 
 LIGHT = {
@@ -30,12 +30,14 @@ DARK = {
     "ordinal": ["#9ec5f4", "#6da7ec", "#3987e5", "#256abf", "#184f95"],
 }
 
-# Ordre fix de les perspectives de la taxonomia (categories del paper; C5xx, Data Value, T-43; Related Information i
-# Storage, T-48) i el seu nom en català, el de les figures de la memòria.
-PERSPECTIVES = ["Columns Set", "Column Kind", "Rows Set", "Data Value", "Related Information", "Storage"]
-PERSPECTIVE_LABELS = {"Columns Set": "Conjunt de columnes", "Column Kind": "Característiques d'una columna",
-                      "Rows Set": "Conjunt de files", "Data Value": "Valors de les dades",
-                      "Related Information": "Related Information", "Storage": "Storage"}
+# Ordre fix de les dimensions de la taxonomia v0.1 (T-63) i el seu nom en català, el de les figures de la memòria.
+DIMENSIONS = ["Schema", "Instances", "Related Information", "Storage"]
+DIMENSION_LABELS = {"Schema": "Esquema", "Instances": "Instàncies", "Related Information": "Informació relacionada",
+                    "Storage": "Emmagatzematge"}
+# Les categories de nivell 1 (l'antiga perspectiva), en l'ordre dels codis, amb el nom en català.
+LEVEL_1 = {"C000": "Externa", "C100": "Interna", "C200": "Conjunt de columnes",
+           "C300": "Característiques de les columnes", "C400": "Conjunt de files", "C500": "Valors de les dades",
+           "C600": "Característiques de l'emmagatzematge", "C700": "Fragmentació"}
 
 
 def current() -> dict:
@@ -48,9 +50,9 @@ def current() -> dict:
     return DARK if theme == "dark" else LIGHT
 
 
-def perspective_scale(palette: dict) -> tuple[list[str], list[str]]:
+def dimension_scale(palette: dict) -> tuple[list[str], list[str]]:
     """
     :param palette: `LIGHT` o `DARK`.
-    :return: `(noms en anglès, colors)` per a una escala de color per perspectiva.
+    :return: `(noms en anglès, colors)` per a una escala de color per dimensió de la taxonomia.
     """
-    return PERSPECTIVES, palette["series"][:len(PERSPECTIVES)]
+    return DIMENSIONS, palette["series"][:len(DIMENSIONS)]
