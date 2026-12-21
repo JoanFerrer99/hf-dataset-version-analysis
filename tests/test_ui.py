@@ -19,7 +19,7 @@ import build_warehouse as bw
 
 UI = os.path.join(bw.REPO_ROOT, "ui")
 APP = os.path.join(UI, "app.py")
-PAGES = ["app_pages/home.py", "app_pages/versions.py", "app_pages/datasets.py", "app_pages/explorer.py"]
+PAGES = ["app_pages/home.py", "app_pages/datasets.py", "app_pages/versions.py", "app_pages/explorer.py"]
 
 
 @pytest.fixture
@@ -96,7 +96,7 @@ def test_the_shell_draws_the_navigation_and_the_page_header(app):
 
     assert not app.exception
     nav, header = _components(app)["hf_nav"][0], _components(app)["hf_header"][0]
-    assert [page["title"] for page in nav["pages"]] == ["Home", "Versions", "Datasets", "Explorer"]
+    assert [page["title"] for page in nav["pages"]] == ["Home", "Datasets", "Versions", "Explorer"]
     assert nav["active"] == header["title"] == "Home"
     assert "run_sample" in nav["badge"]
     assert not app.sidebar.children  # sense barra lateral: la navegació nativa està amagada
@@ -107,7 +107,8 @@ def test_home_shows_only_the_key_figures(app):
 
     (cards,) = _components(app)["hf_cards"]
     assert {card["label"]: card["value"] for card in cards["cards"]} == {
-        "Datasets sampled": "12", "Eligible datasets": "3", "Versions": "7", "Comparisons with changes": "3"}
+        "Datasets sampled": "12", "Eligible datasets": "3", "Versions": "7",
+        "Pair-wise comparisons with changes": "3"}
     assert not app.dataframe
 
 
@@ -149,7 +150,7 @@ def test_datasets_page_adds_up_the_counts(app):
 
     metrics = _metrics(app)
     assert metrics["Datasets"] == "12"
-    assert metrics["Versions"] == "7"
+    assert metrics["Versions kept"] == "7"
     assert metrics["Tags"] == "8"  # 3 + 2 + 2, i 1 d'org/same-day
 
 
@@ -201,8 +202,72 @@ def test_every_attribute_and_measure_of_the_model_works(data, star):
 
 def test_a_version_counts_in_each_of_its_codes(data, star):
     groups = data.star_groups(star.VERSIONS, {}, "codes")
+    coded = groups[groups["value"] != star.MISSING]
 
-    assert len(groups) == groups["n_rows_in_group"].sum() == 7
+    assert len(coded) == coded["n_rows_in_group"].sum() == 7
+    # les 4 versions sense cap codi (primeres versions i la massa gran) són un grup més, al final
+    assert groups["value"].iloc[-1] == star.MISSING and groups["n_rows_in_group"].iloc[-1] == 4
+
+
+def test_picking_every_value_of_an_attribute_gives_the_total(data, star):
+    """Les files sense valor (el membre Unknown) també es poden triar: cap total no es perd pel camí."""
+    for s in (star.VERSIONS, star.DATASETS):
+        total = data.star_count(s, {})
+        for key, attribute in s.attributes.items():
+            if attribute.kind == "choice":
+                assert data.star_count(s, {key: tuple(data.star_options(s, key))}) == total, key
+    criteria = data.star_options(star.DATASETS, "eligibility_criterion")
+    assert criteria == ["A", "B", star.MISSING]  # els que no són elegibles no en tenen
+    assert star.DATASETS.attributes["eligibility_criterion"].text(criteria[-1]) == "Not applicable (not eligible)"
+
+
+def test_a_child_attribute_only_offers_the_values_under_its_parent(data, star):
+    quarters = data.star_options(star.DATASETS, "created_quarter", {"created_year": (2024,)})
+    assert quarters == [4]  # org/... creat el 2024 T4: no surten els trimestres dels altres anys
+    assert data.star_options(star.DATASETS, "created_quarter") == [1, 2, 4]
+    criteria = data.star_options(star.DATASETS, "eligibility_criterion", {"eligibility": ("NoElegible",)})
+    assert criteria == [star.MISSING]
+    level_2 = data.star_options(star.VERSIONS, "level_2", {"level_1": ("C200 Column set",)})
+    assert level_2 and all(value.startswith("C2") for value in level_2)
+    assert data.star_options(star.VERSIONS, "codes", {"dimensions": ("Schema",)}) == [
+        v for v in data.star_options(star.VERSIONS, "codes") if v[1] in "23"]
+
+
+def test_a_dataset_counts_in_each_of_its_licenses(data, star):
+    assert star.DATASETS.attributes["license"].kind == "list"
+    assert all("," not in value for value in data.star_options(star.DATASETS, "license"))
+    assert data.star_conditions(star.DATASETS, {"license": ("mit",)}) == ("list_has_any(license, [?])", ["mit"])
+
+
+def test_every_k_means_band_says_its_range(data, star):
+    ranges = data.band_ranges()
+    assert set(ranges) == set(star.BAND_SOURCES)
+    for band, found in ranges.items():
+        lows = sorted(found.values())
+        assert all(low <= high for low, high in lows), band
+        assert all(a[1] < b[0] for a, b in zip(lows, lows[1:])), band  # no es trepitgen
+
+
+def test_every_measure_says_what_it_is(star):
+    assert all(m.help for s in (star.VERSIONS, star.DATASETS) for m in s.measures)
+
+
+def test_versions_with_changes_are_as_many_as_comparisons_with_changes(app, shell):
+    """L'enllaç "See versions with changes" de la pàgina d'inici dona el mateix nombre que la targeta."""
+    app.run()
+    (cards,) = _components(app)["hf_cards"]
+    expected = next(card["value"] for card in cards["cards"] if card["target"] == "Versions:changed")
+
+    _page(app, "app_pages/versions.py", **shell.PRESETS["changed"])
+
+    assert _metrics(app)["Versions"] == expected
+
+
+def test_every_hour_gives_every_version_with_a_known_hour(app, data, star):
+    hours = data.star_options(star.VERSIONS, "commit_hour")
+    _page(app, "app_pages/versions.py", filter_versions_commit_hour=hours)
+
+    assert _metrics(app)["Versions"] == "7"
 
 
 def test_filter_values_are_always_parameters(data, star):
@@ -306,7 +371,7 @@ def test_every_exclusion_reason_of_the_warehouse_has_a_label():
     reason = next(c for c in models["dim_dataset"]["columns"] if c["name"] == "exclusion_reason")
     accepted = next(t["accepted_values"]["arguments"]["values"] for t in reason["data_tests"]
                     if isinstance(t, dict) and "accepted_values" in t)
-    assert set(accepted) == set(EXCLUSION)
+    assert set(accepted) | {"unknown"} == set(EXCLUSION)  # `unknown`: el membre Unknown de dim_eligibility
 
 
 def test_every_comparison_status_of_the_warehouse_has_a_label(data):
@@ -390,7 +455,8 @@ def test_every_card_opens_an_existing_page(shell):
 
     assert [card["value"] for card in cards] == ["23,648", "44", "118", "0"]
     assert cards[-1]["hint"] == "No comparison yet"
-    assert all(shell.page(card["target"]) for card in cards)
+    assert all(shell.page(card["target"].partition(":")[0]) for card in cards)
+    assert {card["target"].partition(":")[2] for card in cards} - {""} <= set(shell.PRESETS)
 
 
 def test_compiled_tailwind_has_every_class_the_components_use():

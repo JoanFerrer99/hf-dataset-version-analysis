@@ -2994,6 +2994,88 @@ Estat: Fet; les propostes que cal confirmar són a `docs/dubtes_correccions.md`
   `mart_version_detail`.
 
 
+DECISIÓ T-65: les correccions del tutor al dashboard
+Data: 21 de desembre de 2026
+Responsable: Joan
+Estat: Fet
+
+  MOTIU: el tutor va revisar el dashboard publicat i va enviar una llista de
+  correccions per pàgina (Home, Datasets, Versions, Explorer). Moltes són de
+  noms i d'ordre, però n'hi ha quatre de fons:
+  - els filtres no segueixen les jerarquies (es podia triar el 2026 i el
+    trimestre 2022Q1);
+  - triar tots els valors d'un atribut no donava el total;
+  - les llicències tenien comes als valors;
+  - la cerca petava amb un text sense resultats amb versions.
+
+  DECISIÓ:
+  - **Jerarquies.** Un atribut del model (`ui/star.py`) pot tenir pare. El
+    fill només ofereix els valors que són a sota dels triats al pare, i en
+    treu els que ja no hi van.
+    - El trimestre i el mes són genèrics (4 i 12 valors), com proposava el
+      tutor.
+    - L'elegibilitat té a sota el criteri i el motiu.
+    - A la taxonomia, el que hi ha a sota surt de `dim_kind_of_change`, no
+      del que surt junt a les versions: una versió amb codis de dues
+      dimensions no ha de fer aparèixer categories de l'altra.
+  - **Files sense valor.** Al magatzem ja no hi ha cap clau buida (T-62),
+    però el membre `Unknown` té els atributs buits. La interfície hi afegeix
+    un valor ("Unknown", o "None" si una versió no té codis) que també es
+    pot triar i agrupar: així, triar-ho tot dona el total.
+  - **Llicències.** A l'estrella dels datasets surten de `dim_license.licenses`
+    (una llista). Un dataset compta a cada una de les seves, i el filtre
+    diu que no són disjuntes.
+  - **Intervals k-means.**
+    - Els rangs surten del magatzem: el mínim i el màxim de la mesura de
+      cada interval.
+    - La manera de calcular-los (3 clústers sobre `log1p`, sobre tota la
+      mostra o sobre els elegibles) és la de `int_dataset_bands`.
+    - L'estrella dels datasets té tots sis intervals a la dimensió
+      *Profile*, que és `dim_dataset_profile`.
+  - **Xifres.** El "?" de cada xifra en dona la definició, i el mínim, la
+    mediana i el màxim. *Versions* passa a dir-se *Versions kept*, al costat
+    de *Versions found*, i cada una explica què és.
+  - **Pair-wise comparison.** A les versions hi ha un atribut nou, *Made* o
+    *Not made*. Amb els codis de MLEvol, una versió pot tenir canvis encara
+    que no s'hagi comparat (p.e. una de massa gran). Per això
+    *Result: Changed* sol (3.281) no coincideix amb les comparacions amb
+    canvis de la pàgina d'inici (2.734). L'enllaç de la pàgina d'inici tria
+    tots dos filtres, i surt el mateix nombre.
+  - **CSV.** Dos fitxers desnormalitzats, un per estrella (`versions.csv` i
+    `datasets.csv`), sense claus subrogades. Sense comprimir fan 2,7 MB i
+    7,1 MB, i el zip passa de 8,8 a 2,1 MB.
+  - **Error de la cerca.** `value != value` no serveix amb `pd.NA`, que és
+    com torna DuckDB un enter buit. Es fa servir `pd.isna`, també a
+    `fmt.measure`.
+  - **"Totes les hores, una sola versió".** No s'ha pogut reproduir: amb les
+    dades de 17 execucions, triar les 24 hores dona les 9.294 versions. Hi
+    ha un test que ho comprova.
+  - **Noms i ordre.**
+    - Datasets va abans que Versions.
+    - "Group by" es diu "Roll-up".
+    - Les dimensions "Order" i "Kind" es diuen "Position" i "Kind of version".
+    - Les columnes i els gràfics de l'Explorer van en l'ordre que va demanar
+      el tutor.
+    - "Comparisons" es diu "Pair-wise comparisons".
+    - "Size (both versions)" es diu "Data size of the pair" i té una
+      explicació.
+
+  ALTERNATIVA DESCARTADA: posar els rangs dels intervals com a dimensió del
+  magatzem. Els rangs depenen de les dades carregades, i calcular-los a la
+  consulta evita que quedin desfasats.
+
+  TESTS: `tests/test_ui.py`:
+  - triar tots els valors dona el total;
+  - el fill només ofereix els valors de sota del pare;
+  - llicències;
+  - intervals;
+  - definicions;
+  - l'enllaç de la pàgina d'inici;
+  - totes les hores.
+
+  `tests/test_export_star.py`: els dos CSV.
+
+
 
 
 ================================================================================

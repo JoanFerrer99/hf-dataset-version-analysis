@@ -60,13 +60,17 @@ WAREHOUSE_PATH=web/data/hf_star_schema.duckdb streamlit run ui/app.py   # http:/
 
 O amb Docker: `docker compose up ui` (http://localhost:8501).
 
-La interfície, en anglès, té quatre pàgines: **Home** (xifres clau i
-descàrregues), **Versions** i **Datasets** (les dues estrelles, amb filtres
-per dimensió) i **Explorer** (un dataset: versions, comparacions i codis).
+La interfície, en anglès, té quatre pàgines:
+- **Home**: xifres clau i descàrregues;
+- **Datasets** i **Versions**: les dues estrelles, amb filtres per dimensió;
+- **Explorer**: un dataset, amb les versions, les comparacions i els codis.
 
-**Les dades:** `web/data/hf_star_schema.duckdb` (la capa gold sencera) i
-`web/data/hf_star_schema_csv.zip` (un CSV per taula). Les taules són les de
-`docs/architecture.md`, secció 10.2.
+**Les dades:**
+- `web/data/hf_star_schema.duckdb`: la capa gold sencera;
+- `web/data/hf_star_schema_csv.zip`: dos CSV desnormalitzats, un per
+  estrella (`versions.csv` i `datasets.csv`).
+
+Les taules del DuckDB són les de `docs/architecture.md`, secció 10.2.
 
 ## Estructura
 

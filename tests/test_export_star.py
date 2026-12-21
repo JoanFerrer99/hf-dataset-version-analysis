@@ -36,13 +36,18 @@ def test_only_the_gold_layer_is_exported(exported, warehouse):
     assert sorted(os.listdir(folder)) == ["hf_star_schema.duckdb", "hf_star_schema_csv.zip"]
 
 
-def test_there_is_one_csv_per_table(exported):
-    folder, tables = exported
+def test_there_is_one_flat_csv_per_star(exported):
+    folder, _ = exported
 
     with zipfile.ZipFile(folder / "hf_star_schema_csv.zip") as archive:
-        assert archive.namelist() == [f"{name}.csv" for name in tables]
-        rows = list(csv.DictReader(io.StringIO(archive.read("fact_version.csv").decode("utf-8"))))
-    assert len(rows) == 7
+        assert archive.namelist() == ["versions.csv", "datasets.csv"]
+        versions = list(csv.DictReader(io.StringIO(archive.read("versions.csv").decode("utf-8"))))
+        datasets = list(csv.DictReader(io.StringIO(archive.read("datasets.csv").decode("utf-8"))))
+    assert len(versions) == 7 and len(datasets) == 12
+    # desnormalitzats: els atributs de les dimensions hi són, les claus subrogades no
+    assert {"dataset_id", "version_kind", "differences", "owner", "run_origin", "n_rows"} <= set(versions[0])
+    assert {"dataset_id", "eligibility", "license", "downloads_band", "num_tags"} <= set(datasets[0])
+    assert not [column for column in [*versions[0], *datasets[0]] if column.endswith("_key")]
 
 
 def test_a_missing_warehouse_is_an_error(tmp_path):

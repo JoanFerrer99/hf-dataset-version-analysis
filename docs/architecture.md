@@ -1071,15 +1071,35 @@ els valors dels filtres com a paràmetres.
 
 | Pàgina | Què hi ha |
 |---|---|
-| Home | Les xifres clau: mostra, elegibles, versions, comparacions i canvis, i les dades per descarregar. |
-| Versions | L'estrella de les versions (`fact_version`): un filtre per dimensió, gràfics en el temps (data del commit), barres per qualsevol atribut i la taula de fets. |
-| Datasets | L'estrella dels datasets (`fact_dataset`), igual, amb la data de creació. El filtre d'elegibilitat té també el motiu pel qual no és elegible (*Why not eligible*), i hi ha les mesures *Commits* i *Versions found*. |
-| Explorer | Cerca paginada d'un dataset (`?dataset=` a l'adreça): versions, comparacions, codis i, si n'hi ha, d'on surten els codis de metadades. D'un dataset no elegible, el filtre on s'ha aturat. |
+| Home | Les xifres clau: mostra, elegibles, versions, comparacions amb canvis i les dades per descarregar. Cada xifra porta a una pàgina; *See versions with changes* obre Versions amb *Result: Changed* i *Pair-wise comparison: Made*, que dona el mateix nombre que la xifra. |
+| Datasets | L'estrella dels datasets (`fact_dataset`): un filtre per dimensió, un resum (*Summary*), gràfics en el temps (data de creació) i un *roll-up* per qualsevol atribut. L'elegibilitat és una jerarquia: elegibilitat, i a sota el criteri o el filtre on s'ha aturat (*Why not eligible*). *Profile* té els sis intervals k-means. |
+| Versions | L'estrella de les versions (`fact_version`), igual, amb la data del commit. *Differences* té el resultat, si s'ha fet la comparació, i la dimensió i les categories de nivell 1, 2 i 3 de la taxonomia v0.1. |
+| Explorer | Cerca paginada d'un dataset (`?dataset=` a l'adreça), ordenada per canvis, versions, descàrregues o nom, en els dos sentits, de 10 a 100 per pàgina: versions, comparacions entre parells de versions, codis i, si n'hi ha, d'on surten els codis de metadades. D'un dataset no elegible, el filtre on s'ha aturat. |
 
 Versions i Datasets es construeixen a partir d'un model de cada estrella
 (`ui/star.py`: dimensions, atributs i mesures, amb mitjanes per a les mesures
 grans i sumes per a les additives). Els atributs d'un filtre es combinen amb
-AND.
+AND. Altres regles (decisió T-65):
+- **Jerarquies.** Un atribut pot tenir pare (`Attribute.parent`). Si s'hi ha
+  triat algun valor, el fill només ofereix els que hi van a sota, i se'n
+  treuen els que ja no hi van:
+  - any → trimestre → mes (el trimestre i el mes són genèrics: 4 i 12
+    valors);
+  - elegibilitat → criteri i motiu;
+  - dimensió → categoria de nivell 1 → 2 → 3, segons la taxonomia
+    (`dim_kind_of_change`).
+- **Files sense valor.** Un atribut té un valor més per a les files que no
+  en tenen (el membre `Unknown`, o "None" si una versió no té codis). Així,
+  triar tots els valors dona sempre el total.
+- **Llicències.** Són una llista: un dataset compta a cada una de les
+  seves, i no són disjuntes.
+- **Intervals k-means.** Cada valor diu el mínim i el màxim de la mesura de
+  què surt, calculats del magatzem, i el "?" explica com es fan.
+- **Mesures.** El "?" de cada xifra en dona la definició, i el mínim, la
+  mediana i el màxim per fila.
+- **Gràfics.** Els temporals diuen l'any, i tots tenen l'opció d'escala
+  logarítmica. El *roll-up* dibuixa els 15 grups més grans, però la taula
+  els té tots.
 
 ```bash
 streamlit run ui/app.py                          # el magatzem compartit
@@ -1087,12 +1107,14 @@ WAREHOUSE_PATH=web/data/hf_star_schema.duckdb streamlit run ui/app.py
 ```
 
 **Publicació.** `src/export_star.py` copia les taules gold (`dim_*`,
-`fact_*`, `mart_*`) a `web/data/hf_star_schema.duckdb` (10 MB, a git) i a
-`hf_star_schema_csv.zip`, un CSV per taula. Vercel executa
+`fact_*`, `mart_*`) a `web/data/hf_star_schema.duckdb` (20 MB, a git) i a
+`hf_star_schema_csv.zip`, amb dos CSV desnormalitzats, un per estrella:
+`versions.csv` i `datasets.csv`, amb el fet i tots els atributs de les seves
+dimensions, sense claus subrogades. Vercel executa
 `node web/build.mjs`, que copia `web/` i els fitxers de `ui/` a `dist/`.
 `web/index.html` hi carrega stlite (Streamlit sobre Pyodide), que executa
 `ui/app.py` al navegador amb aquest DuckDB: no hi ha cap servidor. Les
-adreces de les pàgines (`/versions`, `/datasets`, `/explorer`) tornen
+adreces de les pàgines (`/datasets`, `/versions`, `/explorer`) tornen
 `index.html` (`vercel.json`). La primera càrrega triga entre 15 i 30 s.
 Vercel publica la branca `main`, i cada branca amb push té la seva pàgina de
 prova (*preview*).

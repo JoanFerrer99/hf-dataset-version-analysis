@@ -50,7 +50,7 @@ def measure(value: float | None, unit: str) -> str:
     :param unit: `count`, `size` o `days` (`star.Measure.unit`).
     :return: el valor amb la unitat; un guió si és buit.
     """
-    if value is None or value != value:
+    if value is None or pd.isna(value):  # també pd.NA, que no es pot comparar (value != value peta)
         return "–"
     return {"size": size, "days": lambda days: f"{num(days, 1)} days"}.get(unit, compact)(value)
 
