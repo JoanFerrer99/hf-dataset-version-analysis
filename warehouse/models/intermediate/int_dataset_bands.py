@@ -42,7 +42,8 @@ def kmeans_bands(values: pd.Series, labels: tuple[str, str, str]) -> pd.Series:
     from sklearn.cluster import KMeans
 
     out = pd.Series([None] * len(values), index=values.index, dtype=object)
-    present = values.dropna().astype(float)
+    # Ordenats: el resultat de k-means depèn de l'ordre de les files, i DuckDB no en garanteix cap (T-71).
+    present = values.dropna().astype(float).sort_values()
     k = min(3, present.nunique())
     if k == 0:
         return out
