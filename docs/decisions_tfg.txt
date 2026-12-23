@@ -2937,7 +2937,7 @@ Estat: Fet
 DECISIÓ T-62: les estrelles segons els comentaris del tutor (figures 9.4 i 9.5)
 Data: 21 de desembre de 2026
 Responsable: Joan
-Estat: Fet; les propostes que cal confirmar són a `docs/dubtes_correccions.md`
+Estat: Fet; confirmada el 23 de desembre de 2026
 
   MOTIU: al document de seguiment, el tutor va marcar camps repetits a les
   taules de fets. A `fact_version`, `dataset_id` ja era a `dim_dataset`;
@@ -3104,9 +3104,8 @@ Estat: Fet
   - Baixar els ppp de la figura: seria l'única de la carpeta amb una altra
     resolució, i els noms dels datasets no es llegirien.
   - Fer una figura diferent (els 50 datasets amb més versions, o un
-    histograma): és una proposta per a la memòria
-    (`docs/dubtes_correccions.md`, 3.4), però la figura completa també ha
-    d'existir.
+    histograma): és una proposta per a la memòria,
+    però la figura completa també ha d'existir.
 
   TESTS: `tests/test_figures.py`:
   - una figura desada per franges és la mateixa imatge, píxel a píxel, que

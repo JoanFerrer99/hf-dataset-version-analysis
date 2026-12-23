@@ -21,5 +21,10 @@ Altres:
   amb el seu perquè. El codi s'hi refereix pels identificadors (T-xx
   tècniques, M-xx metodològiques, A-xx d'abast).
 - [`GIT_FLOW.md`](GIT_FLOW.md): branques, pull requests, CI i publicació.
+- [`informe_segona_revisio.md`](informe_segona_revisio.md): què s'ha canviat a la
+  segona revisió de la interfície, amb les xifres i les captures (`captures/`).
+- [`dubtes_correccions.md`](dubtes_correccions.md): els dubtes d'aquesta revisió i
+  la decisió aplicada a cada un.
+- [`rendiment.md`](rendiment.md): els temps de la interfície, abans i després.
 - [`figures/README.md`](figures/README.md): les figures de la memòria i com es
   regeneren.
