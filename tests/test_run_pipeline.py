@@ -444,6 +444,13 @@ CURRENT_SUMMARY = '{"session_gap_hours": 24.0, "max_commits": 500, "max_versions
 
 
 class TestBuildWarehouse:
+    @pytest.fixture(autouse=True)
+    def no_warehouse_to_read(self, monkeypatch):
+        """Aquí dbt és fals i no escriu cap magatzem; l'avís es prova a `test_warehouse_history.py`."""
+        import build_warehouse as bw
+
+        monkeypatch.setattr(bw, "_log_repeated", lambda warehouse: None)
+
     @pytest.fixture
     def run_dir(self, tmp_path):
         import build_warehouse as bw

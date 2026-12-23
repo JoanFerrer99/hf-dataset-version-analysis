@@ -17,6 +17,24 @@ models:
       - name: snapshot_date
         description: El dia d'aquesta execució, el de `downloads`.
 
+  - name: int_repeated_datasets
+    description: >
+      Els datasets que són a més d'una execució: una fila per cada execució que no es fa servir,
+      comparada amb la triada (T-77).
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [dataset_id, other_run_id]
+    columns:
+      - name: is_comparable
+        description: Si totes dues execucions van poder classificar el dataset.
+      - name: n_shared_comparisons
+        description: Les comparacions dels mateixos dos commits que han fet totes dues.
+      - name: differences
+        description: >
+          En què no coincideixen (`eligibility`, `commits`, `versions`, `comparisons`); buit si
+          coincideixen o si no es poden comparar.
+
   - name: int_versions
     description: Les versions dels elegibles, de l'execució triada.
     data_tests:
