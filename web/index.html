@@ -30,8 +30,8 @@
       <p><progress aria-label="Loading"></progress></p>
       <p>
         You can also download the data:
-        <a href="/data/hf_star_schema.duckdb" download>DuckDB file</a> or
-        <a href="/data/hf_star_schema_csv.zip" download>CSV files (zip)</a>, one flat table per star.
+        <a href="/data/hf_star_schema.duckdb" download>DuckDB file</a><span data-size="hf_star_schema.duckdb"></span> or
+        <a href="/data/hf_star_schema_csv.zip" download>CSV files (zip)</a><span data-size="hf_star_schema_csv.zip"></span>, one flat table per star.
       </p>
       <noscript><p>The dashboard needs JavaScript.</p></noscript>
     </main>
@@ -57,6 +57,14 @@
       observer.observe(document.getElementById("root"), { childList: true, subtree: true })
       setTimeout(hide, 120_000)
 
+      // La mida de cada fitxer surt de sizes.json (src/export_star.py); si no hi és, l'enllaç es queda sense.
+      fetch("/data/sizes.json").then((response) => response.json()).then((sizes) => {
+        for (const span of document.querySelectorAll("[data-size]")) {
+          const bytes = sizes[span.dataset.size]
+          if (bytes) span.textContent = ` (${(bytes / 1024 ** 2).toFixed(1)} MB)`
+        }
+      }).catch(() => {})
+
       try {
         const [{ mount }, paths] = await Promise.all([
           import("https://cdn.jsdelivr.net/npm/@stlite/browser@1.14.0/build/stlite.js"),
@@ -65,6 +73,7 @@
         const files = Object.fromEntries(Object.entries(paths).map(([path, url]) => [path, { url: `/${url}` }]))
         files[".streamlit/config.toml"] = files["ui/.streamlit/config.toml"]
         files["data/warehouse/hf_changes.duckdb"] = { url: "/data/hf_star_schema.duckdb" }
+        files["web/data/sizes.json"] = { url: "/data/sizes.json" }
         // stlite pren com a arrel de l'aplicació l'adreça que hi ha en muntar-la: si no fos "/", un enllaç directe
         // a una pàgina (p.e. /versions) obriria la d'inici.
         const address = location.pathname + location.search

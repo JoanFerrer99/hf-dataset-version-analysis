@@ -112,6 +112,16 @@ def test_home_shows_only_the_key_figures(app):
     assert not app.dataframe
 
 
+def test_home_shows_every_code_of_the_taxonomy_also_the_ones_never_found(app, data):
+    codes = data.code_counts()
+    assert len(codes) == 22 and codes["n_units"].is_monotonic_decreasing and codes["n_units"].iloc[-1] == 0
+
+    app.run()
+
+    (note,) = [c.value for c in app.caption if "looked for and not found" in c.value]
+    assert "C323" in note and "C221" not in note
+
+
 def test_a_missing_warehouse_shows_how_to_build_it(app, monkeypatch, tmp_path):
     monkeypatch.setenv("WAREHOUSE_PATH", str(tmp_path / "missing.duckdb"))
 
@@ -129,6 +139,7 @@ def test_the_published_site_links_to_the_data_files(app, monkeypatch):
 
     assert not app.exception
     assert [element.proto.url for element in app.get("link_button")] == list(downloads.FILES.values())
+    assert all(" MB)" in element.proto.label for element in app.get("link_button"))
 
 
 # ---------------------------------------------------------------------------
@@ -143,6 +154,10 @@ def test_versions_page_adds_up_the_counts_and_averages_the_large_measures(app):
     assert metrics["Data files"] == "14"  # 2 a cada versió
     assert metrics["Rows"] == "268"  # (100 + 120 + 120 + 500 + 500) / 5: org/tags-c no s'ha pogut llegir
     assert metrics["Columns"] == "6.4"
+    rows = next(m for m in app.metric if m.label == "Rows")
+    assert rows.delta == "Median 120 · 5 versions"  # la mediana i de quantes surt es veuen a la targeta
+    assert "over the 5 versions whose value is known" in rows.help
+    assert any("Totals of the 7 versions selected" in m.value for m in app.markdown)
 
 
 def test_datasets_page_adds_up_the_counts(app):
@@ -262,8 +277,30 @@ def test_a_version_counts_in_each_of_its_codes(data, star):
     coded = groups[groups["value"] != star.MISSING]
 
     assert len(coded) == coded["n_rows_in_group"].sum() == 7
-    # les 4 versions sense cap codi (primeres versions i la massa gran) són un grup més, al final
-    assert groups["value"].iloc[-1] == star.MISSING and groups["n_rows_in_group"].iloc[-1] == 4
+    # les 4 versions sense cap codi (primeres versions i la massa gran) són un grup més; va de més a menys files
+    assert groups["n_rows_in_group"].is_monotonic_decreasing
+    assert groups.set_index("value")["n_rows_in_group"][star.MISSING] == 4
+
+
+def test_the_groups_are_ordered_and_cut_by_the_measure_shown(data, star, monkeypatch):
+    monkeypatch.setattr(data, "MAX_GROUPS", 2)
+    s = star.DATASETS
+    by_tags = data.star_groups(s, {}, "codes", "num_tags")
+    everything = data._query(f"select unnest(case when len(coalesce(codes, [])) = 0 then [null] else codes end) as code, "
+                             f"num_tags from ({s.rows})").groupby("code", dropna=False)["num_tags"].sum()
+    assert by_tags["num_tags"].tolist() == everything.nlargest(2).tolist()
+    assert by_tags.attrs == {"groups": len(everything), "zero": int((everything == 0).sum()), "empty": 0}
+
+
+def test_the_owners_with_most_git_tags_come_first(ui, monkeypatch):
+    """Amb les dades publicades: `risaleinur` té un sol dataset, i ordenant per nombre de datasets no hi sortia."""
+    monkeypatch.setenv("WAREHOUSE_PATH", os.path.join(bw.REPO_ROOT, "web", "data", "hf_star_schema.duckdb"))
+    import data
+    import star
+    groups = data.star_groups(star.DATASETS, {}, "owner", "num_tags")
+    assert list(zip(groups["value"], groups["num_tags"]))[:3] == [
+        ("stefanocarrera", 80), ("risaleinur", 79), ("ankile", 62)]
+    assert groups.attrs["groups"] > len(groups) and groups.attrs["zero"] > 0
 
 
 def test_picking_every_value_of_an_attribute_gives_the_total(data, star):

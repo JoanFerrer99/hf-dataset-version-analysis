@@ -1072,7 +1072,7 @@ els valors dels filtres com a paràmetres.
 
 | Pàgina | Què hi ha |
 |---|---|
-| Home | Les xifres clau: mostra, elegibles, versions, comparacions amb canvis i les dades per descarregar. Cada xifra porta a una pàgina; *See versions with differences* obre Versions amb *Result: With differences* i *Pair-wise comparison: Made*, que dona el mateix nombre que la xifra. |
+| Home | Les xifres clau: mostra, elegibles, versions, comparacions amb diferències, els 22 codis de la taxonomia (també els que no surten mai) i les dades per descarregar, amb la mida de cada fitxer (`web/data/sizes.json`). Cada xifra porta a una pàgina; *See versions with differences* obre Versions amb *Result: With differences* i *Pair-wise comparison: Made*, que dona el mateix nombre que la xifra. |
 | Datasets | L'estrella dels datasets (`fact_dataset`): un filtre per dimensió, un resum (*Summary*), gràfics en el temps (data de creació) i un *roll-up* per qualsevol atribut. L'elegibilitat és una jerarquia: elegibilitat, i a sota el tipus de versió (*Kind of version*: *Tag* o *Commit session*, els criteris A i B) o el filtre on s'ha aturat (*Why not eligible*). *Profile* té els sis intervals k-means. |
 | Versions | L'estrella de les versions (`fact_version`), igual, amb la data del commit. *Differences* té el resultat, si s'ha fet la comparació, i la dimensió i les categories de nivell 1, 2 i 3 de la taxonomia v0.2. |
 | Explorer | Cerca paginada d'un dataset (`?dataset=` a l'adreça), ordenada per diferències, versions, descàrregues o nom, en els dos sentits, de 10 a 100 per pàgina: versions, comparacions entre parells de versions, codis i, si n'hi ha, d'on surten els codis de metadades. D'un dataset no elegible, el filtre on s'ha aturat. |
@@ -1096,16 +1096,19 @@ AND. Altres regles (decisió T-65):
   seves, i no són disjuntes.
 - **Intervals k-means.** Cada valor diu el mínim i el màxim de la mesura de
   què surt, calculats del magatzem, i el "?" explica com es fan.
-- **Mesures.** El "?" de cada xifra en dona la definició, i el mínim, la
-  mediana i el màxim per fila.
+- **Mesures.** Les mitjanes diuen a la targeta la mediana i de quantes files
+  surten: poques files enormes les arrosseguen (T-73). El "?" de cada xifra
+  en dona la definició, i el mínim, la mediana i el màxim per fila.
 - **Gràfics.** Tots tenen l'opció d'escala logarítmica.
   - **Els temporals** dibuixen un punt per trimestre i color, i no un per
     fila (T-67, `docs/rendiment.md`). El punt és la mediana, amb una banda
     per al 50 % central. Per a les mesures que se sumen (tags, branques,
     commits...) és la mitjana, sense banda. Els trimestres amb menys de 5
     files no surten, i la línia s'hi talla.
-  - **El *roll-up*** dibuixa els 15 grups més grans, però la taula els té
-    tots.
+  - **El *roll-up*** dibuixa els 15 grups amb més valor de la mesura triada,
+    i cap que valgui 0; el peu diu quants no surten. La taula en té 1.000
+    com a màxim. Els atributs amb un valor per fila (anys, mesos,
+    intervals) van en el seu ordre.
 
 ```bash
 streamlit run ui/app.py                          # el magatzem compartit

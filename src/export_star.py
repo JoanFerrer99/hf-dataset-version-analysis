@@ -9,9 +9,11 @@ La pàgina publicada (`web/`) llegeix aquest DuckDB, i tots dos es poden descarr
 Output:
   web/data/hf_star_schema.duckdb
   web/data/hf_star_schema_csv.zip: dos CSV desnormalitzats, un per estrella (versions.csv i datasets.csv)
+  web/data/sizes.json: la mida en bytes de cada un, que es veu al costat dels enllaços
 """
 
 import argparse
+import json
 import logging
 import os
 import sys
@@ -87,6 +89,18 @@ def gold_tables(connection: duckdb.DuckDBPyConnection, catalog: str) -> list[str
     return [name for (name,) in tables if name.startswith(GOLD_PREFIXES)]
 
 
+def write_sizes(out_dir: str = OUT_DIR) -> None:
+    """
+    Escriu `sizes.json`: el nom de cada fitxer per descarregar i la seva mida en bytes.
+
+    :param out_dir: on són els fitxers.
+    """
+    sizes = {name: os.path.getsize(os.path.join(out_dir, name)) for name in (f"{NAME}.duckdb", f"{NAME}_csv.zip")}
+    with open(os.path.join(out_dir, "sizes.json"), "w", encoding="utf-8") as f:
+        json.dump(sizes, f, indent=2)
+        f.write("\n")
+
+
 def export(warehouse: str = WAREHOUSE, out_dir: str = OUT_DIR) -> list[str]:
     """
     Escriu els fitxers que es publiquen (se substitueixen si ja hi són).
@@ -117,6 +131,7 @@ def export(warehouse: str = WAREHOUSE, out_dir: str = OUT_DIR) -> list[str]:
             connection.execute("detach target")
         os.replace(new, path)
         os.replace(os.path.join(folder, "new.zip"), os.path.join(out_dir, f"{NAME}_csv.zip"))
+    write_sizes(out_dir)
     return tables
 
 

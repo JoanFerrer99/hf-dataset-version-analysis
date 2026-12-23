@@ -73,7 +73,7 @@ def code_bars(df: pd.DataFrame, palette: dict) -> alt.Chart:
     """
     Una barra horitzontal per codi, del color de la seva dimensió de la taxonomia.
 
-    :param df: `data.top_codes` (label, dimension, n_units).
+    :param df: `data.code_counts` (label, dimension, n_units).
     """
     domain, colors = palettes.dimension_scale(palette)
     present = [(d, c) for d, c in zip(domain, colors) if d in set(df["dimension"])]

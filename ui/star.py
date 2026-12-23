@@ -185,9 +185,16 @@ FIRST = "It is the oldest of the versions kept, not always the first one of the 
 LAST = "It is the most recent version kept, not the second one of a pair."
 READ = "Empty when the files could not be read, for example because they are too large."
 
-LICENSE = Attribute("license", "License", kind="list", help=(
+# Un exemple dels tres nivells de la taxonomia.
+LEVEL_KEYS = ("level_1", "level_2", "codes")
+LEVELS_HELP = ("The categories of the taxonomy go from general to specific. For example, level 1: Columns Set (C200); "
+               "level 2: Columns (C220); level 3: Extra column (C221).")
+
+# `Unknown` és el membre de la dimensió (no en declara cap); `unknown`, el que alguns datasets hi escriuen.
+LICENSE = Attribute("license", "License", kind="list", labels={"Unknown": "Not declared",
+                                                               "unknown": "unknown (declared)"}, help=(
     "A dataset can declare several licenses: the values overlap, and a dataset counts in each of its "
-    "licenses. Unknown: no license declared."))
+    "licenses. Some datasets declare the word \"unknown\"; the others without a license are \"Not declared\"."))
 OWNER = Attribute("owner", "Owner", kind="text", help=(
     "The user or organization that owns the dataset on Hugging Face: the part of its name before the slash."))
 BANDS = tuple(
@@ -227,9 +234,12 @@ VERSIONS = Star(
             Attribute("dimensions", "Dimension", kind="list", missing="None (no differences)",
                       help="The dimensions of the v0.2 taxonomy: Related Information, Schema, Instances and "
                            "Storage."),
-            Attribute("level_1", "Level 1 category", kind="list", parent="dimensions", missing="None (no differences)"),
-            Attribute("level_2", "Level 2 category", kind="list", parent="level_1", missing="None (no differences)"),
-            Attribute("codes", "Level 3 category", kind="list", parent="level_2", missing="None (no differences)"),
+            Attribute("level_1", "Level 1 category", kind="list", parent="dimensions", missing="None (no differences)",
+                      help=LEVELS_HELP),
+            Attribute("level_2", "Level 2 category", kind="list", parent="level_1", missing="None (no differences)",
+                      help=LEVELS_HELP),
+            Attribute("codes", "Level 3 category", kind="list", parent="level_2", missing="None (no differences)",
+                      help=LEVELS_HELP),
         )),
         Dimension("Commit time", ":material/calendar_month:", (
             *_time("commit"),
@@ -286,9 +296,12 @@ DATASETS = Star(
             Attribute("dimensions", "Dimension", kind="list", missing="None",
                       help="A dataset is in a group if any of its versions has that difference with the previous one. "
                            "None: no difference was found, or the dataset is not eligible."),
-            Attribute("level_1", "Level 1 category", kind="list", parent="dimensions", missing="None"),
-            Attribute("level_2", "Level 2 category", kind="list", parent="level_1", missing="None"),
-            Attribute("codes", "Level 3 category", kind="list", parent="level_2", missing="None"),
+            Attribute("level_1", "Level 1 category", kind="list", parent="dimensions", missing="None",
+                      help=LEVELS_HELP),
+            Attribute("level_2", "Level 2 category", kind="list", parent="level_1", missing="None",
+                      help=LEVELS_HELP),
+            Attribute("codes", "Level 3 category", kind="list", parent="level_2", missing="None",
+                      help=LEVELS_HELP),
         )),
     ),
     measures=(

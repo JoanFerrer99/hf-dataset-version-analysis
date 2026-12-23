@@ -3275,6 +3275,34 @@ Estat: Fet
   interfície i comprova que el tipus de versió és igual a les dues pàgines.
 
 
+DECISIÓ T-73: què ensenya cada xifra i cada gràfic
+Data: 23 de desembre de 2026
+Responsable: Joan
+Estat: Fet
+
+  MOTIU: la segona revisió del tutor. Algunes xifres i gràfics es podien
+  llegir malament.
+
+  DECISIÓ:
+  - **Mitjana i mediana juntes.** La mida mitjana passa de 5,0 a 14,7 GB
+    entre la primera i l'última versió, però la mediana, de 4,3 a 9,1 MB:
+    un sol dataset (`Zyphra/Zyda-2`) creix 12,6 TB. La targeta diu la
+    mediana i de quants datasets surt.
+  - ***Roll-up* per la mesura que es veu.** Abans es triaven els 15 grups
+    amb més datasets, i amb "Total Git tags" 14 dels 15 propietaris sortien
+    a 0. Ara el SQL ordena i talla per la mesura, i els zeros no es
+    dibuixen: es diu quants n'hi ha.
+  - **Els 22 codis a la pàgina d'inici**, també C323 i C720, que s'han
+    buscat i no s'han trobat.
+  - **Llicències.** 29.714 datasets no en declaren cap (*Not declared*) i
+    209 hi escriuen la paraula "unknown" (*unknown (declared)*).
+  - *Over time* ensenya primer els datasets o versions per trimestre, i
+    després el selector de mesures, que diu que cada una afegeix un gràfic.
+
+  TESTS: `tests/test_ui.py` (l'ordre dels propietaris amb les dades
+  publicades, els 22 codis, la mediana a la targeta).
+
+
 
 
 ================================================================================

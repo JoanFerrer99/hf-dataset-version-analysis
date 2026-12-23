@@ -118,19 +118,18 @@ def key_figures() -> dict:
     return {**whole, **{k: float(row[k]) for k in row.index if k not in whole}}
 
 
-def top_codes(limit: int = 8) -> pd.DataFrame:
+def code_counts() -> pd.DataFrame:
     """
-    :param limit: quants codis.
-    :return: els codis que surten a més comparacions: `label`, `dimension` i `n_units`.
+    :return: tots els codis de la taxonomia, també els que no surten mai, dels que surten a més comparacions als
+        que menys: `code`, `label`, `dimension` i `n_units`.
     """
     return _query("""
-        select kinds.code || ' ' || kinds.name_en as label, kinds.dimension, frequency.n_units
-        from mart_code_frequency as frequency
-        inner join dim_kind_of_change as kinds on kinds.code = frequency.code
-        where frequency.n_units > 0
-        order by frequency.n_units desc, kinds.code
-        limit ?
-    """, [limit])
+        select kinds.code, kinds.code || ' ' || kinds.name_en as label, kinds.dimension,
+               coalesce(frequency.n_units, 0) as n_units
+        from dim_kind_of_change as kinds
+        left join mart_code_frequency as frequency on frequency.code = kinds.code
+        order by n_units desc, kinds.code
+    """)
 
 
 # ---------------------------------------------------------------------------
@@ -295,7 +294,7 @@ def star_measures(star: Star, selection: dict) -> dict[str, dict]:
     return {m.key: {part: row[f"{m.key}__{part}"] for part in parts} for m in star.measures}
 
 
-def star_groups(star: Star, selection: dict, key: str) -> pd.DataFrame:
+def star_groups(star: Star, selection: dict, key: str, by: str | None = None) -> pd.DataFrame:
     """
     Les files agrupades per un atribut, amb el nombre de files i totes les mesures. Si l'atribut és una
     llista, una fila compta a cada un dels seus valors.
@@ -303,27 +302,39 @@ def star_groups(star: Star, selection: dict, key: str) -> pd.DataFrame:
     :param star: l'estrella.
     :param selection: els filtres.
     :param key: l'atribut.
+    :param by: la mesura que es mira; si no se'n diu cap, el nombre de files.
     :return: `value` (`MISSING` per a les files sense valor), `n_rows_in_group` i una columna per mesura; com a
-        molt `MAX_GROUPS` grups, els que tenen més files, en l'ordre de l'atribut.
+        molt `MAX_GROUPS` grups, els que tenen més valor de `by`, de més a menys. Els atributs amb un sol valor
+        per fila (anys, mesos, intervals...) van en el seu ordre. A `attrs`, quants grups hi ha en total
+        (`groups`), quants valen zero (`zero`) i quants no tenen valor (`empty`), també els que no s'han portat.
     """
     where, params = star_conditions(star, selection)
     attribute = star.attributes[key]
     columns = ", ".join(f"{m.agg}({m.key}) as {m.key}" for m in star.measures)
+    shown = star.measure(by).key if by else "n_rows_in_group"
     df = _query(f"""
         with grouped as (
             select *, {_grouped(attribute)} as group_value from ({star.rows}) where {where}
+        ),
+        totals as (
+            select group_value as value, count(*) as n_rows_in_group, {columns}
+            from grouped
+            group by group_value
         )
-        select group_value as value, count(*) as n_rows_in_group, {columns}
-        from grouped
-        group by group_value
-        order by n_rows_in_group desc, value nulls last
+        select *, count(*) over () as "groups", count(*) filter (where {shown} = 0) over () as "zero",
+               count(*) filter (where {shown} is null) over () as "empty"
+        from totals
+        order by {shown} desc nulls last, value nulls last
         limit {MAX_GROUPS}
     """, params)
+    counts = {name: int(df[name].iloc[0]) if len(df) else 0 for name in ("groups", "zero", "empty")}
+    df = df.drop(columns=list(counts))
     df["value"] = [_clean(v) for v in df["value"]]
-    if attribute.kind == "text" or key == "license":
-        return df
-    order = _sort_key(attribute)
-    return df.iloc[sorted(range(len(df)), key=lambda i: order(df["value"].iloc[i]))].reset_index(drop=True)
+    if attribute.kind == "choice":
+        order = _sort_key(attribute)
+        df = df.iloc[sorted(range(len(df)), key=lambda i: order(df["value"].iloc[i]))].reset_index(drop=True)
+    df.attrs = counts
+    return df
 
 
 def star_quarter_stats(star: Star, selection: dict, date: str, measure: str) -> pd.DataFrame:

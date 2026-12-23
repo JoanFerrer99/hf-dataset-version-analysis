@@ -11,7 +11,7 @@ import data
 import palette
 from fmt import measure as format_measure
 from fmt import num, table
-from star import BAND_SOURCES, HOW_VERSIONS, MISSING, Attribute, Dimension, Star
+from star import BAND_SOURCES, HOW_VERSIONS, LEVEL_KEYS, LEVELS_HELP, MISSING, Attribute, Dimension, Measure, Star
 
 PILLS = 6  # fins a quants valors es veuen tots; si n'hi ha més, en una llista desplegable
 
@@ -134,22 +134,34 @@ def filters(star: Star) -> dict:
     return selection
 
 
+def _metric_help(star: Star, m: Measure, found: dict) -> str:
+    """:return: què és una mesura, com s'agrega i de quantes files surt (el "?" de la seva targeta)."""
+    if not found["n"]:
+        return f"{m.help}\n\nNo {star.noun} with a value."
+    spread = ", ".join(f"{part} {format_measure(found[part], m.unit)}" for part in ("min", "median", "max"))
+    return (f"{m.help}\n\n{m.title} per {star.noun[:-1]}, over the" if m.agg == "avg" else
+            f"{m.help}\n\n{m.title} of the") + f" {num(found['n'])} {star.noun} whose value is known ({spread})."
+
+
 def fact_table(star: Star, selection: dict) -> None:
-    """Dibuixa la taula de fets, agregada: les mesures que es poden sumar i, a sota, la mitjana de les grans."""
+    """
+    Dibuixa la taula de fets, agregada: les mesures que es poden sumar i, a sota, la mitjana de les grans, amb la
+    mediana i de quantes files surt (poques files enormes arrosseguen la mitjana).
+    """
     values = data.star_measures(star, selection)
-    for agg, title in (("sum", "Totals"), ("avg", "Averages")):
+    count, one = data.star_count(star, selection), star.noun[:-1]
+    for agg, title in (("sum", f"Totals of the {num(count)} {star.noun} selected"), ("avg", f"Average per {one}")):
         st.markdown(f"**{title}**")
         measures = [m for m in star.measures if m.agg == agg]
         with st.container(horizontal=True):
             if agg == "sum":
-                st.metric(star.noun.capitalize(), num(data.star_count(star, selection)), border=True)
+                st.metric(star.noun.capitalize(), num(count), border=True)
             for m in measures:
                 found = values[m.key]
-                spread = " · ".join(f"{part.capitalize()} {format_measure(found[part], m.unit)}"
-                                    for part in ("min", "median", "max"))
-                help_ = (f"{m.help}\n\n{spread} per {star.noun[:-1]}, from {num(found['n'])} {star.noun} with a "
-                         "value." if found["n"] else f"{m.help}\n\nNo {star.noun} with a value.")
-                st.metric(m.label, format_measure(found["value"], m.unit), border=True, help=help_)
+                note = (f"Median {format_measure(found['median'], m.unit)} · {num(found['n'])} {star.noun}"
+                        if agg == "avg" and found["n"] else None)
+                st.metric(m.label, format_measure(found["value"], m.unit), delta=note, delta_color="off",
+                          delta_arrow="off", border=True, help=_metric_help(star, m, found))
 
 
 @st.fragment
@@ -160,12 +172,9 @@ def over_time(star: Star, selection: dict) -> None:
     """
     date = next(iter(star.dates))
     labels = {m.key: m.label for m in star.measures}
-    with st.container(horizontal=True, gap="large"):
-        if len(star.dates) > 1:
-            date = st.segmented_control("Date", list(star.dates), format_func=star.dates.get, default=date,
-                                        required=True, key=f"date_{star.key}", persist_state="session")
-        measures = st.pills("Measures", list(labels), format_func=labels.get, selection_mode="multi",
-                            default=star.over_time, key=f"over_time_{star.key}", persist_state="session")
+    if len(star.dates) > 1:
+        date = st.segmented_control("Date", list(star.dates), format_func=star.dates.get, default=date,
+                                    required=True, key=f"date_{star.key}", persist_state="session")
     colors = palette.current()
     title = star.dates[date]
     attribute = star.attributes[star.color]
@@ -178,6 +187,9 @@ def over_time(star: Star, selection: dict) -> None:
         st.altair_chart(charts.columns(quarters, star.noun.capitalize(), colors), width="stretch")
         st.caption(f"{num(quarters['n'].sum())} of {num(data.star_count(star, selection))} {star.noun} have a known "
                    "date.")
+    measures = st.pills("Each measure adds a chart below", list(labels), format_func=labels.get,
+                        selection_mode="multi", default=star.over_time, key=f"over_time_{star.key}",
+                        persist_state="session")
     grid = []
     for i, key in enumerate(measures):
         if i % 2 == 0:
@@ -211,7 +223,7 @@ def over_time(star: Star, selection: dict) -> None:
 def by_dimension(star: Star, selection: dict) -> None:
     """
     Dibuixa una mesura segons qualsevol atribut de qualsevol dimensió (*roll-up*), i la taula amb tots els grups
-    i totes les mesures. El gràfic només té els grups més grans.
+    i totes les mesures. El gràfic només té els grups amb més valor de la mesura triada, i cap que valgui zero.
     """
     grouped = {f"{d.label}: {a.label}" if len(d.attributes) > 1 else d.label: a
                for d in star.dimensions for a in d.attributes}
@@ -221,23 +233,32 @@ def by_dimension(star: Star, selection: dict) -> None:
         chosen = st.selectbox("Measure", list(measures), key=f"measure_{star.key}", persist_state="session")
         log = st.checkbox("Logarithmic scale", key=f"log_{star.key}_groups", persist_state="session")
     attribute, m = grouped[dimension], measures[chosen]
-    df = data.star_groups(star, selection, attribute.key)
+    df = data.star_groups(star, selection, attribute.key, m.key if m else None)
     if df.empty:
         st.info("Nothing to show for these filters.")
         return
+    counts = df.attrs
     df = df.assign(label=df["value"].map(text_of(attribute)))
     column, unit = (m.key, m.unit) if m else ("n_rows_in_group", "count")
-    drawn = df.dropna(subset=[column])
+    drawn = df[df[column].notna() & (df[column] != 0)]
     if len(drawn) > data.TOP_GROUPS:
-        drawn = drawn[drawn.index.isin(drawn["n_rows_in_group"].nlargest(data.TOP_GROUPS, keep="first").index)]
+        drawn = drawn[drawn.index.isin(drawn[column].astype(float).nlargest(data.TOP_GROUPS, keep="first").index)]
     if drawn.empty:
-        st.info("This measure has no value in any group.")
+        st.info("This measure is zero or has no value in every group.")
     else:
         bars = drawn[["label"]].assign(value=drawn[column], text=[format_measure(v, unit) for v in drawn[column]])
         st.altair_chart(charts.bars(bars, chosen, palette.current(), log=log), width="stretch")
     notes = []
-    if len(df) > len(drawn):
-        notes.append(f"The chart shows the {len(drawn)} largest groups; the table has all {num(len(df))}.")
+    if counts["groups"] - counts["zero"] - counts["empty"] > len(drawn):
+        table_has = "all of them" if len(df) == counts["groups"] else f"the first {num(len(df))}"
+        notes.append(f"The chart shows the {len(drawn)} groups with the highest value, of {num(counts['groups'])}; the "
+                     f"table has {table_has}.")
+    if counts["zero"]:
+        notes.append(f"Not drawn, because they are 0: {num(counts['zero'])}.")
+    if counts["empty"]:
+        notes.append(f"Not drawn, because they have no value: {num(counts['empty'])}.")
+    if attribute.key in LEVEL_KEYS:
+        notes.append(LEVELS_HELP)
     if attribute.kind == "list":
         notes.append(f"A {star.noun[:-1]} with several values counts in each of them.")
     if notes:

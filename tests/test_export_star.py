@@ -33,7 +33,9 @@ def test_only_the_gold_layer_is_exported(exported, warehouse):
         assert [name for (name,) in new.execute("select table_name from duckdb_tables() order by 1").fetchall()] == tables
         for name in tables:
             assert new.table(name).count("*").fetchone() == old.table(name).count("*").fetchone(), name
-    assert sorted(os.listdir(folder)) == ["hf_star_schema.duckdb", "hf_star_schema_csv.zip"]
+    assert sorted(os.listdir(folder)) == ["hf_star_schema.duckdb", "hf_star_schema_csv.zip", "sizes.json"]
+    sizes = json.loads((folder / "sizes.json").read_text())
+    assert sizes == {name: os.path.getsize(folder / name) for name in ("hf_star_schema.duckdb", "hf_star_schema_csv.zip")}
 
 
 def test_there_is_one_flat_csv_per_star(exported):
@@ -73,7 +75,7 @@ def test_the_interface_can_read_the_published_data(monkeypatch):
             data.star_groups(s, {}, key)
     found = data.search_datasets(page_size=1).rows["dataset_id"].iloc[0]
     assert data.dataset_detail(found) and len(data.dataset_versions(found)) >= 2
-    data.dataset_comparisons(found), data.dataset_changes(found), data.top_codes()
+    data.dataset_comparisons(found), data.dataset_changes(found), data.code_counts()
     st.cache_resource.clear()
 
 
