@@ -181,6 +181,22 @@ def test_there_is_one_filter_per_dimension(app, star):
         d.label for d in star.VERSIONS.dimensions]
 
 
+def test_a_filter_loads_its_options_when_it_opens_and_keeps_its_values_closed(app, data, monkeypatch):
+    asked = []
+    options = data.star_options
+    monkeypatch.setattr(data, "star_options", lambda star, key, *args: asked.append(key) or options(star, key, *args))
+    _page(app, "app_pages/versions.py", filter_versions_version_kind=["tag"])
+    assert asked == [] and _metrics(app)["Versions"] == "5"
+
+    app.session_state["popover_versions_Kind of version"] = True
+    app.run()
+    assert asked == ["version_kind"] and not app.exception
+
+    app.session_state["popover_versions_Kind of version"] = False
+    app.run()
+    assert _metrics(app)["Versions"] == "5"
+
+
 def test_the_rows_of_a_star_are_its_fact_table(data, star):
     for s, table in ((star.VERSIONS, "fact_version"), (star.DATASETS, "fact_dataset")):
         assert data.star_count(s, {}) == data._query(f"select count(*) as n from {table}")["n"].iloc[0]

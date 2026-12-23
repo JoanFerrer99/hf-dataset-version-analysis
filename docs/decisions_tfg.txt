@@ -3164,6 +3164,23 @@ Estat: Fet
     trimestres amb poques files no surten.
 
 
+DECISIÓ T-68: les opcions d'un filtre es calculen quan s'obre
+Data: 23 de desembre de 2026
+Responsable: Joan
+Estat: Fet
+
+  MOTIU: cada filtre (un *popover* per dimensió) calculava les seves
+  opcions encara que estigués tancat. La primera càrrega feia 21 consultes
+  a Datasets i 31 a Versions.
+
+  DECISIÓ: `st.popover(on_change="rerun")` i, si no és obert, no se'n
+  calcula res. Els valors triats es conserven (`persist_state="session"`) i
+  continuen filtrant la pàgina.
+
+  TESTS: `tests/test_ui.py`: tancat no demana opcions, obert només les
+  seves, i el filtre es manté quan es torna a tancar.
+
+
 
 
 ================================================================================

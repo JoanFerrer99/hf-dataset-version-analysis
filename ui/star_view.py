@@ -78,12 +78,16 @@ def help_of(attribute: Attribute) -> str | None:
 def _dimension_filter(star: Star, dimension: Dimension, selection: dict) -> None:
     """
     El filtre d'una dimensió: un botó que obre els seus atributs, i que diu quants n'hi ha de triats. Un
-    atribut amb pare només ofereix els valors que són a sota dels triats al pare.
+    atribut amb pare només ofereix els valors que són a sota dels triats al pare. Les opcions es calculen
+    quan s'obre (T-68); els valors triats es conserven tancat (`persist_state`).
     """
     active = sum(a.key in selection for a in dimension.attributes)
     label = f"{dimension.label} · {active}" if active else dimension.label
-    with st.popover(label, icon=dimension.icon, type="primary" if active else "secondary",
-                    key=f"popover_{star.key}_{dimension.label}"):
+    popover = st.popover(label, icon=dimension.icon, type="primary" if active else "secondary",
+                         key=f"popover_{star.key}_{dimension.label}", on_change="rerun")
+    if not popover.open:
+        return
+    with popover:
         for attribute in dimension.attributes:
             key = _key(star, attribute.key)
             if attribute.kind == "text":
