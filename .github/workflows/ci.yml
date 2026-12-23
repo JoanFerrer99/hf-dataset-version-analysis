@@ -7,6 +7,7 @@ on:
       - develop
       - "feature/**"
       - "release/**"
+      - "fix/**"
       - "hotfix/**"
   pull_request:
     branches:
