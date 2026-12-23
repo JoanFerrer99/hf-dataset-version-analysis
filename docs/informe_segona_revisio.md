@@ -22,6 +22,7 @@
 | OR-1, OR-2 | Feta | Sense *Origin* a la interfície. Les xifres són a l'apartat 3. |
 | Roll-up aturat | Feta | Després de triar *Owner*, la taula no es refrescava: la consulta trigava 29,5 s al navegador, i ara 0,09 s (T-75). |
 | `_band` | Feta | Els intervals es diuen `_bin`, com demana el director (T-76). |
+| Repàs dels comentaris | Feta | Mida del zip un cop extret, ajudes de Versions, eixos per trimestre, i l'explicació de les versions només a Versions (T-78). |
 | Datasets repetits | Feta | La càrrega avisa si un dataset no coincideix entre execucions. Ara coincideixen tots els que es poden comparar: 701 de 750 (T-77). |
 
 **Un error trobat pel camí (T-71).** Els intervals k-means canviaven cada cop que es refeia el magatzem, perquè depenien

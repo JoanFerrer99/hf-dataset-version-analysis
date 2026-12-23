@@ -1077,9 +1077,9 @@ els valors dels filtres com a paràmetres.
 
 | Pàgina | Què hi ha |
 |---|---|
-| Home | Les xifres clau: mostra, elegibles, versions, comparacions amb diferències, els 22 codis de la taxonomia (també els que no surten mai) i les dades per descarregar, amb la mida de cada fitxer (`web/data/sizes.json`). Cada xifra porta a una pàgina; *See versions with differences* obre Versions amb *Result: With differences* i *Pair-wise comparison: Made*, que dona el mateix nombre que la xifra. |
+| Home | Les xifres clau: mostra, elegibles, versions, comparacions amb diferències, els 22 codis de la taxonomia (també els que no surten mai) i les dades per descarregar, amb la mida de cada fitxer un cop extret (`web/data/sizes.json`, T-78). Cada xifra porta a una pàgina; *See versions with differences* obre Versions amb *Result: With differences* i *Pair-wise comparison: Made*, que dona el mateix nombre que la xifra. |
 | Datasets | L'estrella dels datasets (`fact_dataset`): un filtre per dimensió, un resum (*Summary*), gràfics en el temps (data de creació) i un *roll-up* per qualsevol atribut. L'elegibilitat és una jerarquia: elegibilitat, i a sota el tipus de versió (*Kind of version*: *Tag* o *Commit session*, els criteris A i B) o el filtre on s'ha aturat (*Why not eligible*). *Profile* té els sis intervals k-means. |
-| Versions | L'estrella de les versions (`fact_version`), igual, amb la data del commit. *Differences* té el resultat, si s'ha fet la comparació, i la dimensió i les categories de nivell 1, 2 i 3 de la taxonomia v0.2. |
+| Versions | L'estrella de les versions (`fact_version`), igual, amb la data del commit i un desplegable que diu com es troben les versions. *Differences* té el resultat, si s'ha fet la comparació, i la dimensió i les categories de nivell 1, 2 i 3 de la taxonomia v0.2. |
 | Explorer | Cerca paginada d'un dataset (`?dataset=` a l'adreça), ordenada per diferències, versions, descàrregues o nom, en els dos sentits, de 10 a 100 per pàgina: versions, comparacions entre parells de versions, codis i, si n'hi ha, d'on surten els codis de metadades. D'un dataset no elegible, el filtre on s'ha aturat. |
 
 Versions i Datasets es construeixen a partir d'un model de cada estrella
@@ -1126,7 +1126,7 @@ WAREHOUSE_PATH=web/data/hf_star_schema.duckdb streamlit run ui/app.py
 `versions.csv` i `datasets.csv`, amb el fet i tots els atributs de les seves
 dimensions, sense claus subrogades. També escriu `app.duckdb` (12 MB; 4,6 amb
 gzip), que només té les taules que llegeix la interfície (`APP_TABLES`, T-74), i
-`sizes.json`, la mida dels fitxers per descarregar. Vercel executa
+`sizes.json`, la mida del DuckDB i de cada CSV un cop extret. Vercel executa
 `node web/build.mjs`, que copia `web/` i els fitxers de `ui/` a `dist/`, i posa
 un hash al nom d'`app.duckdb`: el navegador el pot guardar per sempre
 (`vercel.json`), i si les dades canvien, canvia l'adreça.

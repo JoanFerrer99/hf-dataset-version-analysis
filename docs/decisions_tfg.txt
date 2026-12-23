@@ -3387,6 +3387,31 @@ Estat: Fet
   TESTS: `tests/test_warehouse_history.py`.
 
 
+DECISIÓ T-78: repàs dels comentaris de la segona revisió
+Data: 23 de desembre de 2026
+Responsable: Joan
+Estat: Fet
+
+  MOTIU: en tornar a llegir la segona revisió amb la web nova al davant,
+  hi havia comentaris resolts només a mitges.
+
+  DECISIÓ:
+  - El zip diu el que ocupen els CSV un cop extrets (10,0 MB), i no el
+    que ocupa comprimit (2,1 MB); el text diu la mida de cada CSV. Les
+    mides dels fitxers per descarregar són en MB de 10^6 bytes, com a
+    l'explorador de fitxers. Les dels datasets continuen en base 1024.
+  - El desplegable *How versions are found* només és a Versions. A
+    Datasets, l'explicació és al "?" de *Versions found*, al del filtre
+    *Kind of version* i al dels gràfics, que és on surten els dos noms.
+  - A Versions, cap ajuda no diu "this version": diuen que és el valor
+    de cada versió triada, i que un fitxer que és a tres versions compta
+    tres vegades.
+  - Els gràfics per trimestre diuen `2025 Q1` a l'eix, i no el mes. El
+    gràfic de l'Explorer diu el dia, perquè no repeteixi el mateix mes.
+
+  TESTS: `tests/test_ui.py` i `tests/test_export_star.py`.
+
+
 
 ================================================================================
 BLOC 4 — DECISIONS D'ABAST
