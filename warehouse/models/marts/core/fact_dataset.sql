@@ -11,8 +11,8 @@ select
     {{ dimension_key(['measures.eligibility', 'measures.eligibility_criterion', 'measures.exclusion_reason']) }}
         as eligibility_key,
     {{ dimension_key(['measures.license']) }} as license_key,
-    {{ dimension_key(['bands.downloads_band', 'bands.initial_size_band', 'bands.initial_rows_band',
-                      'bands.initial_columns_band', 'bands.n_versions_band', 'bands.n_tabular_commits_band']) }}
+    {{ dimension_key(['bins.downloads_bin', 'bins.initial_size_bin', 'bins.initial_rows_bin',
+                      'bins.initial_columns_bin', 'bins.n_versions_bin', 'bins.n_tabular_commits_bin']) }}
         as dataset_profile_key,
     {{ dimension_key(['measures.run_id']) }} as run_key,
     measures.num_tags,
@@ -30,5 +30,5 @@ select
     measures.initial_n_rows,
     measures.final_n_rows
 from {{ ref('int_dataset_measures') }} as measures
-inner join {{ ref('int_dataset_bands') }} as bands
-    on bands.dataset_id = measures.dataset_id
+inner join {{ ref('int_dataset_bins') }} as bins
+    on bins.dataset_id = measures.dataset_id

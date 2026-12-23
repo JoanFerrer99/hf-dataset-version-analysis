@@ -1,6 +1,6 @@
 -- Dimensió dels datasets de l'estrella de les versions: tota la mostra, amb l'autor, la
 -- creació, l'elegibilitat, la llicència, els comptadors de la Fase 0 i els intervals
--- (k-means, `int_dataset_bands`). A l'estrella dels datasets, el dataset és el fet:
+-- (k-means, `int_dataset_bins`). A l'estrella dels datasets, el dataset és el fet:
 -- `fact_dataset` comparteix la clau (`dataset_key`) perquè l'Explorer els pugui lligar.
 -- L'execució d'on surt és a `dim_run` (T-62). Té el membre `Unknown`.
 
@@ -23,15 +23,15 @@ with members as (
         measures.num_versions_found,
         measures.num_data_files,
         measures.tabular_file_share,
-        bands.downloads_band,
-        bands.initial_size_band,
-        bands.initial_rows_band,
-        bands.initial_columns_band,
-        bands.n_versions_band,
-        bands.n_tabular_commits_band
+        bins.downloads_bin,
+        bins.initial_size_bin,
+        bins.initial_rows_bin,
+        bins.initial_columns_bin,
+        bins.n_versions_bin,
+        bins.n_tabular_commits_bin
     from {{ ref('int_dataset_measures') }} as measures
-    inner join {{ ref('int_dataset_bands') }} as bands
-        on bands.dataset_id = measures.dataset_id
+    inner join {{ ref('int_dataset_bins') }} as bins
+        on bins.dataset_id = measures.dataset_id
     union all
     select
         {{ unknown_key() }},
@@ -77,10 +77,10 @@ select
     num_versions_found,
     num_data_files,
     tabular_file_share,
-    downloads_band,
-    initial_size_band,
-    initial_rows_band,
-    initial_columns_band,
-    n_versions_band,
-    n_tabular_commits_band
+    downloads_bin,
+    initial_size_bin,
+    initial_rows_bin,
+    initial_columns_bin,
+    n_versions_bin,
+    n_tabular_commits_bin
 from members

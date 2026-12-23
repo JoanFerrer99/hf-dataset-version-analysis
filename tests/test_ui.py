@@ -355,13 +355,13 @@ def test_a_dataset_counts_in_each_of_its_licenses(data, star):
     assert data.star_conditions(star.DATASETS, {"license": ("mit",)}) == ("list_has_any(license, [?])", ["mit"])
 
 
-def test_every_k_means_band_says_its_range(data, star):
-    ranges = data.band_ranges()
-    assert set(ranges) == set(star.BAND_SOURCES)
-    for band, found in ranges.items():
+def test_every_k_means_bin_says_its_range(data, star):
+    ranges = data.bin_ranges()
+    assert set(ranges) == set(star.BIN_SOURCES)
+    for bin_, found in ranges.items():
         lows = sorted(found.values())
-        assert all(low <= high for low, high in lows), band
-        assert all(a[1] < b[0] for a, b in zip(lows, lows[1:])), band  # no es trepitgen
+        assert all(low <= high for low, high in lows), bin_
+        assert all(a[1] < b[0] for a, b in zip(lows, lows[1:])), bin_  # no es trepitgen
 
 
 def test_every_measure_says_what_it_is(star):

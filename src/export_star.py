@@ -49,9 +49,9 @@ FLAT_CSV = {
             x.differences_status, x.comparison_status, x.differences, x.dimensions, x.level_1_categories,
             x.code_origins,
             r.run_id, r.run_date, r.origin as run_origin,
-            d.owner, d.created_at, d.license, d.eligibility_criterion, d.downloads, d.downloads_band,
-            d.initial_size_band, d.initial_rows_band, d.initial_columns_band, d.n_versions_band,
-            d.n_tabular_commits_band,
+            d.owner, d.created_at, d.license, d.eligibility_criterion, d.downloads, d.downloads_bin,
+            d.initial_size_bin, d.initial_rows_bin, d.initial_columns_bin, d.n_versions_bin,
+            d.n_tabular_commits_bin,
             v.conception_days, v.lifespan_days, v.n_metadata_files, v.metadata_size_bytes, v.n_data_files,
             v.data_size_bytes, v.session_commit_count, v.n_rows, v.n_columns
         from source.fact_version as v
@@ -66,8 +66,8 @@ FLAT_CSV = {
     "datasets": """
         select
             d.dataset_id, w.owner, t.hour_start as created_at, e.eligibility, e.eligibility_criterion,
-            e.exclusion_reason, l.license, l.n_licenses, d.downloads, p.downloads_band, p.initial_size_band,
-            p.initial_rows_band, p.initial_columns_band, p.n_versions_band, p.n_tabular_commits_band,
+            e.exclusion_reason, l.license, l.n_licenses, d.downloads, p.downloads_bin, p.initial_size_bin,
+            p.initial_rows_bin, p.initial_columns_bin, p.n_versions_bin, p.n_tabular_commits_bin,
             r.run_id, r.run_date, r.origin as run_origin,
             f.num_tags, f.num_branches, f.num_commits, f.num_tabular_commits, f.num_versions_found, f.n_versions,
             f.initial_n_files, f.final_n_files, f.initial_size_bytes, f.final_size_bytes, f.initial_n_rows,

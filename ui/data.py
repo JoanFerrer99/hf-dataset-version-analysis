@@ -16,7 +16,7 @@ import duckdb
 import pandas as pd
 import streamlit as st
 
-from star import BAND_SOURCES, MISSING, TAXONOMY, Attribute, Star
+from star import BIN_SOURCES, MISSING, TAXONOMY, Attribute, Star
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 DEFAULT_WAREHOUSE = os.path.join("data", "warehouse", "hf_changes.duckdb")
@@ -249,17 +249,17 @@ def star_options(star: Star, key: str, selection: dict | None = None) -> list:
     return sorted(found, key=_sort_key(attribute))
 
 
-def band_ranges() -> dict[str, dict]:
+def bin_ranges() -> dict[str, dict]:
     """
-    :return: per a cada interval k-means (`BAND_SOURCES`), el mínim i el màxim de la mesura de què surt a
-        cada valor (p.e. `{"downloads_band": {"Few": (0, 12), ...}}`).
+    :return: per a cada interval k-means (`BIN_SOURCES`), el mínim i el màxim de la mesura de què surt a
+        cada valor (p.e. `{"downloads_bin": {"Few": (0, 12), ...}}`).
     """
-    parts = [f"""select '{band}' as band, {band} as value, min({measure}) as low, max({measure}) as high
-                 from mart_star_datasets where {band} is not null group by {band}"""
-             for band, (measure, *_) in BAND_SOURCES.items()]
-    ranges = {band: {} for band in BAND_SOURCES}
+    parts = [f"""select '{key}' as bin, {key} as value, min({measure}) as low, max({measure}) as high
+                 from mart_star_datasets where {key} is not null group by {key}"""
+             for key, (measure, *_) in BIN_SOURCES.items()]
+    ranges = {key: {} for key in BIN_SOURCES}
     for row in _query(" union all ".join(parts)).itertuples():
-        ranges[row.band][row.value] = (row.low, row.high)
+        ranges[row.bin][row.value] = (row.low, row.high)
     return ranges
 
 

@@ -90,11 +90,11 @@ def detail(dataset_id: str) -> None:
     if not found["n_versions"]:
         st.info("This dataset has no versions to compare, so there is nothing else to show.")
         return
-    bands = {"downloads": "downloads_band", "first version size": "initial_size_band", "first version rows": "initial_rows_band",
-             "first version columns": "initial_columns_band", "versions": "n_versions_band",
-             "tabular commits": "n_tabular_commits_band"}
+    bins = {"downloads": "downloads_bin", "first version size": "initial_size_bin", "first version rows": "initial_rows_bin",
+            "first version columns": "initial_columns_bin", "versions": "n_versions_bin",
+            "tabular commits": "n_tabular_commits_bin"}
     st.caption("Compared with the other datasets: "
-               + ", ".join(f"{found[b].lower()} {label}" for label, b in bands.items() if found[b]) + ".")
+               + ", ".join(f"{found[b].lower()} {label}" for label, b in bins.items() if found[b]) + ".")
 
     versions = data.dataset_versions(dataset_id)
     st.markdown("**Versions**")

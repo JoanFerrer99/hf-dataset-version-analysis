@@ -65,17 +65,17 @@ models:
         description: Commits de la branca principal (només candidats; T-54).
       - name: num_versions_found
         description: Versions que troba la Fase 0, abans del límit de 10 (T-55).
-      - name: downloads_band
+      - name: downloads_bin
         description: Interval de descàrregues sobre tota la mostra (`Few`, `Medium`, `Many`).
         data_tests:
           - accepted_values:
               arguments:
                 values: ["Few", "Medium", "Many"]
-      - name: initial_size_band
+      - name: initial_size_bin
         description: >
           Interval de la mida de dades de la primera versió (`Low`, `Medium`,
-          `High`), sobre els elegibles. També `initial_rows_band`,
-          `initial_columns_band`, `n_versions_band` i `n_tabular_commits_band`.
+          `High`), sobre els elegibles. També `initial_rows_bin`,
+          `initial_columns_bin`, `n_versions_bin` i `n_tabular_commits_bin`.
         data_tests:
           - accepted_values:
               arguments:
@@ -90,12 +90,12 @@ models:
       - name: dataset_profile_key
         description: md5 de la combinació d'intervals; '-1' és el membre `Unknown`.
         data_tests: [unique, not_null]
-      - name: downloads_band
+      - name: downloads_bin
         data_tests:
           - accepted_values:
               arguments:
                 values: ["Few", "Medium", "Many"]
-      - name: initial_size_band
+      - name: initial_size_bin
         data_tests:
           - accepted_values:
               arguments:

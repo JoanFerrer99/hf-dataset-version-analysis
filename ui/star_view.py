@@ -11,7 +11,7 @@ import data
 import palette
 from fmt import measure as format_measure
 from fmt import num, table
-from star import BAND_SOURCES, HOW_VERSIONS, LEVEL_KEYS, LEVELS_HELP, MISSING, Attribute, Dimension, Measure, Star
+from star import BIN_SOURCES, HOW_VERSIONS, LEVEL_KEYS, LEVELS_HELP, MISSING, Attribute, Dimension, Measure, Star
 
 SKELETON = 300  # alçada (px) de l'espai que es reserva per a cada gràfic mentre es calcula
 PILLS = 6  # fins a quants valors es veuen tots; si n'hi ha més, en una llista desplegable
@@ -54,9 +54,9 @@ def text_of(attribute: Attribute):
     """
     :return: com es veu cada valor d'un atribut; els intervals k-means, amb el mínim i el màxim de la mesura.
     """
-    if attribute.key not in BAND_SOURCES:
+    if attribute.key not in BIN_SOURCES:
         return attribute.text
-    ranges, unit = data.band_ranges()[attribute.key], BAND_SOURCES[attribute.key][2]
+    ranges, unit = data.bin_ranges()[attribute.key], BIN_SOURCES[attribute.key][2]
 
     def text(value) -> str:
         if value not in ranges:
@@ -68,9 +68,9 @@ def text_of(attribute: Attribute):
 
 def help_of(attribute: Attribute) -> str | None:
     """:return: l'explicació d'un filtre; la dels intervals k-means diu de què surten i com es calculen."""
-    if attribute.key not in BAND_SOURCES:
+    if attribute.key not in BIN_SOURCES:
         return attribute.help or None
-    _, name, _, population = BAND_SOURCES[attribute.key]
+    _, name, _, population = BIN_SOURCES[attribute.key]
     return (f"Groups of the {name}, made with k-means: 3 clusters on log(1 + value), over {population}, named "
             "by the order of their centres. Each group shows the smallest and the largest value in it. Unknown: "
             "no value."

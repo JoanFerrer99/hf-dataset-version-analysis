@@ -62,7 +62,7 @@ def test_there_is_one_flat_csv_per_star(exported):
     assert len(versions) == 7 and len(datasets) == 12
     # desnormalitzats: els atributs de les dimensions hi són, les claus subrogades no
     assert {"dataset_id", "version_kind", "differences", "owner", "run_origin", "n_rows"} <= set(versions[0])
-    assert {"dataset_id", "eligibility", "license", "downloads_band", "num_tags"} <= set(datasets[0])
+    assert {"dataset_id", "eligibility", "license", "downloads_bin", "num_tags"} <= set(datasets[0])
     assert not [column for column in [*versions[0], *datasets[0]] if column.endswith("_key")]
 
 
@@ -92,7 +92,7 @@ def test_the_interface_can_read_the_published_data(monkeypatch, name):
     found = data.search_datasets(page_size=1).rows["dataset_id"].iloc[0]
     assert data.dataset_detail(found) and len(data.dataset_versions(found)) >= 2
     data.dataset_comparisons(found), data.dataset_changes(found), data.code_counts()
-    data.dataset_evidence(found), data.band_ranges(), data.run_info()
+    data.dataset_evidence(found), data.bin_ranges(), data.run_info()
     st.cache_resource.clear()
 
 

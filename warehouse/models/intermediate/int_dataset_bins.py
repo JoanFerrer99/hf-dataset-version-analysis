@@ -21,17 +21,17 @@ DOWNLOADS = ("Few", "Medium", "Many")
 LEVELS = ("Low", "Medium", "High")
 
 # columna d'origen -> (columna de l'interval, etiquetes, només els elegibles)
-BANDS = {
-    "downloads": ("downloads_band", DOWNLOADS, False),
-    "initial_size_bytes": ("initial_size_band", LEVELS, True),
-    "initial_n_rows": ("initial_rows_band", LEVELS, True),
-    "initial_n_columns": ("initial_columns_band", LEVELS, True),
-    "n_versions": ("n_versions_band", LEVELS, True),
-    "num_tabular_commits": ("n_tabular_commits_band", LEVELS, True),
+BINS = {
+    "downloads": ("downloads_bin", DOWNLOADS, False),
+    "initial_size_bytes": ("initial_size_bin", LEVELS, True),
+    "initial_n_rows": ("initial_rows_bin", LEVELS, True),
+    "initial_n_columns": ("initial_columns_bin", LEVELS, True),
+    "n_versions": ("n_versions_bin", LEVELS, True),
+    "num_tabular_commits": ("n_tabular_commits_bin", LEVELS, True),
 }
 
 
-def kmeans_bands(values: pd.Series, labels: tuple[str, str, str]) -> pd.Series:
+def kmeans_bins(values: pd.Series, labels: tuple[str, str, str]) -> pd.Series:
     """
     Discretitza una mesura amb k-means.
 
@@ -62,8 +62,8 @@ def model(dbt, session):
     dbt.config(materialized="table")
     measures = dbt.ref("int_dataset_measures").df()
     eligible = measures["eligibility"] == "Si"
-    bands = measures[["dataset_id"]].copy()
-    for column, (band, labels, only_eligible) in BANDS.items():
+    bins = measures[["dataset_id"]].copy()
+    for column, (name, labels, only_eligible) in BINS.items():
         values = measures[column].where(eligible) if only_eligible else measures[column]
-        bands[band] = kmeans_bands(values, labels).astype("string")  # text també si tot és buit
-    return bands
+        bins[name] = kmeans_bins(values, labels).astype("string")  # text també si tot és buit
+    return bins

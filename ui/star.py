@@ -162,15 +162,15 @@ EXCLUSION = {
     "error": "Error",
     "unknown": "Unknown",
 }
-# Els intervals k-means (`int_dataset_bands`): atribut -> (la columna de `mart_star_datasets` de què surt; com es diu;
+# Els intervals k-means (`int_dataset_bins`): atribut -> (la columna de `mart_star_datasets` de què surt; com es diu;
 # la seva unitat; sobre quins datasets es calculen).
-BAND_SOURCES = {
-    "downloads_band": ("downloads", "downloads in the last 30 days", "count", "the whole sample"),
-    "initial_size_band": ("initial_size_bytes", "data size of the first version", "size", "the eligible datasets"),
-    "initial_rows_band": ("initial_n_rows", "rows of the first version", "count", "the eligible datasets"),
-    "initial_columns_band": ("initial_n_columns", "columns of the first version", "count", "the eligible datasets"),
-    "n_versions_band": ("n_versions", "versions kept", "count", "the eligible datasets"),
-    "n_tabular_commits_band": ("num_tabular_commits", "tabular commits", "count", "the eligible datasets"),
+BIN_SOURCES = {
+    "downloads_bin": ("downloads", "downloads in the last 30 days", "count", "the whole sample"),
+    "initial_size_bin": ("initial_size_bytes", "data size of the first version", "size", "the eligible datasets"),
+    "initial_rows_bin": ("initial_n_rows", "rows of the first version", "count", "the eligible datasets"),
+    "initial_columns_bin": ("initial_n_columns", "columns of the first version", "count", "the eligible datasets"),
+    "n_versions_bin": ("n_versions", "versions kept", "count", "the eligible datasets"),
+    "n_tabular_commits_bin": ("num_tabular_commits", "tabular commits", "count", "the eligible datasets"),
 }
 # Els nivells de la taxonomia (atribut -> expressió a `dim_kind_of_change`): un nivell només ofereix els
 # valors que són a sota dels triats al de sobre (T-63).
@@ -197,12 +197,12 @@ LICENSE = Attribute("license", "License", kind="list", labels={"Unknown": "Not d
     "licenses. Some datasets declare the word \"unknown\"; the others without a license are \"Not declared\"."))
 OWNER = Attribute("owner", "Owner", kind="text", help=(
     "The user or organization that owns the dataset on Hugging Face: the part of its name before the slash."))
-BANDS = tuple(
-    Attribute(key, label, order=("Few", "Medium", "Many") if key == "downloads_band" else LEVELS)
-    for key, label in (("downloads_band", "Downloads"), ("initial_size_band", "First version: size"),
-                       ("initial_rows_band", "First version: rows"),
-                       ("initial_columns_band", "First version: columns"),
-                       ("n_versions_band", "Number of versions"), ("n_tabular_commits_band", "Tabular commits")))
+BINS = tuple(
+    Attribute(key, label, order=("Few", "Medium", "Many") if key == "downloads_bin" else LEVELS)
+    for key, label in (("downloads_bin", "Downloads"), ("initial_size_bin", "First version: size"),
+                       ("initial_rows_bin", "First version: rows"),
+                       ("initial_columns_bin", "First version: columns"),
+                       ("n_versions_bin", "Number of versions"), ("n_tabular_commits_bin", "Tabular commits")))
 
 
 def _time(prefix: str) -> tuple[Attribute, ...]:
@@ -223,7 +223,7 @@ VERSIONS = Star(
             OWNER,
             Attribute("created_year", "Creation year"),
             LICENSE,
-            *BANDS,
+            *BINS,
         )),
         Dimension("Differences", ":material/difference:", (
             Attribute("differences_status", "Result", labels=RESULTS, order=tuple(RESULTS)),
@@ -291,7 +291,7 @@ DATASETS = Star(
                       help="The first condition that the dataset does not meet."),
         )),
         Dimension("License", ":material/license:", (LICENSE,)),
-        Dimension("Profile", ":material/tune:", BANDS),
+        Dimension("Profile", ":material/tune:", BINS),
         Dimension("Differences", ":material/difference:", (
             Attribute("dimensions", "Dimension", kind="list", missing="None",
                       help="A dataset is in a group if any of its versions has that difference with the previous one. "
