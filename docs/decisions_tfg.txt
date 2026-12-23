@@ -3202,6 +3202,52 @@ Estat: Fet
   Cap codi ni cap xifra canvien.
 
 
+DECISIÓ T-70: taules planes per a la interfície i mesures de l'última versió
+Data: 23 de desembre de 2026
+Responsable: Joan
+Estat: Fet
+
+  MOTIU: cada consulta de la interfície tornava a unir totes les dimensions,
+  i això es nota més al navegador. A més, de cada dataset es tenien les
+  files i les columnes de la primera versió, però no de l'última.
+
+  DECISIÓ:
+  - `mart_star_versions` i `mart_star_datasets` desen la unió de cada
+    estrella, i `ui/star.py` només en fa `select * from`. El model continua
+    sent l'estrella: aquestes taules són una vista de lectura.
+  - `fact_dataset` té `final_n_rows` i `final_n_columns`. Es coneixen a
+    1.784 primeres versions i a 1.731 últimes, i a totes dues en 1.701
+    datasets; en aquests, la mediana de files passa de 1.324 a 1.750.
+  - La pàgina Datasets també es filtra per diferències: un dataset hi entra
+    si alguna de les seves versions té la diferència.
+
+  ALTERNATIVES: una dimensió nova de diferències a l'estrella dels datasets.
+  Descartada: un dataset en té moltes, i caldria una taula pont per a un
+  filtre que surt de `mart_version_codes`.
+
+  TESTS: `warehouse/tests/reconcile_star_marts_with_the_stars.sql` compara
+  les files i les mesures de les taules planes amb les de les estrelles.
+
+
+DECISIÓ T-71: els intervals k-means no depenen de l'ordre de les files
+Data: 23 de desembre de 2026
+Responsable: Joan
+Estat: Fet
+
+  MOTIU: en tornar a fer el magatzem amb les mateixes dades, 775 datasets
+  canviaven d'interval (773 dels de descàrregues). K-means comença en punts
+  triats segons la posició de les files, i DuckDB no en garanteix l'ordre:
+  la llavor fixa no era prou.
+
+  DECISIÓ: `int_dataset_bands` ordena els valors abans de fer els clústers.
+  Els límits es mouen una mica una última vegada, i a partir d'ara són
+  sempre els mateixos amb les mateixes dades. Cap mesura ni cap xifra de
+  l'embut o de les diferències no en depèn.
+
+  TESTS: `tests/test_warehouse_bands.py` barreja les files i comprova que
+  els intervals no canvien.
+
+
 
 
 ================================================================================

@@ -52,7 +52,9 @@ versions as (
         arg_min_null(n_data_files, version_order) as initial_n_files,
         arg_max_null(n_data_files, version_order) as final_n_files,
         arg_min_null(n_rows, version_order) as initial_n_rows,
-        arg_min_null(n_columns, version_order) as initial_n_columns
+        arg_max_null(n_rows, version_order) as final_n_rows,
+        arg_min_null(n_columns, version_order) as initial_n_columns,
+        arg_max_null(n_columns, version_order) as final_n_columns
     from {{ ref('int_version_measures') }}
     group by dataset_id
 )
@@ -65,7 +67,9 @@ select
     versions.initial_n_files,
     versions.final_n_files,
     versions.initial_n_rows,
-    versions.initial_n_columns
+    versions.final_n_rows,
+    versions.initial_n_columns,
+    versions.final_n_columns
 from report
 left join versions
     on versions.dataset_id = report.dataset_id

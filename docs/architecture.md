@@ -1014,7 +1014,7 @@ dbt build --project-dir warehouse --profiles-dir warehouse      # fixture sintè
 | Model | Gra | Mesures i claus |
 |---|---|---|
 | `fact_version` | una versió d'un dataset elegible | `conception_days` (des de l'anterior), `lifespan_days` (fins a la següent), `metadata_size_bytes`, `data_size_bytes`, `n_metadata_files`, `n_data_files`, `session_commit_count`, `n_rows`, `n_columns`; claus `dataset_key`, `run_key`, `differences_key`, `commit_time_key`, `version_kind_key`, `version_position_key` |
-| `fact_dataset` | un dataset de la mostra | `num_tags`, `num_branches`, `num_commits`, `num_tabular_commits`, `num_versions_found` (les de la Fase 0, abans del límit), `n_versions` (les comparades), mida i fitxers inicials i finals, columnes i files inicials (les de les versions, només dels elegibles); claus `owner_key`, `creation_time_key`, `eligibility_key`, `license_key`, `dataset_profile_key`, `run_key`. `dataset_key` identifica la fila i és la mateixa clau que `dim_dataset` |
+| `fact_dataset` | un dataset de la mostra | `num_tags`, `num_branches`, `num_commits`, `num_tabular_commits`, `num_versions_found` (les de la Fase 0, abans del límit), `n_versions` (les comparades), mida, fitxers, files i columnes inicials i finals (les de les versions, només dels elegibles); claus `owner_key`, `creation_time_key`, `eligibility_key`, `license_key`, `dataset_profile_key`, `run_key`. `dataset_key` identifica la fila i és la mateixa clau que `dim_dataset` |
 
 | Dimensió | Què és |
 |---|---|
@@ -1036,7 +1036,8 @@ dbt build --project-dir warehouse --profiles-dir warehouse      # fixture sintè
   classificats, els cinc filtres de la secció 7.2 i elegibles; `mart_change_units`,
   `mart_code_frequency`, `mart_change_share`, `mart_changes_by_quarter`,
   `mart_criterion_comparison`, `mart_dataset_profile`,
-  `mart_census_validation`, `mart_change_evidence`), i `mart_version_codes` (una fila per versió i
+  `mart_census_validation`, `mart_change_evidence`), `mart_star_versions` i
+  `mart_star_datasets` (cada estrella en una sola taula, la que llegeix la interfície, T-70), i `mart_version_codes` (una fila per versió i
   codi, la base de les consultes amb filtres de la interfície). Cada model té la pregunta i les columnes
   descrites al seu `_analysis.yml`. `mart_change_units` (una fila per
   comparació, amb l'estat) és la base de les proporcions: només compten les

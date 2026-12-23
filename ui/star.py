@@ -93,7 +93,7 @@ class Star:
     """
     :ivar key: identificador (va a les claus dels widgets).
     :ivar noun: què és una fila (`versions`, `datasets`).
-    :ivar rows: consulta amb una fila per fet i una columna per atribut, mesura i data.
+    :ivar rows: consulta amb una fila per fet i una columna per atribut, mesura i data (un mart pla, T-70).
     :ivar dates: columna de data -> text; la primera és la de defecte.
     :ivar over_time: les mesures dels gràfics temporals.
     :ivar color: atribut (2 valors) que dona color a les línies dels gràfics temporals.
@@ -195,69 +195,7 @@ def _time(prefix: str) -> tuple[Attribute, ...]:
 VERSIONS = Star(
     key="versions",
     noun="versions",
-    rows="""
-        select
-            v.version_key,
-            d.dataset_id,
-            t.hour_start as commit_at,
-            d.created_at,
-            d.owner,
-            coalesce(string_split(d.license, ','), ['Unknown']) as license,
-            d.eligibility_criterion,
-            d.downloads_band,
-            d.initial_size_band,
-            d.initial_rows_band,
-            d.initial_columns_band,
-            d.n_versions_band,
-            d.n_tabular_commits_band,
-            year(d.created_at) as created_year,
-            t.year as commit_year,
-            t.quarter as commit_quarter,
-            t.month as commit_month,
-            t.day as commit_day,
-            t.hour as commit_hour,
-            k.version_kind,
-            o.version_position,
-            x.differences,
-            x.differences_status,
-            case
-                when x.comparison_status in ('ok', 'identical_content') then 'made'
-                when x.differences_status <> 'first_version' then 'not_made'
-            end as comparison_made,
-            string_split(x.code_origins, ', ') as code_origins,
-            r.origin,
-            c.dimensions,
-            c.level_1,
-            c.level_2,
-            c.codes,
-            v.lifespan_days,
-            v.conception_days,
-            v.data_size_bytes,
-            v.metadata_size_bytes,
-            v.n_data_files,
-            v.n_metadata_files,
-            v.session_commit_count,
-            v.n_rows,
-            v.n_columns
-        from fact_version as v
-        inner join dim_dataset as d on d.dataset_key = v.dataset_key
-        inner join dim_version_kind as k on k.version_kind_key = v.version_kind_key
-        inner join dim_version_position as o on o.version_position_key = v.version_position_key
-        inner join dim_differences as x on x.differences_key = v.differences_key
-        inner join dim_time as t on t.time_key = v.commit_time_key
-        inner join dim_run as r on r.run_key = v.run_key
-        left join (
-            select
-                listed.differences_key,
-                list_sort(list(distinct kinds.dimension)) as dimensions,
-                list_sort(list(distinct kinds.level_1_code || ' ' || kinds.level_1)) as level_1,
-                list_sort(list(distinct kinds.level_2_code || ' ' || kinds.level_2)) as level_2,
-                list_sort(list(distinct kinds.level_3_code || ' ' || kinds.level_3)) as codes
-            from (select differences_key, unnest(string_split(differences, '+')) as code from dim_differences) as listed
-            inner join dim_kind_of_change as kinds on kinds.code = listed.code
-            group by listed.differences_key
-        ) as c on c.differences_key = v.differences_key
-    """,
+    rows="select * from mart_star_versions",
     dimensions=(
         Dimension("Dataset", ":material/database:", (
             OWNER,
@@ -324,47 +262,7 @@ VERSIONS = Star(
 DATASETS = Star(
     key="datasets",
     noun="datasets",
-    rows="""
-        select
-            f.dataset_key,
-            d.dataset_id,
-            t.hour_start as created_at,
-            w.owner,
-            t.year as created_year,
-            t.quarter as created_quarter,
-            t.month as created_month,
-            e.eligibility,
-            e.eligibility_criterion,
-            nullif(e.exclusion_reason, 'eligible') as exclusion_reason,
-            l.licenses as license,
-            p.downloads_band,
-            p.initial_size_band,
-            p.initial_rows_band,
-            p.initial_columns_band,
-            p.n_versions_band,
-            p.n_tabular_commits_band,
-            r.origin,
-            f.num_tags,
-            f.num_branches,
-            f.num_commits,
-            f.num_tabular_commits,
-            f.num_versions_found,
-            f.n_versions,
-            f.initial_size_bytes,
-            f.final_size_bytes,
-            f.initial_n_files,
-            f.final_n_files,
-            f.initial_n_columns,
-            f.initial_n_rows
-        from fact_dataset as f
-        inner join dim_dataset as d on d.dataset_key = f.dataset_key
-        inner join dim_owner as w on w.owner_key = f.owner_key
-        inner join dim_eligibility as e on e.eligibility_key = f.eligibility_key
-        inner join dim_time as t on t.time_key = f.creation_time_key
-        inner join dim_license as l on l.license_key = f.license_key
-        inner join dim_dataset_profile as p on p.dataset_profile_key = f.dataset_profile_key
-        inner join dim_run as r on r.run_key = f.run_key
-    """,
+    rows="select * from mart_star_datasets",
     dimensions=(
         Dimension("Author", ":material/person:", (OWNER,)),
         Dimension("Creation date", ":material/calendar_month:", _time("created")),
@@ -378,6 +276,14 @@ DATASETS = Star(
         )),
         Dimension("License", ":material/license:", (LICENSE,)),
         Dimension("Profile", ":material/tune:", BANDS),
+        Dimension("Differences", ":material/difference:", (
+            Attribute("dimensions", "Dimension", kind="list", missing="None",
+                      help="A dataset is in a group if any of its versions has that difference with the previous one. "
+                           "None: no difference was found, or the dataset is not eligible."),
+            Attribute("level_1", "Level 1 category", kind="list", parent="dimensions", missing="None"),
+            Attribute("level_2", "Level 2 category", kind="list", parent="level_1", missing="None"),
+            Attribute("codes", "Level 3 category", kind="list", parent="level_2", missing="None"),
+        )),
         Dimension("Origin", ":material/group:", (
             Attribute("origin", "Run origin", order=ORIGINS, help="Who made the run the dataset comes from."),)),
     ),
@@ -397,8 +303,10 @@ DATASETS = Star(
         Measure("initial_size_bytes", "Initial size", "avg", "size", help="Data size of the first version kept."),
         Measure("final_size_bytes", "Final size", "avg", "size", help="Data size of the last version kept."),
         Measure("initial_n_rows", "Initial rows", "avg", help="Rows of the first version kept, as Phase 2 read it."),
+        Measure("final_n_rows", "Final rows", "avg", help="Rows of the last version kept."),
         Measure("initial_n_columns", "Initial columns", "avg",
                 help="Columns of the first version kept, as Phase 2 read it."),
+        Measure("final_n_columns", "Final columns", "avg", help="Columns of the last version kept."),
     ),
     dates={"created_at": "Dataset creation"},
     over_time=("initial_n_rows", "initial_n_columns"),

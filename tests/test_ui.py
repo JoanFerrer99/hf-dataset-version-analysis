@@ -290,6 +290,19 @@ def test_a_child_attribute_only_offers_the_values_under_its_parent(data, star):
         v for v in data.star_options(star.VERSIONS, "codes") if v[1] in "23"]
 
 
+def test_a_dataset_counts_in_the_differences_of_any_of_its_versions(data, star):
+    """El filtre de diferències de Datasets: tants datasets com en té `mart_version_codes`, i la resta, `None`."""
+    for code in ("C221", "C421"):
+        found = data._query("select count(distinct dataset_key) as n from mart_version_codes where code = ?", [code])
+        assert found["n"].iloc[0] >= 1
+        value = next(v for v in data.star_options(star.DATASETS, "codes") if v.startswith(code))
+        assert data.star_count(star.DATASETS, {"codes": (value,)}) == found["n"].iloc[0]
+    without = data.star_count(star.DATASETS, {"dimensions": (star.MISSING,)})
+    assert without + data._query("select count(distinct dataset_key) as n from mart_version_codes")["n"].iloc[0] == 12
+    assert all(v.startswith("C2") for v in data.star_options(
+        star.DATASETS, "level_2", {"level_1": ("C200 Columns Set",)}))
+
+
 def test_a_dataset_counts_in_each_of_its_licenses(data, star):
     assert star.DATASETS.attributes["license"].kind == "list"
     assert all("," not in value for value in data.star_options(star.DATASETS, "license"))

@@ -26,7 +26,9 @@ select
     measures.initial_n_files,
     measures.final_n_files,
     measures.initial_n_columns,
-    measures.initial_n_rows
+    measures.final_n_columns,
+    measures.initial_n_rows,
+    measures.final_n_rows
 from {{ ref('int_dataset_measures') }} as measures
 inner join {{ ref('int_dataset_bands') }} as bands
     on bands.dataset_id = measures.dataset_id

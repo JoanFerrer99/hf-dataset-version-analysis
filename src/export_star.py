@@ -62,7 +62,7 @@ FLAT_CSV = {
             r.run_id, r.run_date, r.origin as run_origin,
             f.num_tags, f.num_branches, f.num_commits, f.num_tabular_commits, f.num_versions_found, f.n_versions,
             f.initial_n_files, f.final_n_files, f.initial_size_bytes, f.final_size_bytes, f.initial_n_rows,
-            f.initial_n_columns
+            f.final_n_rows, f.initial_n_columns, f.final_n_columns
         from source.fact_dataset as f
         inner join source.dim_dataset as d on d.dataset_key = f.dataset_key
         inner join source.dim_owner as w on w.owner_key = f.owner_key
