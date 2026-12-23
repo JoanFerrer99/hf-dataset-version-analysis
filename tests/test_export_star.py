@@ -37,7 +37,11 @@ def test_only_the_gold_layer_is_exported(exported, warehouse):
     assert sorted(os.listdir(folder)) == ["app.duckdb", "hf_star_schema.duckdb", "hf_star_schema_csv.zip",
                                          "sizes.json"]
     sizes = json.loads((folder / "sizes.json").read_text())
-    assert sizes == {name: os.path.getsize(folder / name) for name in ("hf_star_schema.duckdb", "hf_star_schema_csv.zip")}
+    with zipfile.ZipFile(folder / "hf_star_schema_csv.zip") as z:
+        z.extractall(folder / "csv")
+    # Els CSV, un cop extrets: no el que ocupa el zip.
+    files = [folder / "hf_star_schema.duckdb", folder / "csv" / "versions.csv", folder / "csv" / "datasets.csv"]
+    assert sizes == {file.name: os.path.getsize(file) for file in files}
 
 
 def test_the_app_file_has_exactly_the_tables_the_interface_reads(exported):

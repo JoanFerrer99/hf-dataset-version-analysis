@@ -31,7 +31,7 @@
       <p>
         You can also download the data:
         <a href="/data/hf_star_schema.duckdb" download>DuckDB file</a><span data-size="hf_star_schema.duckdb"></span> or
-        <a href="/data/hf_star_schema_csv.zip" download>CSV files (zip)</a><span data-size="hf_star_schema_csv.zip"></span>, one flat table per star.
+        <a href="/data/hf_star_schema_csv.zip" download>CSV files</a><span data-size="versions.csv datasets.csv" data-note=" unzipped"></span>, a zip with one flat table per star.
       </p>
       <noscript><p>The dashboard needs JavaScript.</p></noscript>
     </main>
@@ -57,11 +57,12 @@
       observer.observe(document.getElementById("root"), { childList: true, subtree: true })
       setTimeout(hide, 120_000)
 
-      // La mida de cada fitxer surt de sizes.json (src/export_star.py); si no hi és, l'enllaç es queda sense.
+      // La mida de cada fitxer, un cop extret, surt de sizes.json (src/export_star.py); si no hi és, l'enllaç es
+      // queda sense.
       fetch("/data/sizes.json").then((response) => response.json()).then((sizes) => {
         for (const span of document.querySelectorAll("[data-size]")) {
-          const bytes = sizes[span.dataset.size]
-          if (bytes) span.textContent = ` (${(bytes / 1024 ** 2).toFixed(1)} MB)`
+          const bytes = span.dataset.size.split(" ").reduce((total, name) => total + sizes[name], 0)
+          if (bytes) span.textContent = ` (${(bytes / 1e6).toFixed(1)} MB${span.dataset.note ?? ""})`
         }
       }).catch(() => {})
 

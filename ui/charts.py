@@ -15,8 +15,11 @@ BAR = 18  # gruix de les barres (px)
 # Vega escriu totes les marques d'un eix amb el prefix de la més gran (el zero, "0k"): es formaten una per una.
 SHORT_LABELS = "replace(format(datum.value, '~s'), 'G', 'B')"
 SIZE_LABELS = "datum.value ? format(datum.value, '~s') + 'B' : '0'"
-# L'eix del temps diu sempre l'any (p.e. "Apr 2025"), no només el mes.
-DATE_AXIS = alt.Axis(format="%b %Y", labelOverlap="greedy")
+# L'eix del temps diu sempre l'any: el dia de cada versió ("14 Sep 2024") o el trimestre ("2025 Q1"), com el text
+# dels gràfics.
+DATE_AXIS = alt.Axis(format="%d %b %Y", labelOverlap="greedy")
+QUARTER_AXIS = alt.Axis(tickCount={"interval": "month", "step": 3}, labelOverlap="greedy",
+                        labelExpr="year(datum.value) + ' Q' + quarter(datum.value)")
 
 
 def _axes(chart: alt.Chart, palette: dict) -> alt.Chart:
@@ -144,7 +147,7 @@ def quarters(df: pd.DataFrame, value_title: str, color_title: str, order: list[s
     df["label"] = when.dt.year.astype(str) + " Q" + (number + 1).astype(str)
     present = [c for c in order if c in set(df["color"])]
     hues = {c: palette["deemphasis"] if c == muted else palette["series"][order.index(c)] for c in present}
-    x = alt.X("quarter:T", title=None, axis=DATE_AXIS)
+    x = alt.X("quarter:T", title=None, axis=QUARTER_AXIS)
     y = _value_axis(df["high"] if band else df["mid"], value_title, unit, log, ticks=5)
     line = alt.Chart(df).mark_line(strokeWidth=2, point=alt.OverlayMarkDef(size=45, filled=True)).encode(
         x=x, y=alt.Y("mid:Q", title=value_title, axis=y["axis"], scale=y["scale"]),

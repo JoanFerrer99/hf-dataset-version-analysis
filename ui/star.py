@@ -183,6 +183,7 @@ TAXONOMY = {
 
 FIRST = "It is the oldest of the versions kept, not always the first one of the repository."
 LAST = "It is the most recent version kept, not the second one of a pair."
+EVERY_VERSION = "A file that is in three versions counts three times."
 READ = "Empty when the files could not be read, for example because they are too large."
 
 # Un exemple dels tres nivells de la taxonomia.
@@ -247,24 +248,25 @@ VERSIONS = Star(
             Attribute("commit_hour", "Hour (UTC)"),
         )),
         Dimension("Kind of version", ":material/sell:", (
-            Attribute("version_kind", "Kind of version", labels=VERSION_KINDS),)),
+            Attribute("version_kind", "Kind of version", labels=VERSION_KINDS, help=HOW_VERSIONS),)),
         Dimension("Position", ":material/format_list_numbered:", (
             Attribute("version_position", "Position in the history", order=("First", "Intermediate", "Last")),)),
     ),
     measures=(
         Measure("n_metadata_files", "Metadata files", "sum",
-                help="Files of the version that are not part of the dataset: the card (README), metadata, "
-                     "images..."),
-        Measure("n_data_files", "Data files", "sum", help="Files of the dataset at this version: the ones that are "
-                                                          "compared."),
+                help="Files that are not part of the data: the card (README), metadata, images... "
+                     f"{EVERY_VERSION}"),
+        Measure("n_data_files", "Data files", "sum", help="Files with the data: the ones that are compared. "
+                                                          f"{EVERY_VERSION}"),
         Measure("session_commit_count", "Session commits", "sum",
-                help="Commits of the work session that ends at this version (1 for a tag)."),
-        Measure("n_rows", "Rows", "avg", help="Rows of the dataset at this version (empty when the files could not "
-                                              "be read, for example because they are too large)."),
-        Measure("n_columns", "Columns", "avg", help="Columns of the dataset at this version (empty when the files "
-                                                    "could not be read)."),
-        Measure("metadata_size_bytes", "Metadata size", "avg", "size", help="Size of the metadata files."),
-        Measure("data_size_bytes", "Data size", "avg", "size", help="Size of the data files."),
+                help="Commits of the work session that ends at each version (1 for a tag)."),
+        Measure("n_rows", "Rows", "avg", help=f"Rows of the whole dataset at each selected version, not only at the "
+                                              f"first or the last one. {READ}"),
+        Measure("n_columns", "Columns", "avg", help=f"Columns of the dataset at each selected version. {READ}"),
+        Measure("metadata_size_bytes", "Metadata size", "avg", "size",
+                help="Size of all the metadata files of each selected version."),
+        Measure("data_size_bytes", "Data size", "avg", "size",
+                help="Size of all the data files of each selected version."),
         Measure("conception_days", "Conception time", "avg", "days",
                 help="Days since the previous version (empty for the first one)."),
         Measure("lifespan_days", "Lifespan", "avg", "days",
@@ -285,7 +287,7 @@ DATASETS = Star(
         Dimension("Eligibility", ":material/verified:", (
             Attribute("eligibility", "Eligibility", labels=ELIGIBILITY, order=tuple(ELIGIBILITY)),
             Attribute("eligibility_criterion", "Kind of version", labels=CRITERIA, parent="eligibility",
-                      missing="Not applicable (not eligible)"),
+                      missing="Not applicable (not eligible)", help=HOW_VERSIONS),
             Attribute("exclusion_reason", "Why not eligible", labels=EXCLUSION, order=tuple(EXCLUSION),
                       parent="eligibility", missing="Not applicable (eligible)",
                       help="The first condition that the dataset does not meet."),
@@ -312,8 +314,7 @@ DATASETS = Star(
                                                       "tabular files)."),
         Measure("num_tabular_commits", "Tabular commits", "sum", help="Commits that change a tabular data file."),
         Measure("num_versions_found", "Versions found", "sum",
-                help="Versions found in the repository, from its tags or its commit sessions, before keeping the "
-                     "10 most recent."),
+                help=f"Versions found in the repository, before keeping the 10 most recent. {HOW_VERSIONS}"),
         Measure("n_versions", "Versions kept", "sum",
                 help="The versions used here: the 10 most recent at most. Each one is compared with the next."),
         Measure("initial_n_files", "First version: files", "sum", help=f"Data files of the first version kept. {FIRST}"),

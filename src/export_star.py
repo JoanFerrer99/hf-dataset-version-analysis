@@ -10,7 +10,7 @@ Output:
   web/data/hf_star_schema.duckdb
   web/data/hf_star_schema_csv.zip: dos CSV desnormalitzats, un per estrella (versions.csv i datasets.csv)
   web/data/app.duckdb: només el que llegeix la interfície, perquè la pàgina carregui abans
-  web/data/sizes.json: la mida en bytes de cada un, que es veu al costat dels enllaços
+  web/data/sizes.json: els bytes de cada fitxer un cop descomprimit, que es veuen al costat dels enllaços
 """
 
 import argparse
@@ -98,11 +98,13 @@ def gold_tables(connection: duckdb.DuckDBPyConnection, catalog: str) -> list[str
 
 def write_sizes(out_dir: str = OUT_DIR) -> None:
     """
-    Escriu `sizes.json`: el nom de cada fitxer per descarregar i la seva mida en bytes.
+    Escriu `sizes.json`: els bytes del DuckDB i de cada CSV de dins del zip, un cop extret (T-78).
 
     :param out_dir: on són els fitxers.
     """
-    sizes = {name: os.path.getsize(os.path.join(out_dir, name)) for name in (f"{NAME}.duckdb", f"{NAME}_csv.zip")}
+    sizes = {f"{NAME}.duckdb": os.path.getsize(os.path.join(out_dir, f"{NAME}.duckdb"))}
+    with zipfile.ZipFile(os.path.join(out_dir, f"{NAME}_csv.zip")) as z:
+        sizes |= {info.filename: info.file_size for info in z.infolist()}
     with open(os.path.join(out_dir, "sizes.json"), "w", encoding="utf-8") as f:
         json.dump(sizes, f, indent=2)
         f.write("\n")

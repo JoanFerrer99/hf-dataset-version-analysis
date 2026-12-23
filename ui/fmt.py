@@ -33,6 +33,14 @@ def size(n_bytes: float) -> str:
     return f"{num(n_bytes)} B"
 
 
+def file_size(n_bytes: float) -> str:
+    """
+    :param n_bytes: mida d'un fitxer per descarregar.
+    :return: en MB de 10⁶ bytes, com la veu qui el baixa a l'explorador de fitxers (p.e. 7.2 MB).
+    """
+    return f"{num(n_bytes / 10**6, 1)} MB"
+
+
 def compact(value: float) -> str:
     """
     :param value: el número.

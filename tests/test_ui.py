@@ -139,7 +139,25 @@ def test_the_published_site_links_to_the_data_files(app, monkeypatch):
 
     assert not app.exception
     assert [element.proto.url for element in app.get("link_button")] == list(downloads.FILES.values())
-    assert all(" MB)" in element.proto.label for element in app.get("link_button"))
+    assert all(" MB" in element.proto.label for element in app.get("link_button"))
+
+
+def test_the_zip_says_its_size_once_extracted(ui):
+    import downloads
+
+    sizes = {"hf_star_schema.duckdb": 24_391_680, "versions.csv": 2_753_099, "datasets.csv": 7_241_789}
+    assert downloads.labels(sizes) == {"DuckDB file": "DuckDB file (24.4 MB)", "CSV files": "CSV files (10.0 MB unzipped)"}
+    assert downloads.labels({}) == {"DuckDB file": "DuckDB file", "CSV files": "CSV files"}
+
+
+def test_only_versions_opens_with_how_versions_are_found(app, star):
+    """A Datasets, ho diuen els "?" del tipus de versió i de *Versions found*."""
+    _page(app, "app_pages/versions.py")
+    assert [e.label for e in app.expander] == ["How versions are found"]
+    _page(app, "app_pages/datasets.py")
+    assert not app.expander
+    assert star.HOW_VERSIONS in star.DATASETS.attributes["eligibility_criterion"].help
+    assert star.HOW_VERSIONS in star.DATASETS.measure("num_versions_found").help
 
 
 # ---------------------------------------------------------------------------

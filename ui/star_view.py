@@ -190,6 +190,7 @@ def over_time(star: Star, selection: dict) -> None:
         st.caption(f"{num(quarters['n'].sum())} of {num(data.star_count(star, selection))} {star.noun} have a known "
                    "date.")
     measures = st.pills("Each measure adds a chart below", list(labels), format_func=labels.get,
+                        help=f"The color of each line is the kind of version. {HOW_VERSIONS}",
                         selection_mode="multi", default=star.over_time, key=f"over_time_{star.key}",
                         persist_state="session")
     grid = []
@@ -280,8 +281,6 @@ def page(star: Star) -> None:
 
     :param star: l'estrella.
     """
-    with st.expander("How versions are found", icon=":material/help:"):
-        st.markdown(HOW_VERSIONS)
     selection = filters(star)
     if data.star_count(star, selection) == 0:
         st.info(f"No {star.noun} match these filters.")
