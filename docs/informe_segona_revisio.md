@@ -1,6 +1,6 @@
 # Informe de la segona revisió de la interfície
 
-23 de desembre de 2026, branca `feature/dashboard-second-review`. Totes les tasques estan fetes, menys la mesura a la
+23 de desembre de 2026, branca `fix/dashboard-improvements`. Totes les tasques estan fetes, menys la mesura a la
 *preview* de Vercel, que necessita pujar la branca.
 
 ## 1. Tasques
@@ -20,6 +20,9 @@
 | DA-1 a DA-6 | Feta | Mediana a les targetes, files i columnes de l'última versió, *roll-up* sense zeros, filtre de diferències i llicències (T-70, T-73). |
 | VE-1, VE-2 | Feta | Els títols diuen si és un total o una mitjana, i l'ajuda posa un exemple dels tres nivells. |
 | OR-1, OR-2 | Feta | Sense *Origin* a la interfície. Les xifres són a l'apartat 3. |
+| Roll-up aturat | Feta | Després de triar *Owner*, la taula no es refrescava: la consulta trigava 29,5 s al navegador, i ara 0,09 s (T-75). |
+| `_band` | Feta | Els intervals es diuen `_bin`, com demana el director (T-76). |
+| Datasets repetits | Feta | La càrrega avisa si un dataset no coincideix entre execucions. Ara coincideixen tots els que es poden comparar: 701 de 750 (T-77). |
 
 **Un error trobat pel camí (T-71).** Els intervals k-means canviaven cada cop que es refeia el magatzem, perquè depenien
 de l'ordre de les files. Ja no. Els límits s'han mogut una última vegada:
@@ -84,7 +87,8 @@ Només amb els del motor són 2.672, un **89,2 %**: aquest és el que es pot com
 ## 4. Canvis de l'esquema
 
 - `fact_dataset` té dues columnes noves, `final_n_rows` i `final_n_columns`. La **figura 9.5** s'ha tornat a dibuixar
-  (`Figura_9_5_estrella_datasets.png`, a l'arrel, només en local). La **9.4** no canvia.
+  (`Figura_9_5_estrella_datasets.png`, a l'arrel, només en local). La **9.4** també, pel nom dels intervals (`_bin`).
+- Els sis intervals k-means acaben en `_bin` en lloc de `_band` (T-76).
 - Dues taules de lectura noves, `mart_star_versions` i `mart_star_datasets`, que no són part de les estrelles.
 - També han canviat, pels noms de la taxonomia, `fig_code_frequency.png` i `fig_criterion_comparison.png`.
 
@@ -101,7 +105,7 @@ Per a la secció 10.5 de la memòria: [inici](captures/home.png), [Datasets](cap
 
 ```bash
 # 1. Pujar la branca: Vercel en fa una pàgina de prova
-git push -u origin feature/dashboard-second-review
+git push -u origin fix/dashboard-improvements
 # 2. Mirar la preview i, si està bé, pull request cap a develop
 gh pr create --base develop --title "Second review of the dashboard" --fill
 # 3. Quan la CI sigui verda i el PR estigui fusionat, publicar: develop cap a main

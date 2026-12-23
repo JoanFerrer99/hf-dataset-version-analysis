@@ -3343,6 +3343,50 @@ Estat: Fet
   (`tests/test_ui.py`).
 
 
+DECISIÓ T-76: els intervals k-means es diuen `_bin`
+Data: 23 de desembre de 2026
+Responsable: Director
+Estat: Fet
+
+  MOTIU: el director demana canviar els noms `XXX_band`: el procés es diu
+  *binning* (https://en.wikipedia.org/wiki/Data_binning).
+
+  DECISIÓ: `downloads_bin`, `initial_size_bin`, `initial_rows_bin`,
+  `initial_columns_bin`, `n_versions_bin` i `n_tabular_commits_bin`, a les
+  estrelles, als CSV i a la interfície. El model és `int_dataset_bins`.
+  Només canvien els noms: els valors són els mateixos. Les decisions
+  anteriors conserven el nom antic. Als gràfics, *band* continua volent
+  dir el 50 % central dels valors.
+
+
+DECISIÓ T-77: avisar si un dataset repetit no coincideix
+Data: 23 de desembre de 2026
+Responsable: Director
+Estat: Fet
+
+  MOTIU: 750 datasets són a més d'una execució. El director confirma que
+  es queda la més recent (T-49), però si no coincideixen és que alguna
+  cosa ha anat malament, i l'ETL ho ha de dir.
+
+  DECISIÓ:
+  - `int_repeated_datasets` té una fila per cada execució que no es fa
+    servir, comparada amb la triada: elegibilitat, commits, versions, i
+    l'estat i els codis de les comparacions dels mateixos dos commits.
+    La columna `differences` diu en què no coincideixen.
+  - `assert_repeated_datasets_coincide` avisa (`severity: warn`) i
+    `build_warehouse.py` ho escriu al log. No atura la càrrega: el
+    dataset pot haver tingut commits nous entre les dues extraccions.
+  - Només es comparen si totes dues execucions van poder classificar el
+    dataset. Els codis de metadades no hi entren: no són de cap execució.
+
+  RESULTAT: 701 dels 750 datasets es poden comparar (706 parelles
+  d'execucions) i tots coincideixen, també les 72 comparacions que han
+  fet totes dues. Els altres 49 són restringits o van donar error en
+  alguna de les dues.
+
+  TESTS: `tests/test_warehouse_history.py`.
+
+
 
 ================================================================================
 BLOC 4 — DECISIONS D'ABAST

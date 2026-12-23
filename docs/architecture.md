@@ -316,7 +316,7 @@ xarxa ni token. `conftest.py` afegeix `src/` al camí d'importació.
 | `test_diffengine_datafiles.py`, `test_diffengine_pairs.py`, `test_diffengine_load.py` | Passos 1 i 2 del motor |
 | `test_warehouse_history.py` | El magatzem incremental amb dbt: quina execució guanya, les d'un altre criteri queden fora, tornar a carregar, i els codis de MLEvol se sumen als del motor (T-49, T-60) |
 | `test_reprocess_runs.py` | Quines mostres s'han de refer, amb quins datasets, i com es reprèn una que es va aturar (T-60) |
-| `test_warehouse_metadata_codes.py`, `test_warehouse_seed.py`, `test_warehouse_bands.py` | Els codis de MLEvol i la seva evidència (T-48), la seed i els intervals k-means |
+| `test_warehouse_metadata_codes.py`, `test_warehouse_seed.py`, `test_warehouse_bins.py` | Els codis de MLEvol i la seva evidència (T-48), la seed i els intervals k-means |
 | `test_ui.py`, `test_export_star.py` | Les quatre pàgines de la interfície (`AppTest`) i el que es publica |
 
 ### 5.3 Infraestructura
@@ -991,6 +991,8 @@ dbt build --project-dir warehouse --profiles-dir warehouse      # fixture sintè
 - **Intermediate, la mostra actual:** `int_eligibility_report` té una fila
   per dataset, de l'execució que en sap més: primer les que el van poder
   classificar i, entre aquestes, la més recent.
+  `int_repeated_datasets` compara les altres execucions del mateix dataset
+  amb la triada (decisió T-77): si no coincideixen, la càrrega avisa.
   `int_versions`, `int_comparison_status` i `int_failures` són les files de
   l'execució triada per a cada dataset. `int_change_classification` i
   `int_change_evidence` hi sumen les de les carpetes de MLEvol (la columna
@@ -999,7 +1001,7 @@ dbt build --project-dir warehouse --profiles-dir warehouse      # fixture sintè
   models, no els de staging.
 - **Intermediate, mesures:** `int_version_measures` (una fila per versió, amb les
   mesures i les diferències amb l'anterior), `int_dataset_measures` (una per
-  dataset de la mostra) i `int_dataset_bands`, un model Python que
+  dataset de la mostra) i `int_dataset_bins`, un model Python que
   discretitza les mesures dels datasets amb k-means (scikit-learn, 3
   clústers sobre `log1p` del valor, etiquetats per l'ordre del centre):
   `Few/Medium/Many` per a les descàrregues, sobre tota la mostra, i
@@ -1054,10 +1056,13 @@ dbt build --project-dir warehouse --profiles-dir warehouse      # fixture sintè
   l'execució que es carrega; `reconcile_funnel_with_current_sample`,
   `mart_funnel` amb la mostra actual.
 - `tests/test_warehouse_seed.py` comprova que el seed diu el mateix que el
-  motor; `tests/test_warehouse_bands.py`, els intervals k-means;
+  motor; `tests/test_warehouse_bins.py`, els intervals k-means;
   `tests/test_warehouse_history.py`, la càrrega incremental; i
   `tests/test_run_sample_fixture.py`, que la fixture és el que escriu el
   pipeline.
+- `assert_repeated_datasets_coincide` avisa, sense aturar la càrrega, si un
+  dataset té resultats diferents en dues execucions. `build_warehouse.py`
+  escriu al log quants n'hi ha de repetits i quins no coincideixen.
 - `assert_one_eligibility_criterion` comprova que totes les execucions
   carregades tenen el mateix criteri.
 - La data de creació, la llicència i les descàrregues surten del llistat del

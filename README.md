@@ -2,6 +2,8 @@
 
 Treball de Fi de Grau (GEI, UPC – FIB). Director: Alberto Abelló.
 
+**Tauler interactiu:** <https://hf-dataset-version-analysis.vercel.app/>
+
 **Com canvien els datasets de Hugging Face d'una versió a la següent, i amb
 quina freqüència apareix cada tipus de canvi?** El projecte és un pipeline
 automàtic que agafa una mostra aleatòria dels datasets del Hub, troba els que
