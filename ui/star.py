@@ -276,7 +276,7 @@ VERSIONS = Star(
                       help="Made: Phase 2 compared the tables of this version with the previous one. A version "
                            "can still have changes without it: the MLEvol codes of the metadata files."),
             Attribute("dimensions", "Dimension", kind="list", missing="None (no changes)",
-                      help="The dimensions of the v0.1 taxonomy: Related Information, Schema, Instances and "
+                      help="The dimensions of the v0.2 taxonomy: Related Information, Schema, Instances and "
                            "Storage."),
             Attribute("level_1", "Level 1 category", kind="list", parent="dimensions", missing="None (no changes)"),
             Attribute("level_2", "Level 2 category", kind="list", parent="level_1", missing="None (no changes)"),

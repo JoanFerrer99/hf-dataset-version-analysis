@@ -3181,6 +3181,27 @@ Estat: Fet
   seves, i el filtre es manté quan es torna a tancar.
 
 
+DECISIÓ T-69: els noms de la taxonomia v0.2
+Data: 23 de desembre de 2026
+Responsable: Joan
+Estat: Fet
+
+  MOTIU: el director va enviar l'arbre de la v0.2 el 22 de desembre. Els
+  codis són els mateixos, i canvien alguns noms.
+
+  DECISIÓ: la seed `taxonomy.csv` segueix l'arbre:
+  - C000 *Context Information* (abans External) i C100 *Content
+    Information* (abans Internal);
+  - C200 *Columns Set*, C220 *Columns*, C300 *Column Characteristics*,
+    C400 *Rows Set*, C420 *Rows* i C500 *Data Value*.
+  El document i l'arbre no escriuen igual els noms de nivell 1: mana
+  l'arbre. L'arbre té 22 codis de fulla (2 de Related Information, 9 de
+  Schema, 6 d'Instances i 5 de Storage), els mateixos que la seed. C621 i
+  C622 hi són a sota de C620: queda tancat el dubte de fusionar-los (T-63).
+
+  Cap codi ni cap xifra canvien.
+
+
 
 
 ================================================================================

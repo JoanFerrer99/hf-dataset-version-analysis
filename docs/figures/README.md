@@ -37,7 +37,7 @@ publicades (`web/data/hf_star_schema.duckdb`) donen les mateixes figures.
   elegibles, un centenar.
 - `fig_code_frequency` i `fig_changes_by_quarter`: un canvi és un codi en una
   comparació (una versió contra la següent). El color és la dimensió de la
-  taxonomia v0.1 (T-63). Els codis de MLEvol (C000, C100, C6xx, C7xx) surten
+  taxonomia v0.2 (T-69). Els codis de MLEvol (C000, C100, C6xx, C7xx) surten
   de `data/metadata_1`.
 - `fig_criterion_comparison`: una barra per categoria de nivell 1. Només
   compten les comparacions que s'han pogut fer (147 del Criteri A i 2.848

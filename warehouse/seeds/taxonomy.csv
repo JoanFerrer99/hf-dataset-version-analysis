@@ -1,21 +1,21 @@
 code,name,name_en,dimension,level_1_code,level_1,level_2_code,level_2,level_3_code,level_3
-C210,Ordre de columnes,Columns order,Schema,C200,Column set,C210,Columns order,C210,Columns order
-C221,Afegir columna,Extra column,Schema,C200,Column set,C220,Column,C221,Extra column
-C222,Eliminar columna,Absent column,Schema,C200,Column set,C220,Column,C222,Absent column
-C223,Renombrar columna,Renamed column,Schema,C200,Column set,C220,Column,C223,Renamed column
-C311,Tipus d'una columna categòrica,Categorical column type,Schema,C300,Column characteristics,C310,Categorical,C311,Categorical column type
-C312,Valors d'una columna categòrica,Allowed categorical column values,Schema,C300,Column characteristics,C310,Categorical,C312,Allowed categorical column values
-C321,Tipus d'una columna numèrica,Numerical column type,Schema,C300,Column characteristics,C320,Numerical,C321,Numerical column type
-C322,Valors d'una columna numèrica,Allowed numerical column values,Schema,C300,Column characteristics,C320,Numerical,C322,Allowed numerical column values
-C323,Format d'una columna numèrica,Numerical column format,Schema,C300,Column characteristics,C320,Numerical,C323,Numerical column format
-C410,Ordre de files,Rows order,Instances,C400,Row set,C410,Rows order,C410,Rows order
-C421,Afegir fila,Extra row,Instances,C400,Row set,C420,Row,C421,Extra row
-C422,Eliminar fila,Absent row,Instances,C400,Row set,C420,Row,C422,Absent row
-C510,Afegir valors absents,Extra missing value,Instances,C500,Data values,C510,Extra missing value,C510,Extra missing value
-C520,Eliminar valors absents,Absent missing value,Instances,C500,Data values,C520,Absent missing value,C520,Absent missing value
-C530,Actualitzar valors sense absents,Value update not involving missing,Instances,C500,Data values,C530,Value update not involving missing,C530,Value update not involving missing
-C000,Informació externa,External,Related Information,C000,External,C000,External,C000,External
-C100,Informació interna,Internal,Related Information,C100,Internal,C100,Internal,C100,Internal
+C210,Ordre de columnes,Columns order,Schema,C200,Columns Set,C210,Columns order,C210,Columns order
+C221,Afegir columna,Extra column,Schema,C200,Columns Set,C220,Columns,C221,Extra column
+C222,Eliminar columna,Absent column,Schema,C200,Columns Set,C220,Columns,C222,Absent column
+C223,Renombrar columna,Renamed column,Schema,C200,Columns Set,C220,Columns,C223,Renamed column
+C311,Tipus d'una columna categòrica,Categorical column type,Schema,C300,Column Characteristics,C310,Categorical,C311,Categorical column type
+C312,Valors d'una columna categòrica,Allowed categorical column values,Schema,C300,Column Characteristics,C310,Categorical,C312,Allowed categorical column values
+C321,Tipus d'una columna numèrica,Numerical column type,Schema,C300,Column Characteristics,C320,Numerical,C321,Numerical column type
+C322,Valors d'una columna numèrica,Allowed numerical column values,Schema,C300,Column Characteristics,C320,Numerical,C322,Allowed numerical column values
+C323,Format d'una columna numèrica,Numerical column format,Schema,C300,Column Characteristics,C320,Numerical,C323,Numerical column format
+C410,Ordre de files,Rows order,Instances,C400,Rows Set,C410,Rows order,C410,Rows order
+C421,Afegir fila,Extra row,Instances,C400,Rows Set,C420,Rows,C421,Extra row
+C422,Eliminar fila,Absent row,Instances,C400,Rows Set,C420,Rows,C422,Absent row
+C510,Afegir valors absents,Extra missing value,Instances,C500,Data Value,C510,Extra missing value,C510,Extra missing value
+C520,Eliminar valors absents,Absent missing value,Instances,C500,Data Value,C520,Absent missing value,C520,Absent missing value
+C530,Actualitzar valors sense absents,Value update not involving missing,Instances,C500,Data Value,C530,Value update not involving missing,C530,Value update not involving missing
+C000,Informació de context,Context Information,Related Information,C000,Context Information,C000,Context Information,C000,Context Information
+C100,Informació de contingut,Content Information,Related Information,C100,Content Information,C100,Content Information,C100,Content Information
 C610,Ubicació,Storage location,Storage,C600,Characteristics,C610,Storage location,C610,Storage location
 C621,Tipus de format,Format type,Storage,C600,Characteristics,C620,Storage format,C621,Format type
 C622,Configuració del format,Format configuration,Storage,C600,Characteristics,C620,Storage format,C622,Format configuration

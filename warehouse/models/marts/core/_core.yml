@@ -16,7 +16,7 @@ models:
         description: Codi de la taxonomia.
         data_tests: [unique, not_null]
       - name: dimension
-        description: Dimensió de la taxonomia v0.1 (Related Information, Schema, Instances, Storage).
+        description: Dimensió de la taxonomia v0.2 (Related Information, Schema, Instances, Storage).
       - name: level_1_code
         description: Categoria de nivell 1 (p.e. C200). També `level_2_code` i `level_3_code`, amb els noms.
 

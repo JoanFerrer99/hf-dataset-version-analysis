@@ -284,7 +284,7 @@ def test_a_child_attribute_only_offers_the_values_under_its_parent(data, star):
     assert data.star_options(star.DATASETS, "created_quarter") == [1, 2, 4]
     criteria = data.star_options(star.DATASETS, "eligibility_criterion", {"eligibility": ("NoElegible",)})
     assert criteria == [star.MISSING]
-    level_2 = data.star_options(star.VERSIONS, "level_2", {"level_1": ("C200 Column set",)})
+    level_2 = data.star_options(star.VERSIONS, "level_2", {"level_1": ("C200 Columns Set",)})
     assert level_2 and all(value.startswith("C2") for value in level_2)
     assert data.star_options(star.VERSIONS, "codes", {"dimensions": ("Schema",)}) == [
         v for v in data.star_options(star.VERSIONS, "codes") if v[1] in "23"]

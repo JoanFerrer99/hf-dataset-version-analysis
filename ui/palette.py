@@ -30,12 +30,12 @@ DARK = {
     "ordinal": ["#9ec5f4", "#6da7ec", "#3987e5", "#256abf", "#184f95"],
 }
 
-# Ordre fix de les dimensions de la taxonomia v0.1 (T-63) i el seu nom en català, el de les figures de la memòria.
+# Ordre fix de les dimensions de la taxonomia v0.2 (T-69) i el seu nom en català, el de les figures de la memòria.
 DIMENSIONS = ["Schema", "Instances", "Related Information", "Storage"]
 DIMENSION_LABELS = {"Schema": "Esquema", "Instances": "Instàncies", "Related Information": "Informació relacionada",
                     "Storage": "Emmagatzematge"}
 # Les categories de nivell 1 (l'antiga perspectiva), en l'ordre dels codis, amb el nom en català.
-LEVEL_1 = {"C000": "Externa", "C100": "Interna", "C200": "Conjunt de columnes",
+LEVEL_1 = {"C000": "Informació de context", "C100": "Informació de contingut", "C200": "Conjunt de columnes",
            "C300": "Característiques de les columnes", "C400": "Conjunt de files", "C500": "Valors de les dades",
            "C600": "Característiques de l'emmagatzematge", "C700": "Fragmentació"}
 

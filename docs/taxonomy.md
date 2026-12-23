@@ -1,12 +1,12 @@
 # Taxonomia de canvis de dataset
 
 Els codis que fa servir el magatzem són a `warehouse/seeds/taxonomy.csv`
-(22 codis), amb la jerarquia de la **taxonomia v0.1** (desembre de 2026,
+(22 codis), amb la jerarquia de la **taxonomia v0.2** (desembre de 2026,
 *Dataset Version Differences Taxonomy*, del director i el seu grup de
-recerca; decisió T-63). Aquest document mana per sobre de qualsevol nom o
+recerca; decisions T-63 i T-69). Aquest document mana per sobre de qualsevol nom o
 codi anterior.
 
-La v0.1 té quatre **dimensions**, i a sota, categories de nivell 1, 2 i 3.
+La v0.2 té quatre **dimensions**, i a sota, categories de nivell 1, 2 i 3.
 L'antiga *perspectiva* (Columns Set, Column Kind, Rows Set, Data Value) és
 la categoria de nivell 1. Quan una branca és més curta (C210 no té nivell 3,
 C000 no té ni nivell 2), el magatzem hi repeteix el nivell anterior, perquè
@@ -24,23 +24,23 @@ Els codis surten de dues fonts:
 
 | Dimensió | Nivell 1 | Nivell 2 | Codi (nivell 3) | Qui el detecta |
 |---|---|---|---|---|
-| Related Information | External (C000) | – | C000 External | MLEvol |
-| Related Information | Internal (C100) | – | C100 Internal | MLEvol |
-| Schema | Column set (C200) | Columns order (C210) | C210 Columns order | Motor |
-| Schema | Column set (C200) | Column (C220) | C221 Extra column | Motor |
-| Schema | Column set (C200) | Column (C220) | C222 Absent column | Motor |
-| Schema | Column set (C200) | Column (C220) | C223 Renamed column | Motor |
-| Schema | Column characteristics (C300) | Categorical (C310) | C311 Categorical column type | Motor |
-| Schema | Column characteristics (C300) | Categorical (C310) | C312 Allowed categorical column values | Motor |
-| Schema | Column characteristics (C300) | Numerical (C320) | C321 Numerical column type | Motor |
-| Schema | Column characteristics (C300) | Numerical (C320) | C322 Allowed numerical column values | Motor |
-| Schema | Column characteristics (C300) | Numerical (C320) | C323 Numerical column format | Motor |
-| Instances | Row set (C400) | Rows order (C410) | C410 Rows order | Motor |
-| Instances | Row set (C400) | Row (C420) | C421 Extra row | Motor |
-| Instances | Row set (C400) | Row (C420) | C422 Absent row | Motor |
-| Instances | Data values (C500) | Extra missing value (C510) | C510 Extra missing value | Motor |
-| Instances | Data values (C500) | Absent missing value (C520) | C520 Absent missing value | Motor |
-| Instances | Data values (C500) | Value update not involving missing (C530) | C530 Value update not involving missing | Motor |
+| Related Information | Context Information (C000) | – | C000 Context Information | MLEvol |
+| Related Information | Content Information (C100) | – | C100 Content Information | MLEvol |
+| Schema | Columns Set (C200) | Columns order (C210) | C210 Columns order | Motor |
+| Schema | Columns Set (C200) | Columns (C220) | C221 Extra column | Motor |
+| Schema | Columns Set (C200) | Columns (C220) | C222 Absent column | Motor |
+| Schema | Columns Set (C200) | Columns (C220) | C223 Renamed column | Motor |
+| Schema | Column Characteristics (C300) | Categorical (C310) | C311 Categorical column type | Motor |
+| Schema | Column Characteristics (C300) | Categorical (C310) | C312 Allowed categorical column values | Motor |
+| Schema | Column Characteristics (C300) | Numerical (C320) | C321 Numerical column type | Motor |
+| Schema | Column Characteristics (C300) | Numerical (C320) | C322 Allowed numerical column values | Motor |
+| Schema | Column Characteristics (C300) | Numerical (C320) | C323 Numerical column format | Motor |
+| Instances | Rows Set (C400) | Rows order (C410) | C410 Rows order | Motor |
+| Instances | Rows Set (C400) | Rows (C420) | C421 Extra row | Motor |
+| Instances | Rows Set (C400) | Rows (C420) | C422 Absent row | Motor |
+| Instances | Data Value (C500) | Extra missing value (C510) | C510 Extra missing value | Motor |
+| Instances | Data Value (C500) | Absent missing value (C520) | C520 Absent missing value | Motor |
+| Instances | Data Value (C500) | Value update not involving missing (C530) | C530 Value update not involving missing | Motor |
 | Storage | Characteristics (C600) | Storage location (C610) | C610 Storage location | MLEvol |
 | Storage | Characteristics (C600) | Storage format (C620) | C621 Format type | MLEvol |
 | Storage | Characteristics (C600) | Storage format (C620) | C622 Format configuration | MLEvol |
@@ -49,16 +49,15 @@ Els codis surten de dues fonts:
 
 Notes:
 
-- **C620.** El text de la v0.1 descriu C620 (*Storage format*) com un sol
-  canvi, però l'arbre de la primera pàgina hi posa a sota C621 (*Format
-  type*) i C622 (*Format configuration*), que són els que fa servir l'eina de
-  MLEvol. El magatzem segueix l'arbre: C620 és la categoria de nivell 2 i
-  C621 i C622 en són els codis. No s'han fusionat: és un dubte per al
-  director (`docs/dubtes_correccions.md`).
-- **C323.** La v0.1 hi inclou la manera d'escriure els absents. El motor ja
-  detecta la coma decimal i la notació científica (T-38), però no els
-  absents: tots els símbols d'absent (`?`, `NA`, buit...) es llegeixen com el
-  mateix buit. És un dubte obert (`docs/dubtes_correccions.md`).
+- **C620.** C620 (*Storage format*) és la categoria de nivell 2, i C621
+  (*Format type*) i C622 (*Format configuration*) en són els codis, com a
+  l'arbre de la v0.2 i com els fa servir l'eina de MLEvol. Dubte tancat.
+- **Noms de nivell 1.** El document i l'arbre de la v0.2 no els escriuen
+  igual (*Column Set* i *Columns Set*). El magatzem segueix l'arbre (T-69).
+- **C323.** El motor detecta la coma decimal i la notació científica (T-38).
+  No distingeix com s'escriuen els absents: tots els símbols (`?`, `NA`,
+  buit...) es llegeixen com el mateix buit. És una limitació acceptada, no
+  un dubte obert.
 - **Revisió posterior al paper.** El paper tenia 15 codis (C100 i 14
   tabulars). La revisió hi afegeix C323 (decisió T-38) i redefineix els C5xx
   (T-43): abans es deien *Data Characteristics* (C510 Missings, C520

@@ -1,7 +1,7 @@
 """
-La seed de la taxonomia del magatzem (`warehouse/seeds/taxonomy.csv`, v0.1) ha
+La seed de la taxonomia del magatzem (`warehouse/seeds/taxonomy.csv`, v0.2) ha
 de tenir els 15 codis del motor (`diffengine.output`) i els 7 de metadades i
-emmagatzematge, que venen d'una altra font (T-48), amb la jerarquia de la v0.1
+emmagatzematge, que venen d'una altra font (T-48), amb la jerarquia de la v0.2
 (T-63): dimensió i categories de nivell 1, 2 i 3.
 """
 
