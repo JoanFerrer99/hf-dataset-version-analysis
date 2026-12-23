@@ -96,7 +96,9 @@ class Star:
     :ivar rows: consulta amb una fila per fet i una columna per atribut, mesura i data.
     :ivar dates: columna de data -> text; la primera és la de defecte.
     :ivar over_time: les mesures dels gràfics temporals.
-    :ivar color: atribut (2 valors) que dona color als punts.
+    :ivar color: atribut (2 valors) que dona color a les línies dels gràfics temporals.
+    :ivar color_missing: nom, als gràfics, de les files sense color (en gris); per defecte, el `missing`
+        de l'atribut.
     """
 
     key: str
@@ -107,6 +109,7 @@ class Star:
     dates: dict = field(hash=False)
     over_time: tuple[str, ...] = ()
     color: str = ""
+    color_missing: str = ""
 
     @property
     def attributes(self) -> dict[str, Attribute]:
@@ -400,4 +403,5 @@ DATASETS = Star(
     dates={"created_at": "Dataset creation"},
     over_time=("initial_n_rows", "initial_n_columns"),
     color="eligibility_criterion",
+    color_missing="Not eligible",
 )

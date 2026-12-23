@@ -1097,9 +1097,14 @@ AND. Altres regles (decisió T-65):
   què surt, calculats del magatzem, i el "?" explica com es fan.
 - **Mesures.** El "?" de cada xifra en dona la definició, i el mínim, la
   mediana i el màxim per fila.
-- **Gràfics.** Els temporals diuen l'any, i tots tenen l'opció d'escala
-  logarítmica. El *roll-up* dibuixa els 15 grups més grans, però la taula
-  els té tots.
+- **Gràfics.** Tots tenen l'opció d'escala logarítmica.
+  - **Els temporals** dibuixen un punt per trimestre i color, i no un per
+    fila (T-67, `docs/rendiment.md`). El punt és la mediana, amb una banda
+    per al 50 % central. Per a les mesures que se sumen (tags, branques,
+    commits...) és la mitjana, sense banda. Els trimestres amb menys de 5
+    files no surten, i la línia s'hi talla.
+  - **El *roll-up*** dibuixa els 15 grups més grans, però la taula els té
+    tots.
 
 ```bash
 streamlit run ui/app.py                          # el magatzem compartit

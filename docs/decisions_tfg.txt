@@ -3114,6 +3114,56 @@ Estat: Fet
   - només es desa per franges una figura que passa del límit.
 
 
+DECISIÓ T-67: els gràfics temporals dibuixen un punt per trimestre
+Data: 23 de desembre de 2026
+Responsable: Joan
+Estat: Fet
+
+  MOTIU: els gràfics temporals de Datasets i Versions dibuixaven un punt
+  per fila, fins a 45.245 per gràfic. Amb quatre mesures més triades, la
+  pàgina tenia 163.070 nodes al DOM i un filtre trigava 9,4 s, o 29,9 s amb
+  la CPU 4 vegades més lenta. Mentrestant, el navegador quedava bloquejat.
+
+  DECISIÓ: el magatzem agrega i el navegador només rep el resum.
+  - `data.star_quarter_stats` dona, per trimestre i color, el 25 %, la
+    mediana i el 75 % de la mesura, i quantes files hi ha. Els trimestres
+    amb menys de 5 files (`MIN_PER_QUARTER`) no surten.
+  - Les mesures que se sumen (`agg="sum"`: tags, branques, commits...) fan
+    servir la mitjana i no tenen banda. La mediana i els quartils hi són
+    quasi sempre 0 o 1, i la línia quedaria plana.
+  - `charts.quarters` dibuixa una línia per color amb la banda del 50 %
+    central.
+    - La línia es talla on falta un trimestre: no uneix els veïns.
+    - El *tooltip* diu el trimestre (`2025 Q1`).
+    - Els datasets no elegibles van en gris, amb el nom "Not eligible".
+    - La banda de cada color és una capa a part, amb el color fix. Si la
+      banda codifica el color amb `legend=None`, Vega-Lite amaga tota la
+      llegenda, perquè l'escala de color és compartida entre capes. Així, la
+      llegenda és la de la línia, amb el seu color.
+  - `over_time` és un `@st.fragment`: canviar de mesura, de data o d'escala
+    no torna a dibuixar la resta de la pàgina.
+  - `star_points` i `charts.points` desapareixen.
+
+  RESULTAT: 2.652 nodes al DOM. El filtre triga 0,8 s, tant amb la CPU
+  normal com amb la CPU 4 vegades més lenta (`docs/rendiment.md`).
+
+  ALTERNATIVES DESCARTADES:
+  - Mantenir els punts amb una mostra: una mostra no ensenya totes les
+    dades, i es continua dibuixant milers de punts. La vista per dataset no
+    s'ofereix. Si mai torna, ha de ser apagada per defecte, amb 2.000 punts
+    com a màxim i un peu que ho digui. La documentació de Streamlit situa
+    cap als 10.000 punts el moment en què el navegador passa a ser la part
+    més lenta.
+  - La mediana per a totes les mesures: amb tags o branques seria una línia
+    a 0 o 1.
+
+  TESTS: `tests/test_ui.py`:
+  - cap gràfic temporal rep més de 200 files, per a totes les dates i
+    mesures, ni amb la fixture ni amb el magatzem publicat (`web/data`);
+  - les mesures que se sumen fan la mitjana per trimestre i color, i els
+    trimestres amb poques files no surten.
+
+
 
 
 ================================================================================

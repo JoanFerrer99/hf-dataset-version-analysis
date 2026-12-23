@@ -197,7 +197,48 @@ def test_every_attribute_and_measure_of_the_model_works(data, star):
                 assert data.star_count(s, {key: values[:1]}) > 0, key
         for date in s.dates:
             for m in s.measures:
-                assert len(data.star_points(s, {}, date, m.key)) > 0, m.key
+                stats = data.star_quarter_stats(s, {}, date, m.key)
+                assert list(stats.columns) == ["quarter", "color", "low", "mid", "high", "n"], m.key
+
+
+def test_quarter_stats_use_the_mean_for_counts_and_skip_small_quarters(data, star, monkeypatch):
+    """Les mesures que se sumen (comptes) fan la mitjana; les altres, la mediana i el 50 % central."""
+    monkeypatch.setattr(data, "MIN_PER_QUARTER", 1)
+    tags = data.star_quarter_stats(star.DATASETS, {}, "created_at", "num_tags")
+    facts = data._query("select cast(date_trunc('quarter', created_at) as date) as quarter, "
+                        f"coalesce(eligibility_criterion, '{star.MISSING}') as color, avg(num_tags) as mid "
+                        f"from ({star.DATASETS.rows}) where num_tags is not null group by all")
+    merged = tags.merge(facts, on=["quarter", "color"], suffixes=("", "_expected"))
+    assert len(merged) == len(tags) == len(facts) and (merged["mid"] - merged["mid_expected"]).abs().max() < 1e-9
+    assert (tags["low"] <= tags["high"]).all()
+    monkeypatch.setattr(data, "MIN_PER_QUARTER", 1000)
+    assert data.star_quarter_stats(star.DATASETS, {}, "created_at", "num_tags").empty
+
+
+def _chart_rows(data, star) -> int:
+    """El màxim de files que rep un gràfic temporal, per a totes les dates i mesures de les dues estrelles."""
+    largest = 0
+    for s in (star.VERSIONS, star.DATASETS):
+        for date in s.dates:
+            largest = max(largest, len(data.star_by_quarter(s, {}, date)))
+            for m in s.measures:
+                largest = max(largest, len(data.star_quarter_stats(s, {}, date, m.key)))
+    return largest
+
+
+def test_no_chart_gets_more_than_200_rows(data, star):
+    """Els gràfics temporals dibuixen un punt per trimestre i color, i no un per fila (T-67)."""
+    assert 0 < _chart_rows(data, star) <= 200
+
+
+@pytest.mark.skipif(not os.path.exists(os.path.join(bw.REPO_ROOT, "web", "data", "hf_star_schema.duckdb")),
+                    reason="no hi ha el magatzem publicat")
+def test_no_chart_of_the_published_warehouse_gets_more_than_200_rows(ui, monkeypatch):
+    """El mateix amb el magatzem publicat a la web, que té desenes de milers de files."""
+    monkeypatch.setenv("WAREHOUSE_PATH", os.path.join(bw.REPO_ROOT, "web", "data", "hf_star_schema.duckdb"))
+    import data
+    import star
+    assert 0 < _chart_rows(data, star) <= 200
 
 
 def test_a_version_counts_in_each_of_its_codes(data, star):

@@ -11,7 +11,7 @@ import data
 import palette
 from fmt import measure as format_measure
 from fmt import num, table
-from star import BAND_SOURCES, Attribute, Dimension, Star
+from star import BAND_SOURCES, MISSING, Attribute, Dimension, Star
 
 PILLS = 6  # fins a quants valors es veuen tots; si n'hi ha més, en una llista desplegable
 
@@ -146,10 +146,11 @@ def fact_table(star: Star, selection: dict) -> None:
                 st.metric(m.label, format_measure(found["value"], m.unit), border=True, help=help_)
 
 
+@st.fragment
 def over_time(star: Star, selection: dict) -> None:
     """
     Dibuixa els gràfics temporals: quantes files hi ha per trimestre i, per a cada mesura triada (per
-    defecte, les files i les columnes), un punt per fet.
+    defecte, les files i les columnes), la mediana o la mitjana de cada trimestre (T-67).
     """
     date = next(iter(star.dates))
     labels = {m.key: m.label for m in star.measures}
@@ -176,22 +177,28 @@ def over_time(star: Star, selection: dict) -> None:
         if i % 2 == 0:
             grid = st.columns(2)
         m = star.measure(key)
-        df = data.star_points(star, selection, date, key)
+        df = data.star_quarter_stats(star, selection, date, key)
         with grid[i % 2], st.container(border=True, height="stretch"):
-            st.markdown(f"**{m.label} over time**")
+            st.markdown(f"**{m.label} per quarter**")
             if df.empty:
                 st.info(f"No {star.noun} with this measure for these filters.")
                 continue
-            log = st.checkbox("Logarithmic scale", value=bool(df["value"].max() > 1000),
+            mean = m.agg == "sum"  # la majoria valen 0 o 1: la mediana seria plana
+            log = st.checkbox("Logarithmic scale", value=bool(df["mid" if mean else "high"].max() > 1000),
                               key=f"log_{star.key}_{key}", persist_state="session")
-            df = df.assign(color=df["color"].map(attribute.text), text=[format_measure(v, m.unit) for v in df["value"]])
-            st.altair_chart(charts.points(df, title, f"{m.label} (days)" if m.unit == "days" else m.label,
-                                          attribute.label, list(attribute.labels.values()), colors, m.unit,
-                                          joined=date == "commit_at", log=log), width="stretch")
-            notes = [f"{num(len(df))} {star.noun} with a known value"] + ["logarithmic scale"] * log
-            if date == "commit_at":
-                notes.append("a line joins the versions of a dataset")
-            st.caption("; ".join(notes) + ".")
+            muted = star.color_missing or attribute.missing
+            df = df.assign(color=[muted if c == MISSING else attribute.text(c) for c in df["color"]],
+                           text=[format_measure(v, m.unit) for v in df["mid"]],
+                           range=[f"{format_measure(a, m.unit)} to {format_measure(b, m.unit)}"
+                                  for a, b in zip(df["low"], df["high"])])
+            value_title = f"{m.label} (days)" if m.unit == "days" else m.label
+            st.altair_chart(charts.quarters(df, value_title, attribute.label, [*attribute.labels.values(), muted], colors,
+                                            m.unit, log, band=not mean, muted=muted,
+                                            stat="Mean" if mean else "Median"), width="stretch")
+            what = (f"Mean of the {star.noun} of each quarter" if mean else
+                    f"Median of the {star.noun} of each quarter, and the middle 50% of the values (band)")
+            st.caption(f"{what}. Quarters with fewer than {data.MIN_PER_QUARTER} {star.noun} are not drawn"
+                       + ("; logarithmic scale." if log else "."))
 
 
 @st.fragment

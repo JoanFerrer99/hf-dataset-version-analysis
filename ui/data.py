@@ -24,6 +24,7 @@ HF = "https://huggingface.co/datasets/"
 TOP_GROUPS = 15  # grups que es dibuixen d'un atribut amb molts valors (la taula els té tots)
 MAX_GROUPS = 1000  # grups que es porten a la taula
 MAX_OPTIONS = 200  # valors que es porten a un filtre
+MIN_PER_QUARTER = 5  # files que ha de tenir un trimestre per sortir als gràfics temporals
 
 
 def warehouse_path() -> str:
@@ -328,20 +329,32 @@ def star_groups(star: Star, selection: dict, key: str) -> pd.DataFrame:
     return df.iloc[sorted(range(len(df)), key=lambda i: order(df["value"].iloc[i]))].reset_index(drop=True)
 
 
-def star_points(star: Star, selection: dict, date: str, measure: str) -> pd.DataFrame:
+def star_quarter_stats(star: Star, selection: dict, date: str, measure: str) -> pd.DataFrame:
     """
+    La mesura per trimestre i color, una fila per trimestre i color i no una per fet: el navegador rep
+    desenes de files i no desenes de milers (decisió T-67).
+
+    La línia és la mediana; per a les mesures que se sumen (`agg="sum"`: etiquetes, branques, commits...)
+    és la mitjana, perquè la majoria valen 0 o 1 i la mediana seria plana. Els trimestres amb menys de
+    `MIN_PER_QUARTER` files no hi surten.
+
     :param star: l'estrella.
-    :param selection: els filtres.
-    :param date: columna de data (`Star.dates`).
+    :param selection: atribut -> valors triats.
+    :param date: columna de data.
     :param measure: clau de la mesura.
-    :return: una fila per fet amb data i mesura: `dataset_id`, `date`, `value` i `color`.
+    :return: `quarter`, `color`, `low` (P25), `mid` (mediana o mitjana), `high` (P75) i `n`.
     """
     where, params = star_conditions(star, selection)
+    mid = "avg" if star.measure(measure).agg == "sum" else "median"
     return _query(f"""
-        select dataset_id, {date} as date, {measure} as value, coalesce({star.color}, '{MISSING}') as color
+        select cast(date_trunc('quarter', {date}) as date) as quarter, coalesce({star.color}, '{MISSING}') as color,
+               quantile_cont({measure}, 0.25) as low, {mid}({measure}) as mid,
+               quantile_cont({measure}, 0.75) as high, count(*) as n
         from ({star.rows})
         where {where} and {date} is not null and {measure} is not null
-        order by dataset_id, date
+        group by all
+        having count(*) >= {MIN_PER_QUARTER}
+        order by all
     """, params)
 
 
