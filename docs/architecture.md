@@ -1072,10 +1072,10 @@ els valors dels filtres com a paràmetres.
 
 | Pàgina | Què hi ha |
 |---|---|
-| Home | Les xifres clau: mostra, elegibles, versions, comparacions amb canvis i les dades per descarregar. Cada xifra porta a una pàgina; *See versions with changes* obre Versions amb *Result: Changed* i *Pair-wise comparison: Made*, que dona el mateix nombre que la xifra. |
-| Datasets | L'estrella dels datasets (`fact_dataset`): un filtre per dimensió, un resum (*Summary*), gràfics en el temps (data de creació) i un *roll-up* per qualsevol atribut. L'elegibilitat és una jerarquia: elegibilitat, i a sota el criteri o el filtre on s'ha aturat (*Why not eligible*). *Profile* té els sis intervals k-means. |
+| Home | Les xifres clau: mostra, elegibles, versions, comparacions amb canvis i les dades per descarregar. Cada xifra porta a una pàgina; *See versions with differences* obre Versions amb *Result: With differences* i *Pair-wise comparison: Made*, que dona el mateix nombre que la xifra. |
+| Datasets | L'estrella dels datasets (`fact_dataset`): un filtre per dimensió, un resum (*Summary*), gràfics en el temps (data de creació) i un *roll-up* per qualsevol atribut. L'elegibilitat és una jerarquia: elegibilitat, i a sota el tipus de versió (*Kind of version*: *Tag* o *Commit session*, els criteris A i B) o el filtre on s'ha aturat (*Why not eligible*). *Profile* té els sis intervals k-means. |
 | Versions | L'estrella de les versions (`fact_version`), igual, amb la data del commit. *Differences* té el resultat, si s'ha fet la comparació, i la dimensió i les categories de nivell 1, 2 i 3 de la taxonomia v0.2. |
-| Explorer | Cerca paginada d'un dataset (`?dataset=` a l'adreça), ordenada per canvis, versions, descàrregues o nom, en els dos sentits, de 10 a 100 per pàgina: versions, comparacions entre parells de versions, codis i, si n'hi ha, d'on surten els codis de metadades. D'un dataset no elegible, el filtre on s'ha aturat. |
+| Explorer | Cerca paginada d'un dataset (`?dataset=` a l'adreça), ordenada per diferències, versions, descàrregues o nom, en els dos sentits, de 10 a 100 per pàgina: versions, comparacions entre parells de versions, codis i, si n'hi ha, d'on surten els codis de metadades. D'un dataset no elegible, el filtre on s'ha aturat. |
 
 Versions i Datasets es construeixen a partir d'un model de cada estrella
 (`ui/star.py`: dimensions, atributs i mesures, amb mitjanes per a les mesures
@@ -1086,7 +1086,7 @@ AND. Altres regles (decisió T-65):
   treuen els que ja no hi van:
   - any → trimestre → mes (el trimestre i el mes són genèrics: 4 i 12
     valors);
-  - elegibilitat → criteri i motiu;
+  - elegibilitat → tipus de versió i motiu;
   - dimensió → categoria de nivell 1 → 2 → 3, segons la taxonomia
     (`dim_kind_of_change`).
 - **Files sense valor.** Un atribut té un valor més per a les files que no
@@ -1129,9 +1129,9 @@ Per publicar dades noves: `build_warehouse.py --run-dir` (una execució) o
 `--metadata-dir` (els codis de MLEvol), `export_star.py`, i fer commit de
 `web/data/`. La pàgina ensenya tot el que hi ha carregat, no només l'últim.
 Una execució que no és del Joan s'ha d'afegir abans a la seed `run_origins`.
-Les dues estrelles tenen el filtre *Origin* (qui va fer l'execució i, a les
-versions, qui va fer els codis), i la taula de canvis de l'Explorer diu
-l'origen de cada codi.
+La interfície no diu qui va fer cada execució ni cada codi (T-72). L'origen
+continua al magatzem (`dim_run.origin`, `dim_differences.code_origins` i
+`mart_version_codes.origin`) i als CSV.
 
 ---
 

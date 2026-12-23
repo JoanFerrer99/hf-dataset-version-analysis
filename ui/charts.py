@@ -79,9 +79,9 @@ def code_bars(df: pd.DataFrame, palette: dict) -> alt.Chart:
     present = [(d, c) for d, c in zip(domain, colors) if d in set(df["dimension"])]
     base = alt.Chart(df).encode(
         y=alt.Y("label:N", sort=list(df["label"]), title=None, axis=alt.Axis(labelLimit=300)),
-        x=alt.X("n_units:Q", title="Pair-wise comparisons with the change",
+        x=alt.X("n_units:Q", title="Pair-wise comparisons with the difference",
                 axis=alt.Axis(labels=False, ticks=False, grid=False)),
-        tooltip=[alt.Tooltip("label:N", title="Change"), alt.Tooltip("dimension:N", title="Dimension"),
+        tooltip=[alt.Tooltip("label:N", title="Difference"), alt.Tooltip("dimension:N", title="Dimension"),
                  alt.Tooltip("n_units:Q", title="Pair-wise comparisons", format=",d")],
     )
     marks = base.mark_bar(size=BAR, cornerRadiusEnd=4).encode(color=alt.Color(

@@ -1,4 +1,4 @@
-"""Pàgina d'inici: les xifres clau, els canvis més freqüents i la descàrrega de les dades."""
+"""Pàgina d'inici: les xifres clau, les diferències més freqüents i la descàrrega de les dades."""
 
 import streamlit as st
 
@@ -15,8 +15,10 @@ if target:
 
 codes = data.top_codes()
 if not codes.empty:
-    st.subheader("Most common changes between versions")
+    st.subheader("Most common differences between versions")
     st.altair_chart(charts.code_bars(codes, palette.current()), width="stretch")
+    st.caption("Schema and Instances differences come from this project's comparison engine; Related Information and "
+               "Storage ones, from the MLEvol tool.")
 
 st.subheader("Get the data")
 downloads.buttons()

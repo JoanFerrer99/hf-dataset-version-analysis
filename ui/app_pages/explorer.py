@@ -11,7 +11,8 @@ import charts
 import data
 import palette
 from fmt import measure, num, table
-from star import CRITERIA, ELIGIBILITY, EXCLUSION
+from star import CRITERIA, ELIGIBILITY, EXCLUSION, RESULTS, VERSION_KINDS
+
 
 def search() -> str | None:
     """
@@ -20,7 +21,7 @@ def search() -> str | None:
     :return: el dataset de la fila triada, si se n'ha triat cap.
     """
     with st.container(horizontal=True, vertical_alignment="bottom"):
-        text = st.text_input("Search by name or author", type="search", live="300ms", placeholder="e.g. lerobot",
+        text = st.text_input("Search by name or owner", type="search", live="300ms", placeholder="e.g. lerobot",
                              key="explorer_text")
         sort = st.selectbox("Sort by", list(data.SORTS), key="explorer_sort", width=160)
         reverse = st.checkbox("Reverse order", key="explorer_reverse")
@@ -45,7 +46,7 @@ def search() -> str | None:
                        "eligibility": "Eligibility", "n_versions": "Versions",
                        "comparisons": st.column_config.TextColumn(
                            "Pair-wise comparisons", help="Comparisons made, of all the pairs of consecutive versions."),
-                       "n_changes": "Changes", "codes": "Codes", "downloads": "Downloads"})
+                       "n_changes": "Differences", "codes": "Codes", "downloads": "Downloads"})
     with st.container(horizontal=True, vertical_alignment="center", horizontal_alignment="distribute"):
         st.caption(f"{num(found.total)} datasets. Select a row to see its details.")
         st.pagination(-(-found.total // size), key=f"explorer_page_{searched}")
@@ -66,20 +67,21 @@ def detail(dataset_id: str) -> None:
     st.subheader(dataset_id)
     facts = [ELIGIBILITY[found["eligibility"]]]
     if found["eligibility_criterion"]:
-        facts.append(f"Criterion {CRITERIA[found['eligibility_criterion']]}")
+        facts.append(f"Kind of version: {CRITERIA[found['eligibility_criterion']].lower()}")
     elif found["exclusion_reason"] not in (None, "eligible", "restricted"):
         facts.append(f"Why: {EXCLUSION.get(found['exclusion_reason'], found['exclusion_reason']).lower()}")
     if found["created_at"] is not None:
         facts.append(f"Created {found['created_at']:%d %b %Y}")
     facts += [f"License {found['license'] or 'not declared'}",
-              f"Seen on {found['run_date']:%d %b %Y} in a run by {found['origin']}"]
+              f"Seen on {found['run_date']:%d %b %Y}"]
     st.markdown(" · ".join(facts) + f" · [Open on Hugging Face]({data.HF}{dataset_id})")
 
-    tiles = {"Downloads": found["downloads"], "Tags": found["num_tags"], "Branches": found["num_branches"],
+    tiles = {"Downloads": found["downloads"], "Git tags": found["num_tags"], "Branches": found["num_branches"],
              "Commits": found["num_commits"], "Tabular commits": found["num_tabular_commits"]}
     if found["n_versions"]:
         tiles |= {"Versions": found["n_versions"],
-                  "Pair-wise comparisons with changes": found["n_units_with_change"], "Changes": found["n_changes"]}
+                  "Pair-wise comparisons with differences": found["n_units_with_change"],
+                  "Differences": found["n_changes"]}
         if (found["num_versions_found"] or 0) > found["n_versions"]:
             tiles["Versions found"] = found["num_versions_found"]
     with st.container(horizontal=True):
@@ -88,8 +90,8 @@ def detail(dataset_id: str) -> None:
     if not found["n_versions"]:
         st.info("This dataset has no versions to compare, so there is nothing else to show.")
         return
-    bands = {"downloads": "downloads_band", "initial size": "initial_size_band", "initial rows": "initial_rows_band",
-             "initial columns": "initial_columns_band", "versions": "n_versions_band",
+    bands = {"downloads": "downloads_band", "first version size": "initial_size_band", "first version rows": "initial_rows_band",
+             "first version columns": "initial_columns_band", "versions": "n_versions_band",
              "tabular commits": "n_tabular_commits_band"}
     st.caption("Compared with the other datasets: "
                + ", ".join(f"{found[b].lower()} {label}" for label, b in bands.items() if found[b]) + ".")
@@ -104,7 +106,9 @@ def detail(dataset_id: str) -> None:
         df["text"] = [measure(v, unit) for v in df["value"]]
         with column, st.container(border=True, height="stretch"):
             st.altair_chart(charts.history(df, label, unit, palette.current()), width="stretch")
-    sized = versions.assign(data_size=[measure(v, "size") for v in versions["data_size_bytes"]],
+    sized = versions.assign(version_kind=versions["version_kind"].map(VERSION_KINDS),
+                            differences=versions["differences"].replace(RESULTS),
+                            data_size=[measure(v, "size") for v in versions["data_size_bytes"]],
                             metadata_size=[measure(v, "size") for v in versions["metadata_size_bytes"]])
     st.dataframe(
         table(sized[["commit_date", "version_label", "version_kind", "n_metadata_files", "metadata_size",
@@ -135,20 +139,20 @@ def detail(dataset_id: str) -> None:
                        "n_files_from": "Files before", "n_files_to": "Files after",
                        "size": st.column_config.TextColumn(
                            "Data size of the pair",
-                           help="The data files of the two versions, added up. It is what Phase 2 compares with "
-                                "its limit (500 MB): a larger pair is not compared.")})
+                           help="The data files of the two versions, added up. A pair of more than 500 MB is "
+                                "not compared.")})
     changes = data.dataset_changes(dataset_id)
     if not changes.empty:
-        st.markdown("**Changes**")
+        st.markdown("**Differences**")
         st.dataframe(changes if changes["evidence"].notna().any() else changes.drop(columns="evidence"),
                      hide_index=True, placeholder="–", column_config={
-                         "version_label": "Version", "dimension": "Dimension", "code": "Code", "name_en": "Change",
-                         "origin": "Origin", "evidence": st.column_config.TextColumn("Evidence", width="large")})
+                         "version_label": "Version", "dimension": "Dimension", "code": "Code", "name_en": "Difference",
+                         "evidence": st.column_config.TextColumn("Evidence", width="large")})
     evidence = data.dataset_evidence(dataset_id)
     if not evidence.empty:
         counted = int(evidence["counts"].sum())
-        with st.expander(f"Metadata changes found by the MLEvol tool: {counted} of {len(evidence)} count"):
-            st.caption("Each change the tool found in the metadata and storage files, and why it counts or not. "
+        with st.expander(f"Metadata differences found by the MLEvol tool: {counted} of {len(evidence)} count"):
+            st.caption("Each difference the tool found in the metadata and storage files, and why it counts or not. "
                        "A code like C000/C100 is still undecided.")
             st.dataframe(evidence, hide_index=True, placeholder="–", column_config={
                 "label_to": "Version", "code": "Code", "element": "Element", "description": "Description",

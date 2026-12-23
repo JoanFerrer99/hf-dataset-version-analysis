@@ -11,7 +11,7 @@ import data
 import palette
 from fmt import measure as format_measure
 from fmt import num, table
-from star import BAND_SOURCES, MISSING, Attribute, Dimension, Star
+from star import BAND_SOURCES, HOW_VERSIONS, MISSING, Attribute, Dimension, Star
 
 PILLS = 6  # fins a quants valors es veuen tots; si n'hi ha més, en una llista desplegable
 
@@ -72,7 +72,8 @@ def help_of(attribute: Attribute) -> str | None:
     _, name, _, population = BAND_SOURCES[attribute.key]
     return (f"Groups of the {name}, made with k-means: 3 clusters on log(1 + value), over {population}, named "
             "by the order of their centres. Each group shows the smallest and the largest value in it. Unknown: "
-            "no value (e.g. the datasets that are not eligible have no initial size).")
+            "no value."
+            + (" They describe where each dataset starts, not its last version." if "first version" in name else ""))
 
 
 def _dimension_filter(star: Star, dimension: Dimension, selection: dict) -> None:
@@ -91,7 +92,8 @@ def _dimension_filter(star: Star, dimension: Dimension, selection: dict) -> None
         for attribute in dimension.attributes:
             key = _key(star, attribute.key)
             if attribute.kind == "text":
-                st.text_input(attribute.label, key=key, placeholder="Contains…", persist_state="session")
+                st.text_input(attribute.label, key=key, placeholder="Contains…", help=help_of(attribute),
+                              persist_state="session")
                 continue
             options = data.star_options(star, attribute.key, selection)
             text = text_of(attribute)
@@ -252,6 +254,8 @@ def page(star: Star) -> None:
 
     :param star: l'estrella.
     """
+    with st.expander("How versions are found", icon=":material/help:"):
+        st.markdown(HOW_VERSIONS)
     selection = filters(star)
     if data.star_count(star, selection) == 0:
         st.info(f"No {star.noun} match these filters.")

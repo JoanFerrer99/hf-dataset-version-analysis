@@ -3248,6 +3248,33 @@ Estat: Fet
   els intervals no canvien.
 
 
+DECISIÓ T-72: un sol nom per a cada idea a la interfície
+Data: 23 de desembre de 2026
+Responsable: Joan
+Estat: Fet
+
+  MOTIU: la segona revisió del tutor. La mateixa idea es deia de maneres
+  diferents, i hi havia noms interns ("Phase 2", "Criterion A") que qui
+  llegeix la pàgina no coneix.
+
+  DECISIÓ:
+  - *Kind of version*, amb els valors *Tag* i *Commit session*, a les dues
+    pàgines (abans, *Criterion* i *Kind of version*). Un desplegable, *How
+    versions are found*, ho explica. A Versions desapareix el filtre
+    *Eligibility criterion*, que deia el mateix.
+  - *Differences* per a tot el que es classifica, com a la taxonomia. Es
+    manté "changes" al títol i quan es parla de les dades.
+  - *Git tags*, *First version* i *Last version* (abans, *Tags*, *Initial* i
+    *Final*), i *Owner* (abans, *Author*). Les columnes del magatzem no
+    canvien de nom.
+  - Fora els filtres i les columnes d'origen (T-64). Una línia a la pàgina
+    d'inici diu què surt del motor (Schema i Instances) i què de l'eina de
+    MLEvol (Related Information i Storage). L'origen queda al magatzem.
+
+  TESTS: `tests/test_ui.py` busca els noms interns a tots els textos de la
+  interfície i comprova que el tipus de versió és igual a les dues pàgines.
+
+
 
 
 ================================================================================

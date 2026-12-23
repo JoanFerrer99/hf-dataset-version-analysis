@@ -40,8 +40,8 @@ Les comparacions que no es fan són, sobretot, de dos tipus:
 Els codis de metadades i d'emmagatzematge (C000, C100, C6xx, C7xx) els
 detecta l'eina de MLEvol. El magatzem en té 1.309 (`data/metadata_1`).
 
-Cada execució i cada codi diu qui l'ha fet (*Origin*: Joan o MLEvol), i a la
-interfície es pot filtrar per origen.
+El magatzem i els CSV diuen qui ha fet cada execució i cada codi (`origin`:
+Joan o MLEvol). La interfície no ho mostra.
 
 ## Veure els resultats
 

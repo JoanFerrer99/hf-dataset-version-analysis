@@ -108,7 +108,7 @@ def test_home_shows_only_the_key_figures(app):
     (cards,) = _components(app)["hf_cards"]
     assert {card["label"]: card["value"] for card in cards["cards"]} == {
         "Datasets sampled": "12", "Eligible datasets": "3", "Versions": "7",
-        "Pair-wise comparisons with changes": "3"}
+        "Pair-wise comparisons with differences": "3"}
     assert not app.dataframe
 
 
@@ -151,7 +151,7 @@ def test_datasets_page_adds_up_the_counts(app):
     metrics = _metrics(app)
     assert metrics["Datasets"] == "12"
     assert metrics["Versions kept"] == "7"
-    assert metrics["Tags"] == "8"  # 3 + 2 + 2, i 1 d'org/same-day
+    assert metrics["Git tags"] == "8"  # 3 + 2 + 2, i 1 d'org/same-day
 
 
 def test_the_filters_of_several_dimensions_combine_with_and(app):
@@ -323,7 +323,7 @@ def test_every_measure_says_what_it_is(star):
 
 
 def test_versions_with_changes_are_as_many_as_comparisons_with_changes(app, shell):
-    """L'enllaç "See versions with changes" de la pàgina d'inici dona el mateix nombre que la targeta."""
+    """L'enllaç "See versions with differences" de la pàgina d'inici dona el mateix nombre que la targeta."""
     app.run()
     (cards,) = _components(app)["hf_cards"]
     expected = next(card["value"] for card in cards["cards"] if card["target"] == "Versions:changed")
@@ -342,20 +342,43 @@ def test_every_hour_gives_every_version_with_a_known_hour(app, data, star):
 
 def test_filter_values_are_always_parameters(data, star):
     where, params = data.star_conditions(star.VERSIONS, {
-        "owner": "100%_!", "eligibility_criterion": ("A", "B"), "dimensions": ("Instances",)})
+        "owner": "100%_!", "version_kind": ("tag", "commit"), "dimensions": ("Instances",)})
 
-    assert where == ("owner ilike ? escape '!' and eligibility_criterion in (?, ?) "
-                     "and list_has_any(dimensions, [?])")
-    assert params == ["%100!%!_!!%", "A", "B", "Instances"]
+    assert where == ("owner ilike ? escape '!' and list_has_any(dimensions, [?]) "
+                     "and version_kind in (?, ?)")
+    assert params == ["%100!%!_!!%", "Instances", "tag", "commit"]
     assert data.star_conditions(star.VERSIONS, {}) == ("true", [])
 
 
-def test_runs_and_codes_can_be_filtered_by_who_made_them(data, star):
-    assert data.star_options(star.VERSIONS, "origin") == data.star_options(star.DATASETS, "origin") == ["Joan"]
-    assert data.star_conditions(star.VERSIONS, {"code_origins": ("MLEvol",)}) == (
-        "list_has_any(code_origins, [?])", ["MLEvol"])
-    assert data.star_count(star.VERSIONS, {"code_origins": ("MLEvol",)}) == 0
-    assert data.star_count(star.DATASETS, {"origin": ("Joan",)}) == data.star_count(star.DATASETS, {})
+def _interface_texts():
+    """Els textos del codi de la interfície (sense els docstrings) i de la pàgina de càrrega: `(fitxer, text)`."""
+    import ast
+    import glob
+
+    for path in glob.glob(os.path.join(UI, "**", "*.py"), recursive=True):
+        tree = ast.parse(open(path, encoding="utf-8").read())
+        docs = {id(node.body[0].value) for node in ast.walk(tree)
+                if isinstance(node, (ast.Module, ast.FunctionDef, ast.ClassDef)) and ast.get_docstring(node)}
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docs:
+                yield os.path.basename(path), node.value
+    yield "index.html", open(os.path.join(bw.REPO_ROOT, "web", "index.html"), encoding="utf-8").read()
+
+
+def test_the_interface_does_not_use_internal_names():
+    """Ni les fases, ni els criteris A i B, ni qui va fer cada execució: noms nostres, que qui la llegeix no coneix."""
+    import re
+
+    found = [(name, text) for name, text in _interface_texts()
+             if re.search(r"Phase \d|Criterion|\bJoan\b|[Ww]ith changes|[Nn]o changes", text)]
+    assert not found
+
+
+def test_the_kind_of_version_has_the_same_values_on_both_pages(star):
+    datasets, versions = star.DATASETS.attributes["eligibility_criterion"], star.VERSIONS.attributes["version_kind"]
+    assert datasets.label == versions.label == "Kind of version"
+    assert list(datasets.labels.values()) == list(versions.labels.values()) == ["Tag", "Commit session"]
+    assert "eligibility_criterion" not in star.VERSIONS.attributes
 
 
 def test_quarters_without_rows_are_shown_as_zero(data, star):
@@ -391,12 +414,13 @@ def test_explorer_shows_everything_about_the_dataset_of_the_address(app):
     _page(app, "app_pages/explorer.py")
 
     _, versions, comparisons, changes = (element.value for element in app.dataframe)
-    assert versions["differences"].tolist() == ["first_version", "C221+C421", "C222+C223+C510"]
+    assert versions["differences"].tolist() == ["First version", "C221+C421", "C222+C223+C510"]
+    assert versions["version_kind"].tolist() == ["Tag"] * 3
     assert versions["n_rows"].tolist() == [100, 120, 120]
     assert versions["commit_url"].str.startswith("https://huggingface.co/datasets/org/tags-a/commit/").all()
     assert comparisons["status_label"].tolist() == ["Compared", "Compared"]
     assert changes["code"].tolist() == ["C221", "C421", "C222", "C223", "C510"]
-    assert _metrics(app)["Changes"] == "5"
+    assert _metrics(app)["Differences"] == "5"
 
 
 def test_explorer_says_why_a_comparison_was_not_made(app):

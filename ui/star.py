@@ -83,9 +83,11 @@ class Measure:
     @property
     def title(self) -> str:
         """
-        :return: el nom amb l'agregació (p.e. `Average rows`).
+        :return: el nom amb l'agregació (p.e. `Average rows` o, d'una versió, `Average rows, first version`).
         """
-        return f"{'Total' if self.agg == 'sum' else 'Average'} {self.label[0].lower()}{self.label[1:]}"
+        version, _, name = self.label.rpartition(": ")
+        name = name if name.startswith("Git") else name[0].lower() + name[1:]
+        return f"{'Total' if self.agg == 'sum' else 'Average'} {name}{f', {version.lower()}' if version else ''}"
 
 
 @dataclass(frozen=True)
@@ -137,7 +139,16 @@ class Star:
         return next(m for m in self.measures if m.key == key)
 
 
-CRITERIA = {"A": "A: tags", "B": "B: commit sessions"}
+# Què és una versió d'un dataset: el criteri d'elegibilitat, a Datasets, i `version_kind`, a Versions, són el
+# mateix (A = tag, B = commit), i es diuen igual a tot arreu.
+CRITERIA = {"A": "Tag", "B": "Commit session"}
+VERSION_KINDS = {"tag": "Tag", "commit": "Commit session"}
+RESULTS = {"changed": "With differences", "no_changes": "No differences", "first_version": "First version",
+           "not_compared": "Not compared", "unknown": "Unknown"}
+HOW_VERSIONS = (
+    "**Tag:** the maintainer marked at least two versions with Git tags. **Commit session:** there are not enough "
+    "tags, so the commits that change tabular data are grouped when they are at most 24 hours apart, and each group "
+    "is one version (its last commit). Either way, only the 10 most recent versions of a dataset are kept.")
 ELIGIBILITY = {"Si": "Eligible", "NoElegible": "Not eligible", "Restringit": "Restricted (403)", "Unknown": "Unknown"}
 # On s'atura cada dataset a la Fase 0 (`dim_eligibility.exclusion_reason`), en l'ordre dels filtres.
 EXCLUSION = {
@@ -151,15 +162,13 @@ EXCLUSION = {
     "error": "Error",
     "unknown": "Unknown",
 }
-# Qui va fer l'execució d'on surt la fila, o la carpeta d'on surt un codi (T-64).
-ORIGINS = ("Joan", "MLEvol")
 # Els intervals k-means (`int_dataset_bands`): atribut -> (la mesura de què surt, al magatzem; com es diu;
 # la seva unitat; sobre quins datasets es calculen).
 BAND_SOURCES = {
     "downloads_band": ("d.downloads", "downloads in the last 30 days", "count", "the whole sample"),
-    "initial_size_band": ("f.initial_size_bytes", "initial data size", "size", "the eligible datasets"),
-    "initial_rows_band": ("f.initial_n_rows", "initial rows", "count", "the eligible datasets"),
-    "initial_columns_band": ("f.initial_n_columns", "initial columns", "count", "the eligible datasets"),
+    "initial_size_band": ("f.initial_size_bytes", "data size of the first version", "size", "the eligible datasets"),
+    "initial_rows_band": ("f.initial_n_rows", "rows of the first version", "count", "the eligible datasets"),
+    "initial_columns_band": ("f.initial_n_columns", "columns of the first version", "count", "the eligible datasets"),
     "n_versions_band": ("f.n_versions", "versions kept", "count", "the eligible datasets"),
     "n_tabular_commits_band": ("f.num_tabular_commits", "tabular commits", "count", "the eligible datasets"),
 }
@@ -172,14 +181,20 @@ TAXONOMY = {
     "codes": "level_3_code || ' ' || level_3",
 }
 
+FIRST = "It is the oldest of the versions kept, not always the first one of the repository."
+LAST = "It is the most recent version kept, not the second one of a pair."
+READ = "Empty when the files could not be read, for example because they are too large."
+
 LICENSE = Attribute("license", "License", kind="list", help=(
     "A dataset can declare several licenses: the values overlap, and a dataset counts in each of its "
     "licenses. Unknown: no license declared."))
-OWNER = Attribute("owner", "Author", kind="text")
+OWNER = Attribute("owner", "Owner", kind="text", help=(
+    "The user or organization that owns the dataset on Hugging Face: the part of its name before the slash."))
 BANDS = tuple(
     Attribute(key, label, order=("Few", "Medium", "Many") if key == "downloads_band" else LEVELS)
-    for key, label in (("downloads_band", "Downloads"), ("initial_size_band", "Initial size"),
-                       ("initial_rows_band", "Initial rows"), ("initial_columns_band", "Initial columns"),
+    for key, label in (("downloads_band", "Downloads"), ("initial_size_band", "First version: size"),
+                       ("initial_rows_band", "First version: rows"),
+                       ("initial_columns_band", "First version: columns"),
                        ("n_versions_band", "Number of versions"), ("n_tabular_commits_band", "Tabular commits")))
 
 
@@ -200,25 +215,21 @@ VERSIONS = Star(
         Dimension("Dataset", ":material/database:", (
             OWNER,
             Attribute("created_year", "Creation year"),
-            Attribute("eligibility_criterion", "Eligibility criterion", labels=CRITERIA),
             LICENSE,
             *BANDS,
         )),
         Dimension("Differences", ":material/difference:", (
-            Attribute("differences_status", "Result", labels={
-                "changed": "Changed", "no_changes": "No changes", "first_version": "First version",
-                "not_compared": "Not compared", "unknown": "Unknown"},
-                order=("changed", "no_changes", "first_version", "not_compared", "unknown")),
+            Attribute("differences_status", "Result", labels=RESULTS, order=tuple(RESULTS)),
             Attribute("comparison_made", "Pair-wise comparison", labels={"made": "Made", "not_made": "Not made"},
                       order=("made", "not_made"), missing="First version (nothing to compare)",
-                      help="Made: Phase 2 compared the tables of this version with the previous one. A version "
-                           "can still have changes without it: the MLEvol codes of the metadata files."),
-            Attribute("dimensions", "Dimension", kind="list", missing="None (no changes)",
+                      help="Made: the tables of this version were compared with those of the previous one. A "
+                           "version can still have differences without it: those of its metadata files."),
+            Attribute("dimensions", "Dimension", kind="list", missing="None (no differences)",
                       help="The dimensions of the v0.2 taxonomy: Related Information, Schema, Instances and "
                            "Storage."),
-            Attribute("level_1", "Level 1 category", kind="list", parent="dimensions", missing="None (no changes)"),
-            Attribute("level_2", "Level 2 category", kind="list", parent="level_1", missing="None (no changes)"),
-            Attribute("codes", "Level 3 category", kind="list", parent="level_2", missing="None (no changes)"),
+            Attribute("level_1", "Level 1 category", kind="list", parent="dimensions", missing="None (no differences)"),
+            Attribute("level_2", "Level 2 category", kind="list", parent="level_1", missing="None (no differences)"),
+            Attribute("codes", "Level 3 category", kind="list", parent="level_2", missing="None (no differences)"),
         )),
         Dimension("Commit time", ":material/calendar_month:", (
             *_time("commit"),
@@ -226,27 +237,22 @@ VERSIONS = Star(
             Attribute("commit_hour", "Hour (UTC)"),
         )),
         Dimension("Kind of version", ":material/sell:", (
-            Attribute("version_kind", "Kind of version", labels={"tag": "Tag", "commit": "Commit session"}),)),
+            Attribute("version_kind", "Kind of version", labels=VERSION_KINDS),)),
         Dimension("Position", ":material/format_list_numbered:", (
             Attribute("version_position", "Position in the history", order=("First", "Intermediate", "Last")),)),
-        Dimension("Origin", ":material/group:", (
-            Attribute("origin", "Run origin", order=ORIGINS, help="Who made the run the version comes from."),
-            Attribute("code_origins", "Code origin", kind="list", order=ORIGINS, missing="None (no changes)",
-                      help="Who made the folder each change code comes from: the runs, and the MLEvol tool for "
-                           "the metadata codes."),
-        )),
     ),
     measures=(
         Measure("n_metadata_files", "Metadata files", "sum",
                 help="Files of the version that are not part of the dataset: the card (README), metadata, "
                      "images..."),
-        Measure("n_data_files", "Data files", "sum", help="Files of the dataset at this version: the ones Phase 2 "
-                                                          "compares."),
+        Measure("n_data_files", "Data files", "sum", help="Files of the dataset at this version: the ones that are "
+                                                          "compared."),
         Measure("session_commit_count", "Session commits", "sum",
                 help="Commits of the work session that ends at this version (1 for a tag)."),
-        Measure("n_rows", "Rows", "avg", help="Rows of the dataset at this version, as Phase 2 read it (empty if "
-                                              "it was not read)."),
-        Measure("n_columns", "Columns", "avg", help="Columns of the dataset at this version, as Phase 2 read it."),
+        Measure("n_rows", "Rows", "avg", help="Rows of the dataset at this version (empty when the files could not "
+                                              "be read, for example because they are too large)."),
+        Measure("n_columns", "Columns", "avg", help="Columns of the dataset at this version (empty when the files "
+                                                    "could not be read)."),
         Measure("metadata_size_bytes", "Metadata size", "avg", "size", help="Size of the metadata files."),
         Measure("data_size_bytes", "Data size", "avg", "size", help="Size of the data files."),
         Measure("conception_days", "Conception time", "avg", "days",
@@ -264,15 +270,15 @@ DATASETS = Star(
     noun="datasets",
     rows="select * from mart_star_datasets",
     dimensions=(
-        Dimension("Author", ":material/person:", (OWNER,)),
+        Dimension("Owner", ":material/person:", (OWNER,)),
         Dimension("Creation date", ":material/calendar_month:", _time("created")),
         Dimension("Eligibility", ":material/verified:", (
             Attribute("eligibility", "Eligibility", labels=ELIGIBILITY, order=tuple(ELIGIBILITY)),
-            Attribute("eligibility_criterion", "Criterion", labels=CRITERIA, parent="eligibility",
+            Attribute("eligibility_criterion", "Kind of version", labels=CRITERIA, parent="eligibility",
                       missing="Not applicable (not eligible)"),
             Attribute("exclusion_reason", "Why not eligible", labels=EXCLUSION, order=tuple(EXCLUSION),
                       parent="eligibility", missing="Not applicable (eligible)",
-                      help="The Phase 0 filter where the dataset stopped."),
+                      help="The first condition that the dataset does not meet."),
         )),
         Dimension("License", ":material/license:", (LICENSE,)),
         Dimension("Profile", ":material/tune:", BANDS),
@@ -284,29 +290,31 @@ DATASETS = Star(
             Attribute("level_2", "Level 2 category", kind="list", parent="level_1", missing="None"),
             Attribute("codes", "Level 3 category", kind="list", parent="level_2", missing="None"),
         )),
-        Dimension("Origin", ":material/group:", (
-            Attribute("origin", "Run origin", order=ORIGINS, help="Who made the run the dataset comes from."),)),
     ),
     measures=(
-        Measure("num_tags", "Tags", "sum", help="Tags of the repository."),
+        Measure("num_tags", "Git tags", "sum",
+                help="All the Git tags of the repository, whether or not they mark a version."),
         Measure("num_branches", "Branches", "sum", help="Branches of the repository."),
         Measure("num_commits", "Commits", "sum", help="Commits on the main branch (read for the datasets with "
                                                       "tabular files)."),
         Measure("num_tabular_commits", "Tabular commits", "sum", help="Commits that change a tabular data file."),
         Measure("num_versions_found", "Versions found", "sum",
-                help="Versions Phase 0 found (tags for criterion A, commit sessions for B), before keeping the 10 "
-                     "most recent."),
+                help="Versions found in the repository, from its tags or its commit sessions, before keeping the "
+                     "10 most recent."),
         Measure("n_versions", "Versions kept", "sum",
-                help="Versions in the warehouse: the 10 most recent at most. Each one is compared with the next."),
-        Measure("initial_n_files", "Initial files", "sum", help="Data files of the first version kept."),
-        Measure("final_n_files", "Final files", "sum", help="Data files of the last version kept."),
-        Measure("initial_size_bytes", "Initial size", "avg", "size", help="Data size of the first version kept."),
-        Measure("final_size_bytes", "Final size", "avg", "size", help="Data size of the last version kept."),
-        Measure("initial_n_rows", "Initial rows", "avg", help="Rows of the first version kept, as Phase 2 read it."),
-        Measure("final_n_rows", "Final rows", "avg", help="Rows of the last version kept."),
-        Measure("initial_n_columns", "Initial columns", "avg",
-                help="Columns of the first version kept, as Phase 2 read it."),
-        Measure("final_n_columns", "Final columns", "avg", help="Columns of the last version kept."),
+                help="The versions used here: the 10 most recent at most. Each one is compared with the next."),
+        Measure("initial_n_files", "First version: files", "sum", help=f"Data files of the first version kept. {FIRST}"),
+        Measure("final_n_files", "Last version: files", "sum", help=f"Data files of the last version kept. {LAST}"),
+        Measure("initial_size_bytes", "First version: size", "avg", "size",
+                help=f"Data size of the first version kept. {FIRST}"),
+        Measure("final_size_bytes", "Last version: size", "avg", "size",
+                help=f"Data size of the last version kept. {LAST}"),
+        Measure("initial_n_rows", "First version: rows", "avg", help=f"Rows of the first version kept. {READ}"),
+        Measure("final_n_rows", "Last version: rows", "avg", help=f"Rows of the last version kept. {LAST} {READ}"),
+        Measure("initial_n_columns", "First version: columns", "avg",
+                help=f"Columns of the first version kept. {READ}"),
+        Measure("final_n_columns", "Last version: columns", "avg",
+                help=f"Columns of the last version kept. {LAST} {READ}"),
     ),
     dates={"created_at": "Dataset creation"},
     over_time=("initial_n_rows", "initial_n_columns"),
