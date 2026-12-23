@@ -3326,6 +3326,23 @@ Estat: Fet
 
 
 
+DECISIÓ T-75: el roll-up sense funcions de finestra
+Data: 23 de desembre de 2026
+Responsable: Joan
+Estat: Fet
+
+  MOTIU: a la web, després de triar *Owner* al roll-up, el gràfic i la
+  taula es quedaven aturats, i els canvis següents feien cua. La consulta
+  comptava els grups amb tres `count(*) over ()` sobre els 24.456
+  propietaris: 29,5 s a DuckDB-WASM. Amb DuckDB natiu no es notava.
+
+  DECISIÓ: els recomptes es fan en una CTE a part (`counts`), que es
+  creua amb els totals. La mateixa consulta triga 0,09 s al navegador.
+
+  TESTS: `test_the_groups_do_not_use_window_functions`
+  (`tests/test_ui.py`).
+
+
 
 ================================================================================
 BLOC 4 — DECISIONS D'ABAST

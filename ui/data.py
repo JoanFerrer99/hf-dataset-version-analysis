@@ -310,18 +310,23 @@ def star_groups(star: Star, selection: dict, key: str, by: str | None = None) ->
     attribute = star.attributes[key]
     columns = ", ".join(f"{m.agg}({m.key}) as {m.key}" for m in star.measures)
     shown = star.measure(by).key if by else "n_rows_in_group"
+    # Sense funcions de finestra: al navegador, `count(*) over ()` amb els 24.456 propietaris trigava 29 s (T-75).
     df = _query(f"""
         with grouped as (
             select *, {_grouped(attribute)} as group_value from ({star.rows}) where {where}
         ),
-        totals as (
+        totals as materialized (
             select group_value as value, count(*) as n_rows_in_group, {columns}
             from grouped
             group by group_value
+        ),
+        counts as (
+            select count(*) as "groups", count(*) filter (where {shown} = 0) as "zero",
+                   count(*) filter (where {shown} is null) as "empty"
+            from totals
         )
-        select *, count(*) over () as "groups", count(*) filter (where {shown} = 0) over () as "zero",
-               count(*) filter (where {shown} is null) over () as "empty"
-        from totals
+        select totals.*, counts.*
+        from totals cross join counts
         order by {shown} desc nulls last, value nulls last
         limit {MAX_GROUPS}
     """, params)

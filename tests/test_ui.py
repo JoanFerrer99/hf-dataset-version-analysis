@@ -292,6 +292,15 @@ def test_the_groups_are_ordered_and_cut_by_the_measure_shown(data, star, monkeyp
     assert by_tags.attrs == {"groups": len(everything), "zero": int((everything == 0).sum()), "empty": 0}
 
 
+def test_the_groups_do_not_use_window_functions(data, star, monkeypatch):
+    """Al navegador, una finestra sobre tots els propietaris aturava la pàgina mig minut (T-75)."""
+    asked = []
+    query = data._query
+    monkeypatch.setattr(data, "_query", lambda sql, params=None: asked.append(sql) or query(sql, params))
+    data.star_groups(star.DATASETS, {}, "owner", "num_tags")
+    assert asked and not any(" over (" in sql for sql in asked)
+
+
 def test_the_owners_with_most_git_tags_come_first(ui, monkeypatch):
     """Amb les dades publicades: `risaleinur` té un sol dataset, i ordenant per nombre de datasets no hi sortia."""
     monkeypatch.setenv("WAREHOUSE_PATH", os.path.join(bw.REPO_ROOT, "web", "data", "hf_star_schema.duckdb"))
