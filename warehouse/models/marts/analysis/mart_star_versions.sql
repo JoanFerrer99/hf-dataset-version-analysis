@@ -49,8 +49,6 @@ select
         when x.comparison_status in ('ok', 'identical_content') then 'made'
         when x.differences_status <> 'first_version' then 'not_made'
     end as comparison_made,
-    string_split(x.code_origins, ', ') as code_origins,
-    r.origin,
     c.dimensions,
     c.level_1,
     c.level_2,
@@ -70,5 +68,4 @@ inner join {{ ref('dim_version_kind') }} as k on k.version_kind_key = v.version_
 inner join {{ ref('dim_version_position') }} as o on o.version_position_key = v.version_position_key
 inner join {{ ref('dim_differences') }} as x on x.differences_key = v.differences_key
 inner join {{ ref('dim_time') }} as t on t.time_key = v.commit_time_key
-inner join {{ ref('dim_run') }} as r on r.run_key = v.run_key
 left join differences as c on c.differences_key = v.differences_key

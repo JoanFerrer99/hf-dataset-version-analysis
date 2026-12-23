@@ -160,6 +160,7 @@ warehouse/logs/
 *.duckdb.wal
 # El que es publica (src/export_star.py).
 !web/data/hf_star_schema.duckdb
+!web/data/app.duckdb
 
 # Tailwind de la interfície: es compila a ui/static/tailwind.css
 ui/styles/node_modules/

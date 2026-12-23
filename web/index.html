@@ -72,8 +72,6 @@
         ])
         const files = Object.fromEntries(Object.entries(paths).map(([path, url]) => [path, { url: `/${url}` }]))
         files[".streamlit/config.toml"] = files["ui/.streamlit/config.toml"]
-        files["data/warehouse/hf_changes.duckdb"] = { url: "/data/hf_star_schema.duckdb" }
-        files["web/data/sizes.json"] = { url: "/data/sizes.json" }
         // stlite pren com a arrel de l'aplicació l'adreça que hi ha en muntar-la: si no fos "/", un enllaç directe
         // a una pàgina (p.e. /versions) obriria la d'inici.
         const address = location.pathname + location.search

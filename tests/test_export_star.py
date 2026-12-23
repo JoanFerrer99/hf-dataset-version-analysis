@@ -6,6 +6,7 @@ import csv
 import io
 import json
 import os
+import re
 import zipfile
 
 import duckdb
@@ -33,9 +34,22 @@ def test_only_the_gold_layer_is_exported(exported, warehouse):
         assert [name for (name,) in new.execute("select table_name from duckdb_tables() order by 1").fetchall()] == tables
         for name in tables:
             assert new.table(name).count("*").fetchone() == old.table(name).count("*").fetchone(), name
-    assert sorted(os.listdir(folder)) == ["hf_star_schema.duckdb", "hf_star_schema_csv.zip", "sizes.json"]
+    assert sorted(os.listdir(folder)) == ["app.duckdb", "hf_star_schema.duckdb", "hf_star_schema_csv.zip",
+                                         "sizes.json"]
     sizes = json.loads((folder / "sizes.json").read_text())
     assert sizes == {name: os.path.getsize(folder / name) for name in ("hf_star_schema.duckdb", "hf_star_schema_csv.zip")}
+
+
+def test_the_app_file_has_exactly_the_tables_the_interface_reads(exported):
+    """`app.duckdb` és el que baixa el navegador (T-74): ni en falta cap, ni n'hi ha cap de sobra."""
+    folder, _ = exported
+    read = set()
+    for name in ("data.py", "star.py"):
+        with open(os.path.join(bw.REPO_ROOT, "ui", name), encoding="utf-8") as f:
+            read |= set(re.findall(r"(?:from|join) ((?:dim|fact|mart)_\w+)", f.read()))
+    with duckdb.connect(str(folder / "app.duckdb"), read_only=True) as app:
+        tables = {name for (name,) in app.execute("select table_name from duckdb_tables()").fetchall()}
+    assert tables == set(ex.APP_TABLES) == read
 
 
 def test_there_is_one_flat_csv_per_star(exported):
@@ -57,9 +71,10 @@ def test_a_missing_warehouse_is_an_error(tmp_path):
         ex.export(str(tmp_path / "missing.duckdb"), str(tmp_path / "out"))
 
 
-def test_the_interface_can_read_the_published_data(monkeypatch):
+@pytest.mark.parametrize("name", ["app.duckdb", "hf_star_schema.duckdb"])
+def test_the_interface_can_read_the_published_data(monkeypatch, name):
     """Les dades de `web/data/` i la interfície es publiquen juntes: si canvia l'esquema, s'han de tornar a exportar."""
-    monkeypatch.setenv("WAREHOUSE_PATH", os.path.join(WEB, "data", "hf_star_schema.duckdb"))
+    monkeypatch.setenv("WAREHOUSE_PATH", os.path.join(WEB, "data", name))
     monkeypatch.syspath_prepend(os.path.join(bw.REPO_ROOT, "ui"))
     import streamlit as st
 
@@ -71,11 +86,13 @@ def test_the_interface_can_read_the_published_data(monkeypatch):
     assert data.key_figures()["sampled"] == data.star_count(star.DATASETS, {})
     for s in (star.VERSIONS, star.DATASETS):
         data.star_measures(s, {})
+        data.star_quarter_stats(s, {}, next(iter(s.dates)), s.over_time[0])
         for key in s.attributes:
             data.star_groups(s, {}, key)
     found = data.search_datasets(page_size=1).rows["dataset_id"].iloc[0]
     assert data.dataset_detail(found) and len(data.dataset_versions(found)) >= 2
     data.dataset_comparisons(found), data.dataset_changes(found), data.code_counts()
+    data.dataset_evidence(found), data.band_ranges(), data.run_info()
     st.cache_resource.clear()
 
 

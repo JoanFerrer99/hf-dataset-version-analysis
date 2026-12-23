@@ -13,6 +13,7 @@ from fmt import measure as format_measure
 from fmt import num, table
 from star import BAND_SOURCES, HOW_VERSIONS, LEVEL_KEYS, LEVELS_HELP, MISSING, Attribute, Dimension, Measure, Star
 
+SKELETON = 300  # alçada (px) de l'espai que es reserva per a cada gràfic mentre es calcula
 PILLS = 6  # fins a quants valors es veuen tots; si n'hi ha més, en una llista desplegable
 
 
@@ -178,11 +179,12 @@ def over_time(star: Star, selection: dict) -> None:
     colors = palette.current()
     title = star.dates[date]
     attribute = star.attributes[star.color]
+    slot = st.skeleton(height=SKELETON)
     quarters = data.star_by_quarter(star, selection, date)
     if quarters.empty:
-        st.info(f"No {star.noun} with a known date for these filters.")
+        slot.info(f"No {star.noun} with a known date for these filters.")
         return
-    with st.container(border=True):
+    with slot.container(border=True):
         st.markdown(f"**{star.noun.capitalize()} per quarter** ({title.lower()})")
         st.altair_chart(charts.columns(quarters, star.noun.capitalize(), colors), width="stretch")
         st.caption(f"{num(quarters['n'].sum())} of {num(data.star_count(star, selection))} {star.noun} have a known "
@@ -195,8 +197,9 @@ def over_time(star: Star, selection: dict) -> None:
         if i % 2 == 0:
             grid = st.columns(2)
         m = star.measure(key)
+        slot = grid[i % 2].skeleton(height=SKELETON)
         df = data.star_quarter_stats(star, selection, date, key)
-        with grid[i % 2], st.container(border=True, height="stretch"):
+        with slot.container(border=True, height="stretch"):
             st.markdown(f"**{m.label} per quarter**")
             if df.empty:
                 st.info(f"No {star.noun} with this measure for these filters.")
@@ -233,7 +236,9 @@ def by_dimension(star: Star, selection: dict) -> None:
         chosen = st.selectbox("Measure", list(measures), key=f"measure_{star.key}", persist_state="session")
         log = st.checkbox("Logarithmic scale", key=f"log_{star.key}_groups", persist_state="session")
     attribute, m = grouped[dimension], measures[chosen]
+    slot = st.skeleton(height=SKELETON)
     df = data.star_groups(star, selection, attribute.key, m.key if m else None)
+    slot.empty()
     if df.empty:
         st.info("Nothing to show for these filters.")
         return

@@ -3303,6 +3303,29 @@ Estat: Fet
   publicades, els 22 codis, la mediana a la targeta).
 
 
+DECISIÓ T-74: un fitxer de dades només per a la pàgina publicada
+Data: 23 de desembre de 2026
+Responsable: Joan
+Estat: Fet
+
+  MOTIU: a cada visita, el navegador baixava el magatzem sencer (7,5 MB
+  amb gzip), i no el podia guardar.
+
+  DECISIÓ:
+  - `export_star.py` escriu `web/data/app.duckdb`, amb les 11 taules que
+    llegeix la interfície i blocs de 16 KB: 4,6 MB amb gzip. Per no
+    necessitar les taules de fets ni les dimensions, `ui/data.py` llegeix
+    `mart_star_versions` i `mart_star_datasets`. El magatzem sencer es
+    continua podent descarregar.
+  - `web/build.mjs` posa un hash al nom, i `vercel.json` diu al navegador
+    que el pot guardar per sempre.
+  - Un `st.skeleton` ocupa el lloc de cada gràfic mentre es calcula.
+
+  TESTS: `tests/test_export_star.py` comprova que hi ha exactament les
+  taules que fa servir `ui/`, i que totes les consultes hi funcionen. Les
+  mesures són a `docs/rendiment.md`.
+
+
 
 
 ================================================================================

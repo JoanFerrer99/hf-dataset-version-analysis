@@ -1,7 +1,7 @@
 """
 Prepara les dades que es publiquen amb la interfície: només la capa gold del
-magatzem (les dues estrelles i els marts), en un fitxer DuckDB petit i en CSV.
-La pàgina publicada (`web/`) llegeix aquest DuckDB, i tots dos es poden descarregar.
+magatzem (les dues estrelles i els marts), en un DuckDB i en CSV per descarregar, i un DuckDB
+més petit amb el que llegeix la pàgina publicada (`web/`).
 
 Ús (sense xarxa; abans, `build_warehouse.py`):
   python export_star.py
@@ -9,6 +9,7 @@ La pàgina publicada (`web/`) llegeix aquest DuckDB, i tots dos es poden descarr
 Output:
   web/data/hf_star_schema.duckdb
   web/data/hf_star_schema_csv.zip: dos CSV desnormalitzats, un per estrella (versions.csv i datasets.csv)
+  web/data/app.duckdb: només el que llegeix la interfície, perquè la pàgina carregui abans
   web/data/sizes.json: la mida en bytes de cada un, que es veu al costat dels enllaços
 """
 
@@ -30,6 +31,12 @@ WAREHOUSE = bw.WAREHOUSE
 OUT_DIR = os.path.join(bw.REPO_ROOT, "web", "data")
 NAME = "hf_star_schema"
 GOLD_PREFIXES = ("dim_", "fact_", "mart_")
+APP = "app.duckdb"
+# Les taules que llegeix la interfície (`ui/data.py`): les úniques que baixa el navegador (T-74).
+APP_TABLES = ("dim_kind_of_change", "mart_change_evidence", "mart_change_share", "mart_change_units",
+              "mart_code_frequency", "mart_dataset_profile", "mart_funnel", "mart_star_datasets",
+              "mart_star_versions", "mart_version_codes", "mart_version_detail")
+APP_BLOCK_SIZE = 16_384  # el mínim de DuckDB: amb el normal (256 KB), les taules petites ocupen massa
 ZIP_DATE = (1980, 1, 1, 0, 0, 0)  # sempre la mateixa: les mateixes dades donen el mateix fitxer
 
 # Els CSV que es publiquen: un per estrella, amb el fet i tots els atributs de les seves dimensions en una sola
@@ -123,6 +130,13 @@ def export(warehouse: str = WAREHOUSE, out_dir: str = OUT_DIR) -> list[str]:
             tables = gold_tables(connection, "source")
             for table in tables:
                 connection.execute(f"create table target.{table} as from source.{table}")
+            app = os.path.join(folder, APP)
+            connection.execute(f"attach '{app}' as app (block_size {APP_BLOCK_SIZE})")
+            for table in APP_TABLES:
+                # la clau dels datasets no la fa servir cap consulta, i és un md5 que no es comprimeix
+                columns = "* exclude (dataset_key)" if table == "mart_star_datasets" else "*"
+                connection.execute(f"create table app.{table} as select {columns} from source.{table}")
+            connection.execute("detach app")
             for name, sql in FLAT_CSV.items():
                 csv = os.path.join(folder, f"{name}.csv")
                 connection.execute(f"copy ({sql}) to '{csv}' (header)")
@@ -130,6 +144,7 @@ def export(warehouse: str = WAREHOUSE, out_dir: str = OUT_DIR) -> list[str]:
                     archive.writestr(zipfile.ZipInfo(f"{name}.csv", ZIP_DATE), f.read(), zipfile.ZIP_DEFLATED)
             connection.execute("detach target")
         os.replace(new, path)
+        os.replace(app, os.path.join(out_dir, APP))
         os.replace(os.path.join(folder, "new.zip"), os.path.join(out_dir, f"{NAME}_csv.zip"))
     write_sizes(out_dir)
     return tables

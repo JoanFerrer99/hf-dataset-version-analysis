@@ -1,7 +1,7 @@
 """
 Accés al magatzem per a la interfície. Una sola connexió DuckDB de només
 lectura, compartida entre sessions, i una funció per consulta: cap pàgina no
-escriu SQL, i només es llegeix de la capa gold (estrelles i marts). Les
+escriu SQL, i només es llegeix de la capa gold (els marts i la taxonomia; són les taules de `export_star.APP_TABLES`). Les
 consultes de les pàgines Versions i Datasets es construeixen a partir del model
 de `star.py`; els valors dels filtres hi van sempre com a paràmetres.
 
@@ -82,9 +82,8 @@ def run_info() -> dict:
         una) i `run_date` (el dia de l'última).
     """
     run = _query("""
-        select count(distinct r.run_id) as n_runs, max(r.run_id) as run_id, max(r.run_date) as run_date
-        from fact_dataset as f
-        inner join dim_run as r on r.run_key = f.run_key
+        select count(distinct run_id) as n_runs, max(run_id) as run_id, max(run_date) as run_date
+        from mart_star_datasets
     """).iloc[0]
     return {"n_runs": int(run["n_runs"]), "run_id": run["run_id"], "run_date": run["run_date"]}
 
@@ -103,7 +102,7 @@ def key_figures() -> dict:
             eligible.share_of_classified as eligible_share,
             eligible.share_low as eligible_low,
             eligible.share_high as eligible_high,
-            (select count(*) from fact_version) as versions,
+            (select count(*) from mart_star_versions) as versions,
             (select count(*) from mart_change_units) as units,
             coalesce(changed.n_compared_units, 0) as compared,
             coalesce(changed.n_units_with_change, 0) as changed,
@@ -255,9 +254,8 @@ def band_ranges() -> dict[str, dict]:
     :return: per a cada interval k-means (`BAND_SOURCES`), el mínim i el màxim de la mesura de què surt a
         cada valor (p.e. `{"downloads_band": {"Few": (0, 12), ...}}`).
     """
-    parts = [f"""select '{band}' as band, d.{band} as value, min({measure}) as low, max({measure}) as high
-                 from fact_dataset as f inner join dim_dataset as d on d.dataset_key = f.dataset_key
-                 where d.{band} is not null group by d.{band}"""
+    parts = [f"""select '{band}' as band, {band} as value, min({measure}) as low, max({measure}) as high
+                 from mart_star_datasets where {band} is not null group by {band}"""
              for band, (measure, *_) in BAND_SOURCES.items()]
     ranges = {band: {} for band in BAND_SOURCES}
     for row in _query(" union all ".join(parts)).itertuples():
@@ -431,17 +429,16 @@ def search_datasets(text: str = "", only_eligible: bool = True, sort: str = "Dif
         clauses.append("d.dataset_id ilike ? escape '!'")
         params.append(like_pattern(text.strip()))
     if only_eligible:
-        clauses.append("d.is_eligible")
+        clauses.append("d.eligibility = 'Si'")
     where = " and ".join(clauses)
     column, direction = SORTS[sort]
     if reverse:
         direction = "asc" if direction == "desc" else "desc"
-    datasets = "fact_dataset as f inner join dim_dataset as d on d.dataset_key = f.dataset_key"
-    total = int(_query(f"select count(*) as n from {datasets} where {where}", params)["n"].iloc[0])
+    total = int(_query(f"select count(*) as n from mart_star_datasets as d where {where}", params)["n"].iloc[0])
     rows = _query(f"""
         select d.dataset_id, d.eligibility, d.eligibility_criterion, d.downloads, p.n_versions, p.n_units,
                p.n_compared_units, p.n_changes, p.codes
-        from {datasets}
+        from mart_star_datasets as d
         left join mart_dataset_profile as p on p.dataset_id = d.dataset_id
         where {where}
         order by {column} {direction} nulls last, d.dataset_id
@@ -453,16 +450,14 @@ def search_datasets(text: str = "", only_eligible: bool = True, sort: str = "Dif
 def dataset_detail(dataset_id: str) -> dict | None:
     """
     :param dataset_id: el dataset.
-    :return: els seus atributs i mesures (`dim_dataset`, `fact_dataset` i `mart_dataset_profile`), o
+    :return: els seus atributs i mesures (`mart_star_datasets` i `mart_dataset_profile`), o
         `None` si no és a la mostra.
     """
     df = _query("""
-        select d.* exclude (dataset_key), r.run_id, r.run_date, f.initial_size_bytes, f.final_size_bytes,
-               f.initial_n_files, f.final_n_files, f.initial_n_rows, f.initial_n_columns, p.n_versions, p.n_units,
+        select d.* exclude (license, dimensions, level_1, level_2, codes, n_versions),
+               nullif(array_to_string(d.license, ','), 'Unknown') as license, p.n_versions, p.n_units,
                p.n_compared_units, p.n_units_with_change, p.n_changes, p.codes
-        from dim_dataset as d
-        inner join fact_dataset as f on f.dataset_key = d.dataset_key
-        inner join dim_run as r on r.run_key = f.run_key
+        from mart_star_datasets as d
         left join mart_dataset_profile as p on p.dataset_id = d.dataset_id
         where d.dataset_id = ?
     """, [dataset_id])
@@ -472,18 +467,15 @@ def dataset_detail(dataset_id: str) -> dict | None:
 def dataset_versions(dataset_id: str) -> pd.DataFrame:
     """
     :param dataset_id: el dataset.
-    :return: les seves versions (`fact_version`), amb l'enllaç al commit.
+    :return: les seves versions (`mart_star_versions`), amb l'enllaç al commit.
     """
     return _query(f"""
-        select i.version_label, k.version_kind, o.version_position, i.commit_date, x.differences, v.lifespan_days,
+        select i.version_label, v.version_kind, v.version_position, i.commit_date, v.differences, v.lifespan_days,
                v.conception_days, v.n_rows, v.n_columns, v.data_size_bytes, v.metadata_size_bytes, v.n_data_files,
                v.n_metadata_files, v.session_commit_count,
                '{HF}' || i.dataset_id || '/commit/' || i.commit_sha as commit_url
-        from fact_version as v
+        from mart_star_versions as v
         inner join mart_version_detail as i on i.version_key = v.version_key
-        inner join dim_version_kind as k on k.version_kind_key = v.version_kind_key
-        inner join dim_version_position as o on o.version_position_key = v.version_position_key
-        inner join dim_differences as x on x.differences_key = v.differences_key
         where i.dataset_id = ?
         order by i.version_order
     """, [dataset_id])

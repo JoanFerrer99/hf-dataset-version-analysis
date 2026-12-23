@@ -164,7 +164,7 @@ python src/figures/make_all.py                           # figures de la memòri
 ```
 
 **Publicació.** Vercel executa `node web/build.mjs` i serveix `dist/`: la
-interfície corre al navegador amb stlite, sobre `web/data/hf_star_schema.duckdb`.
+interfície corre al navegador amb stlite, sobre `web/data/app.duckdb`.
 Per publicar dades noves: `export_star.py`, commit de `web/data/` i pull
 request; Vercel publica `main`.
 

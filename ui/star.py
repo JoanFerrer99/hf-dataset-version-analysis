@@ -162,15 +162,15 @@ EXCLUSION = {
     "error": "Error",
     "unknown": "Unknown",
 }
-# Els intervals k-means (`int_dataset_bands`): atribut -> (la mesura de què surt, al magatzem; com es diu;
+# Els intervals k-means (`int_dataset_bands`): atribut -> (la columna de `mart_star_datasets` de què surt; com es diu;
 # la seva unitat; sobre quins datasets es calculen).
 BAND_SOURCES = {
-    "downloads_band": ("d.downloads", "downloads in the last 30 days", "count", "the whole sample"),
-    "initial_size_band": ("f.initial_size_bytes", "data size of the first version", "size", "the eligible datasets"),
-    "initial_rows_band": ("f.initial_n_rows", "rows of the first version", "count", "the eligible datasets"),
-    "initial_columns_band": ("f.initial_n_columns", "columns of the first version", "count", "the eligible datasets"),
-    "n_versions_band": ("f.n_versions", "versions kept", "count", "the eligible datasets"),
-    "n_tabular_commits_band": ("f.num_tabular_commits", "tabular commits", "count", "the eligible datasets"),
+    "downloads_band": ("downloads", "downloads in the last 30 days", "count", "the whole sample"),
+    "initial_size_band": ("initial_size_bytes", "data size of the first version", "size", "the eligible datasets"),
+    "initial_rows_band": ("initial_n_rows", "rows of the first version", "count", "the eligible datasets"),
+    "initial_columns_band": ("initial_n_columns", "columns of the first version", "count", "the eligible datasets"),
+    "n_versions_band": ("n_versions", "versions kept", "count", "the eligible datasets"),
+    "n_tabular_commits_band": ("num_tabular_commits", "tabular commits", "count", "the eligible datasets"),
 }
 # Els nivells de la taxonomia (atribut -> expressió a `dim_kind_of_change`): un nivell només ofereix els
 # valors que són a sota dels triats al de sobre (T-63).

@@ -4,5 +4,11 @@
   "installCommand": "",
   "buildCommand": "node web/build.mjs",
   "outputDirectory": "dist",
-  "rewrites": [{ "source": "/(datasets|versions|explorer)", "destination": "/index.html" }]
+  "rewrites": [{ "source": "/(datasets|versions|explorer)", "destination": "/index.html" }],
+  "headers": [
+    {
+      "source": "/data/app.(.*).duckdb",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+    }
+  ]
 }

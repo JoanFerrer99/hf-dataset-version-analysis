@@ -1116,13 +1116,17 @@ WAREHOUSE_PATH=web/data/hf_star_schema.duckdb streamlit run ui/app.py
 ```
 
 **Publicació.** `src/export_star.py` copia les taules gold (`dim_*`,
-`fact_*`, `mart_*`) a `web/data/hf_star_schema.duckdb` (20 MB, a git) i a
+`fact_*`, `mart_*`) a `web/data/hf_star_schema.duckdb` (24 MB, a git) i a
 `hf_star_schema_csv.zip`, amb dos CSV desnormalitzats, un per estrella:
 `versions.csv` i `datasets.csv`, amb el fet i tots els atributs de les seves
-dimensions, sense claus subrogades. Vercel executa
-`node web/build.mjs`, que copia `web/` i els fitxers de `ui/` a `dist/`.
+dimensions, sense claus subrogades. També escriu `app.duckdb` (12 MB; 4,6 amb
+gzip), que només té les taules que llegeix la interfície (`APP_TABLES`, T-74), i
+`sizes.json`, la mida dels fitxers per descarregar. Vercel executa
+`node web/build.mjs`, que copia `web/` i els fitxers de `ui/` a `dist/`, i posa
+un hash al nom d'`app.duckdb`: el navegador el pot guardar per sempre
+(`vercel.json`), i si les dades canvien, canvia l'adreça.
 `web/index.html` hi carrega stlite (Streamlit sobre Pyodide), que executa
-`ui/app.py` al navegador amb aquest DuckDB: no hi ha cap servidor. Les
+`ui/app.py` al navegador amb `app.duckdb`: no hi ha cap servidor. Les
 adreces de les pàgines (`/datasets`, `/versions`, `/explorer`) tornen
 `index.html` (`vercel.json`). La primera càrrega triga entre 15 i 30 s.
 Vercel publica la branca `main`, i cada branca amb push té la seva pàgina de
