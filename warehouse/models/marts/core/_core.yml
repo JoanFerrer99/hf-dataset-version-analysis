@@ -76,6 +76,8 @@ models:
           Interval de la mida de dades de la primera versió (`Low`, `Medium`,
           `High`), sobre els elegibles. També `initial_rows_bin`,
           `initial_columns_bin`, `n_versions_bin` i `n_tabular_commits_bin`.
+          `final_size_bin`, `final_rows_bin` i `final_columns_bin` són els de l'última
+          versió, amb els clústers de la primera (T-78).
         data_tests:
           - accepted_values:
               arguments:
@@ -96,6 +98,11 @@ models:
               arguments:
                 values: ["Few", "Medium", "Many"]
       - name: initial_size_bin
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Low", "Medium", "High"]
+      - name: final_size_bin
         data_tests:
           - accepted_values:
               arguments:

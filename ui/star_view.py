@@ -71,10 +71,12 @@ def help_of(attribute: Attribute) -> str | None:
     if attribute.key not in BIN_SOURCES:
         return attribute.help or None
     _, name, _, population = BIN_SOURCES[attribute.key]
+    shown = "Each group shows the smallest and the largest value in it. Unknown: no value."
+    if "last version" in name:
+        return (f"Groups of the {name}, with the limits of the groups of the first version. Pick Low there and "
+                f"Medium or High here to find the datasets that have grown. {shown}")
     return (f"Groups of the {name}, made with k-means: 3 clusters on log(1 + value), over {population}, named "
-            "by the order of their centres. Each group shows the smallest and the largest value in it. Unknown: "
-            "no value."
-            + (" They describe where each dataset starts, not its last version." if "first version" in name else ""))
+            f"by the order of their centres. {shown}")
 
 
 def _dimension_filter(star: Star, dimension: Dimension, selection: dict) -> None:

@@ -167,8 +167,11 @@ EXCLUSION = {
 BIN_SOURCES = {
     "downloads_bin": ("downloads", "downloads in the last 30 days", "count", "the whole sample"),
     "initial_size_bin": ("initial_size_bytes", "data size of the first version", "size", "the eligible datasets"),
+    "final_size_bin": ("final_size_bytes", "data size of the last version", "size", "the eligible datasets"),
     "initial_rows_bin": ("initial_n_rows", "rows of the first version", "count", "the eligible datasets"),
+    "final_rows_bin": ("final_n_rows", "rows of the last version", "count", "the eligible datasets"),
     "initial_columns_bin": ("initial_n_columns", "columns of the first version", "count", "the eligible datasets"),
+    "final_columns_bin": ("final_n_columns", "columns of the last version", "count", "the eligible datasets"),
     "n_versions_bin": ("n_versions", "versions kept", "count", "the eligible datasets"),
     "n_tabular_commits_bin": ("num_tabular_commits", "tabular commits", "count", "the eligible datasets"),
 }
@@ -200,9 +203,11 @@ OWNER = Attribute("owner", "Owner", kind="text", help=(
     "The user or organization that owns the dataset on Hugging Face: the part of its name before the slash."))
 BINS = tuple(
     Attribute(key, label, order=("Few", "Medium", "Many") if key == "downloads_bin" else LEVELS)
-    for key, label in (("downloads_bin", "Downloads"), ("initial_size_bin", "First version: size"),
-                       ("initial_rows_bin", "First version: rows"),
+    for key, label in (("downloads_bin", "Downloads"),
+                       ("initial_size_bin", "First version: size"), ("final_size_bin", "Last version: size"),
+                       ("initial_rows_bin", "First version: rows"), ("final_rows_bin", "Last version: rows"),
                        ("initial_columns_bin", "First version: columns"),
+                       ("final_columns_bin", "Last version: columns"),
                        ("n_versions_bin", "Number of versions"), ("n_tabular_commits_bin", "Tabular commits")))
 
 

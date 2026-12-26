@@ -31,7 +31,7 @@ def file_sizes() -> dict[str, int]:
 def labels(sizes: dict[str, int]) -> dict[str, str]:
     """
     :param sizes: `file_sizes()`.
-    :return: el text de cada botó (clau de `FILES`): el zip hi diu el que ocupa un cop extret (T-78).
+    :return: el text de cada botó (clau de `FILES`): el zip hi diu el que ocupa un cop extret.
     """
     texts = dict.fromkeys(FILES, "")
     if DUCKDB in sizes:

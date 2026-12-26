@@ -25,8 +25,11 @@ with members as (
         measures.tabular_file_share,
         bins.downloads_bin,
         bins.initial_size_bin,
+        bins.final_size_bin,
         bins.initial_rows_bin,
+        bins.final_rows_bin,
         bins.initial_columns_bin,
+        bins.final_columns_bin,
         bins.n_versions_bin,
         bins.n_tabular_commits_bin
     from {{ ref('int_dataset_measures') }} as measures
@@ -39,6 +42,9 @@ with members as (
         'Unknown',
         null,
         false,
+        null,
+        null,
+        null,
         null,
         null,
         null,
@@ -79,8 +85,11 @@ select
     tabular_file_share,
     downloads_bin,
     initial_size_bin,
+    final_size_bin,
     initial_rows_bin,
+    final_rows_bin,
     initial_columns_bin,
+    final_columns_bin,
     n_versions_bin,
     n_tabular_commits_bin
 from members

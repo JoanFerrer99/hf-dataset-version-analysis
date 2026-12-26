@@ -10,8 +10,10 @@ valors diferents, hi ha menys clústers (`Low/High`, o `Medium` si n'hi ha
 un). Els valors buits no tenen interval.
 
 - Descàrregues: sobre tota la mostra.
-- La resta (mida inicial, files i columnes inicials, versions i commits
+- La resta (mida, files i columnes de la primera versió, versions i commits
   tabulars): sobre els elegibles, els únics que tenen versions.
+- Mida, files i columnes de l'última versió: els clústers de la primera, perquè
+  passar de `Low` a `Medium` vulgui dir que el dataset ha crescut (T-78).
 """
 
 import numpy as np
@@ -29,18 +31,26 @@ BINS = {
     "n_versions": ("n_versions_bin", LEVELS, True),
     "num_tabular_commits": ("n_tabular_commits_bin", LEVELS, True),
 }
+# mesura de l'última versió -> (columna de l'interval, mesura de la primera, que en dona els clústers)
+LAST_BINS = {
+    "final_size_bytes": ("final_size_bin", "initial_size_bytes"),
+    "final_n_rows": ("final_rows_bin", "initial_n_rows"),
+    "final_n_columns": ("final_columns_bin", "initial_n_columns"),
+}
 
 
-def kmeans_bins(values: pd.Series, labels: tuple[str, str, str]) -> pd.Series:
+def kmeans_bins(values: pd.Series, labels: tuple[str, str, str], assign: pd.Series | None = None) -> pd.Series:
     """
     Discretitza una mesura amb k-means.
 
-    :param values: la mesura (pot tenir buits).
+    :param values: la mesura d'on surten els clústers (pot tenir buits).
     :param labels: les etiquetes dels 3 clústers, de menys a més.
+    :param assign: els valors que s'etiqueten amb aquests clústers; per defecte, els mateixos.
     :return: l'etiqueta de cada valor, o `None` si és buit.
     """
     from sklearn.cluster import KMeans
 
+    target = (values if assign is None else assign).dropna().astype(float)
     out = pd.Series([None] * len(values), index=values.index, dtype=object)
     # Ordenats: el resultat de k-means depèn de l'ordre de les files, i DuckDB no en garanteix cap (T-71).
     present = values.dropna().astype(float).sort_values()
@@ -48,13 +58,17 @@ def kmeans_bins(values: pd.Series, labels: tuple[str, str, str]) -> pd.Series:
     if k == 0:
         return out
     if k == 1:
-        out[present.index] = labels[1]
+        out[target.index] = labels[1]
         return out
-    x = np.log1p(present.clip(lower=0)).to_numpy().reshape(-1, 1)
-    model = KMeans(n_clusters=k, n_init=10, random_state=0).fit(x)
+
+    def scale(measure: pd.Series) -> np.ndarray:
+        return np.log1p(measure.clip(lower=0)).to_numpy().reshape(-1, 1)
+
+    model = KMeans(n_clusters=k, n_init=10, random_state=0).fit(scale(present))
     rank = np.argsort(np.argsort(model.cluster_centers_.ravel()))
     names = labels if k == 3 else (labels[0], labels[2])
-    out[present.index] = [names[rank[c]] for c in model.labels_]
+    if len(target):
+        out[target.index] = [names[rank[c]] for c in model.predict(scale(target))]
     return out
 
 
@@ -66,4 +80,7 @@ def model(dbt, session):
     for column, (name, labels, only_eligible) in BINS.items():
         values = measures[column].where(eligible) if only_eligible else measures[column]
         bins[name] = kmeans_bins(values, labels).astype("string")  # text també si tot és buit
+    for column, (name, first) in LAST_BINS.items():
+        bins[name] = kmeans_bins(measures[first].where(eligible), LEVELS,
+                                 assign=measures[column].where(eligible)).astype("string")
     return bins

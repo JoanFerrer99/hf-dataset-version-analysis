@@ -30,6 +30,16 @@ def test_fewer_distinct_values_give_fewer_clusters():
     assert bins.kmeans_bins(pd.Series([None, None], dtype=float), bins.LEVELS).isna().all()
 
 
+def test_the_last_version_uses_the_clusters_of_the_first():
+    first = pd.Series([1, 2, 3, 1000, 1200, 1100, 10**6, 2 * 10**6])
+    last = pd.Series([1, 1100, 3 * 10**6, 1000, None, 2, 10**6, 10**9])
+    out = bins.kmeans_bins(first, bins.LEVELS, assign=last)
+    assert out.isna().tolist() == [False] * 4 + [True] + [False] * 3
+    assert out.dropna().tolist() == ["Low", "Medium", "High", "Medium", "Low", "High", "High"]
+    # sense cap valor a la primera no hi ha clústers
+    assert bins.kmeans_bins(pd.Series([None] * 8, dtype=float), bins.LEVELS, assign=last).isna().all()
+
+
 def test_the_bands_do_not_depend_on_the_order_of_the_rows():
     # molts valors petits i una cua llarga, com les descàrregues: diversos òptims gairebé iguals (T-71)
     values = pd.Series(np.floor(np.random.default_rng(0).lognormal(2.5, 2, 5000)))

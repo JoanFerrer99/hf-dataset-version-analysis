@@ -11,8 +11,9 @@ select
     {{ dimension_key(['measures.eligibility', 'measures.eligibility_criterion', 'measures.exclusion_reason']) }}
         as eligibility_key,
     {{ dimension_key(['measures.license']) }} as license_key,
-    {{ dimension_key(['bins.downloads_bin', 'bins.initial_size_bin', 'bins.initial_rows_bin',
-                      'bins.initial_columns_bin', 'bins.n_versions_bin', 'bins.n_tabular_commits_bin']) }}
+    {{ dimension_key(['bins.downloads_bin', 'bins.initial_size_bin', 'bins.final_size_bin',
+                      'bins.initial_rows_bin', 'bins.final_rows_bin', 'bins.initial_columns_bin',
+                      'bins.final_columns_bin', 'bins.n_versions_bin', 'bins.n_tabular_commits_bin']) }}
         as dataset_profile_key,
     {{ dimension_key(['measures.run_id']) }} as run_key,
     measures.num_tags,

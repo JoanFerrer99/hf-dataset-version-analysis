@@ -1,5 +1,6 @@
 -- Els intervals k-means són ordenats: tots els valors d'un interval són més
--- petits o iguals que els de l'interval següent. Retorna les mesures on dos
+-- petits o iguals que els de l'interval següent. La primera i l'última versió
+-- comparteixen els límits (T-78): s'hi miren juntes. Retorna les mesures on dos
 -- intervals es trepitgen.
 
 with binned as (
@@ -7,11 +8,31 @@ with binned as (
     from {{ ref('int_dataset_measures') }} as measures
     inner join {{ ref('int_dataset_bins') }} as bins on bins.dataset_id = measures.dataset_id
     union all
-    select 'initial_size', measures.initial_size_bytes, bins.initial_size_bin
+    select 'size', measures.initial_size_bytes, bins.initial_size_bin
     from {{ ref('int_dataset_measures') }} as measures
     inner join {{ ref('int_dataset_bins') }} as bins on bins.dataset_id = measures.dataset_id
     union all
     select 'n_versions', measures.n_versions, bins.n_versions_bin
+    from {{ ref('int_dataset_measures') }} as measures
+    inner join {{ ref('int_dataset_bins') }} as bins on bins.dataset_id = measures.dataset_id
+    union all
+    select 'size', measures.final_size_bytes, bins.final_size_bin
+    from {{ ref('int_dataset_measures') }} as measures
+    inner join {{ ref('int_dataset_bins') }} as bins on bins.dataset_id = measures.dataset_id
+    union all
+    select 'rows', measures.initial_n_rows, bins.initial_rows_bin
+    from {{ ref('int_dataset_measures') }} as measures
+    inner join {{ ref('int_dataset_bins') }} as bins on bins.dataset_id = measures.dataset_id
+    union all
+    select 'rows', measures.final_n_rows, bins.final_rows_bin
+    from {{ ref('int_dataset_measures') }} as measures
+    inner join {{ ref('int_dataset_bins') }} as bins on bins.dataset_id = measures.dataset_id
+    union all
+    select 'columns', measures.initial_n_columns, bins.initial_columns_bin
+    from {{ ref('int_dataset_measures') }} as measures
+    inner join {{ ref('int_dataset_bins') }} as bins on bins.dataset_id = measures.dataset_id
+    union all
+    select 'columns', measures.final_n_columns, bins.final_columns_bin
     from {{ ref('int_dataset_measures') }} as measures
     inner join {{ ref('int_dataset_bins') }} as bins on bins.dataset_id = measures.dataset_id
 ),
