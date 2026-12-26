@@ -20,9 +20,9 @@ amb una interfície web.
 ## Estat actual (21 de desembre de 2026)
 
 17 execucions amb el mateix criteri d'elegibilitat:
-- 13 del Joan, de 2.000 datasets aleatoris cadascuna (`data/run_1` a
+- 13 de 2.000 datasets aleatoris cadascuna (`data/run_1` a
   `data/run_13`);
-- 4 del grup MLEvol, de 5.000 cadascuna, fetes amb el mateix codi
+- 4 que incorporen els codis de metadades, de 5.000 cadascuna, fetes amb el mateix codi
   (`data/run_931` a `data/run_934`).
 
 Els datasets que surten a més d'una execució es compten un cop.
@@ -57,10 +57,11 @@ git clone https://github.com/JoanFerrer99/hf-dataset-version-analysis.git
 cd hf-dataset-version-analysis
 python3 -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
-WAREHOUSE_PATH=web/data/hf_star_schema.duckdb streamlit run ui/app.py   # http://localhost:8501
+WAREHOUSE_PATH=web/data/hf_star_schema.duckdb streamlit run ui/app.py   # s'obre sola al navegador
 ```
 
-O amb Docker: `docker compose up ui` (http://localhost:8501).
+O amb Docker: `docker compose up ui`. La interfície queda al port 8501 de
+l'ordinador on s'executa.
 
 La interfície, en anglès, té quatre pàgines:
 - **Home**: xifres clau i descàrregues;

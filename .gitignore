@@ -59,6 +59,8 @@ instance/
 
 docs/_build/
 
+docs/guia_presentacio.md
+
 # PyBuilder
 .pybuilder/
 target/
