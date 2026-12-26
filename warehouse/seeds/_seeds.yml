@@ -3,7 +3,7 @@ version: 2
 seeds:
   - name: taxonomy
     description: >
-      Els codis de la taxonomia v0.1 (desembre de 2026, docs/taxonomy.md, T-63): els 15 tabulars,
+      Els codis de la taxonomia v0.2 (desembre de 2026, docs/taxonomy.md, T-69): els 15 tabulars,
       que detecta el motor, i els 7 de metadades i emmagatzematge (C000, C100, C6xx, C7xx; T-48), que
       venen de l'eina de MLEvol. És l'única llista de codis del magatzem: per afegir-ne un, n'hi ha
       prou amb una fila. Cada codi és a una dimensió i a una categoria de nivell 1, 2 i 3; quan la
@@ -47,7 +47,7 @@ seeds:
         data_tests:
           - not_null
       - name: level_1
-        description: El nom de la categoria de nivell 1 (p.e. Column set).
+        description: El nom de la categoria de nivell 1 (p.e. Columns Set).
       - name: level_2_code
         description: Categoria de nivell 2 (p.e. C220); a les branques curtes, el mateix codi.
         data_tests:

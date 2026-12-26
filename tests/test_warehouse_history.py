@@ -118,6 +118,34 @@ def test_a_classified_row_beats_a_newer_error(history):
     assert _dataset_runs(warehouse)["org/one-session"] == "run_2"
 
 
+def test_a_repeated_dataset_that_does_not_coincide_is_recorded(history, caplog):
+    """`run_3` té dues versions d'org/tags-a, i `run_2`, tres; la comparació que tenen totes dues és igual."""
+    _, warehouse = history
+    rows = _query(warehouse, "select dataset_id, run_id, other_run_id, is_comparable, n_shared_comparisons, "
+                             "differences from int_repeated_datasets order by dataset_id")
+    assert rows == [("org/one-session", "run_2", "run_3", False, 0, None),
+                    ("org/tags-a", "run_3", "run_2", True, 1, "versions")]
+    with caplog.at_level("INFO"):
+        bw._log_repeated(warehouse)
+    assert "2 datasets són a més d'una execució; 1 es poden comparar, i 1 no coincideixen" in caplog.text
+    assert [r.levelname for r in caplog.records if "org/tags-a" in r.message] == ["WARNING"]
+
+
+def test_a_different_code_for_the_same_commits_is_recorded(tmp_path):
+    """La mateixa execució dues vegades: coincideix, fins que un codi canvia."""
+    data = tmp_path / "data"
+    shutil.copytree(FIXTURE, data / "run_1")
+    shutil.copytree(FIXTURE, data / "run_2")
+    codes = pd.read_csv(data / "run_2" / "change_classification.csv", dtype=str, keep_default_na=False)
+    assert codes.loc[0, "code"] == "C221"
+    codes.loc[0, "code"] = "C222"
+    codes.to_csv(data / "run_2" / "change_classification.csv", index=False)
+    warehouse = str(tmp_path / "hf_changes.duckdb")
+    bw.rebuild(str(data), warehouse)
+    assert _query(warehouse, "select dataset_id, differences, n_different_comparisons from int_repeated_datasets "
+                             "where differences is not null") == [(codes.loc[0, "dataset_id"], "comparisons", 1)]
+
+
 def test_versions_and_comparisons_follow_the_chosen_run(history):
     _, warehouse = history
     versions = dict(_query(warehouse, "select dataset_id, count(*) from fact_version "

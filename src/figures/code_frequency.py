@@ -15,7 +15,7 @@ NAME = "fig_code_frequency"
 def draw(con) -> plt.Figure:
     """
     Una barra horitzontal per codi (canvis, un per comparació), en l'ordre de la
-    taxonomia i del color de la seva dimensió (taxonomia v0.1). Els codis de metadades i
+    taxonomia i del color de la seva dimensió (taxonomia v0.2). Els codis de metadades i
     emmagatzematge, que no detecta el motor, només hi surten si en tenen algun.
 
     :param con: connexió al magatzem.

@@ -6,7 +6,7 @@ publicades a Hugging Face (D1–D7) respecte a l'original de la UCI (D0). Aquest
 script fa el mateix amb el motor i compara el resultat amb la taula, codi
 per codi: encerts, falsos positius i falsos negatius.
 
-Decisions que hi ha al codi (explicades a `docs/validacio_census_income.md`):
+Decisions que hi ha al codi (explicades a `docs/architecture.md`, secció 14.2):
   - D0 és `adult.data` de la UCI, com al paper.
   - Cada versió es llegeix a una revisió fixada del repositori.
   - D6 té tres fitxers que són un sol dataset partit: es concatenen.
@@ -42,7 +42,7 @@ UCI_ADULT_BASE_URL = "https://archive.ics.uci.edu/ml/machine-learning-databases/
 
 # D0 = `adult.data` (32.561 files), el fitxer de la UCI amb què compara el paper:
 # la Taula 1 marca C421 o C422 segons si la versió té més o menys files que aquest
-# (vegeu `docs/validacio_census_income.md`). La UCI també publica `adult.test`
+# (`docs/architecture.md`, secció 14.2). La UCI també publica `adult.test`
 # (16.281 files), que D3, D4, D6 i D7 barregen amb `adult.data`.
 D0_FILES: tuple[str, ...] = ("adult.data",)
 D0_STRIP_LABEL_DOT = True
@@ -53,8 +53,7 @@ CENSUS_INCOME_COLUMN_NAMES = [
     "capital-gain", "capital-loss", "hours-per-week", "native-country", "income",
 ]
 
-# Fitxer i revisió de cada versió (la més recent abans del paper; vegeu
-# `docs/validacio_census_income.md`, secció 2).
+# Fitxer i revisió de cada versió (la més recent abans del paper).
 CENSUS_INCOME_SOURCES = {
     "D1": {"repo_id": "scikit-learn/adult-census-income", "filename": "adult.csv",
            "revision": "2a7ff8e6a6cd74fa596ed6622937081c52255fcb"},

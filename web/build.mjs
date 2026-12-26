@@ -1,6 +1,7 @@
 // Prepara el lloc web estàtic a dist/ (el que publica Vercel): la pàgina i les dades de web/, i el codi de la
 // interfície (ui/), que la pàgina executa al navegador amb stlite. Sense dependències: node web/build.mjs
-import { cpSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs"
+import { createHash } from "node:crypto"
+import { cpSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join, relative } from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -21,5 +22,12 @@ for (const entry of readdirSync(join(root, "ui"), { recursive: true, withFileTyp
   files[path] = path.replaceAll("/.", "/")
   cpSync(join(root, path), join(dist, files[path]))
 }
+// Les dades que llegeix la interfície, amb un hash al nom: el navegador les pot guardar per sempre (vercel.json), i si
+// canvien, canvia l'adreça.
+const app = join(dist, "data", "app.duckdb")
+const hash = createHash("sha256").update(readFileSync(app)).digest("hex").slice(0, 12)
+files["data/warehouse/hf_changes.duckdb"] = `data/app.${hash}.duckdb`
+renameSync(app, join(dist, files["data/warehouse/hf_changes.duckdb"]))
+files["web/data/sizes.json"] = "data/sizes.json"
 writeFileSync(join(dist, "files.json"), JSON.stringify(files, null, 2))
 console.log(`dist/: ${Object.keys(files).length} files of the app`)

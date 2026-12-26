@@ -15,8 +15,11 @@ BAR = 18  # gruix de les barres (px)
 # Vega escriu totes les marques d'un eix amb el prefix de la més gran (el zero, "0k"): es formaten una per una.
 SHORT_LABELS = "replace(format(datum.value, '~s'), 'G', 'B')"
 SIZE_LABELS = "datum.value ? format(datum.value, '~s') + 'B' : '0'"
-# L'eix del temps diu sempre l'any (p.e. "Apr 2025"), no només el mes.
-DATE_AXIS = alt.Axis(format="%b %Y", labelOverlap="greedy")
+# L'eix del temps diu sempre l'any: el dia de cada versió ("14 Sep 2024") o el trimestre ("2025 Q1"), com el text
+# dels gràfics.
+DATE_AXIS = alt.Axis(format="%d %b %Y", labelOverlap="greedy")
+QUARTER_AXIS = alt.Axis(tickCount={"interval": "month", "step": 3}, labelOverlap="greedy",
+                        labelExpr="year(datum.value) + ' Q' + quarter(datum.value)")
 
 
 def _axes(chart: alt.Chart, palette: dict) -> alt.Chart:
@@ -73,15 +76,15 @@ def code_bars(df: pd.DataFrame, palette: dict) -> alt.Chart:
     """
     Una barra horitzontal per codi, del color de la seva dimensió de la taxonomia.
 
-    :param df: `data.top_codes` (label, dimension, n_units).
+    :param df: `data.code_counts` (label, dimension, n_units).
     """
     domain, colors = palettes.dimension_scale(palette)
     present = [(d, c) for d, c in zip(domain, colors) if d in set(df["dimension"])]
     base = alt.Chart(df).encode(
         y=alt.Y("label:N", sort=list(df["label"]), title=None, axis=alt.Axis(labelLimit=300)),
-        x=alt.X("n_units:Q", title="Pair-wise comparisons with the change",
+        x=alt.X("n_units:Q", title="Pair-wise comparisons with the difference",
                 axis=alt.Axis(labels=False, ticks=False, grid=False)),
-        tooltip=[alt.Tooltip("label:N", title="Change"), alt.Tooltip("dimension:N", title="Dimension"),
+        tooltip=[alt.Tooltip("label:N", title="Difference"), alt.Tooltip("dimension:N", title="Dimension"),
                  alt.Tooltip("n_units:Q", title="Pair-wise comparisons", format=",d")],
     )
     marks = base.mark_bar(size=BAR, cornerRadiusEnd=4).encode(color=alt.Color(
@@ -105,37 +108,6 @@ def columns(df: pd.DataFrame, title: str, palette: dict) -> alt.Chart:
     ).properties(height=200), palette)
 
 
-def points(df: pd.DataFrame, date_title: str, value_title: str, color_title: str, colors: list[str], palette: dict,
-           unit: str = "count", joined: bool = False, log: bool = False) -> alt.Chart:
-    """
-    Un punt per fet al llarg del temps.
-
-    :param df: `dataset_id`, `date`, `value`, `text` (el valor, formatat) i `color` (el text de la llegenda).
-    :param colors: els valors possibles de `color`, en ordre: cada un té sempre el mateix color i forma.
-    :param unit: unitat dels valors (`star.Measure.unit`).
-    :param joined: uneix els punts d'un mateix dataset.
-    :param log: escala logarítmica (amb el zero, per als valors molt diferents).
-    """
-    present = [c for c in colors if c in set(df["color"])]
-    shapes = ["circle", "square", "triangle-up"]
-    base = alt.Chart(df).encode(
-        x=alt.X("date:T", title=date_title, scale=alt.Scale(padding=14), axis=DATE_AXIS),
-        y=_value_axis(df["value"], value_title, unit, log, ticks=5),
-    )
-    marks = base.mark_point(filled=True, size=70, opacity=0.9, stroke=palette["surface"], strokeWidth=1).encode(
-        color=alt.Color("color:N", title=color_title,
-                        scale=alt.Scale(domain=present, range=[palette["series"][colors.index(p)] for p in present])),
-        shape=alt.Shape("color:N", title=color_title,
-                        scale=alt.Scale(domain=present, range=[shapes[colors.index(p)] for p in present])),
-        tooltip=[alt.Tooltip("dataset_id:N", title="Dataset"), alt.Tooltip("date:T", title=date_title),
-                 alt.Tooltip("text:N", title=value_title), alt.Tooltip("color:N", title=color_title)],
-    )
-    if joined:
-        lines = base.mark_line(strokeWidth=1, color=palette["deemphasis"]).encode(detail="dataset_id:N")
-        marks = lines + marks
-    return _axes(marks.properties(height=280), palette)
-
-
 def history(df: pd.DataFrame, value_title: str, unit: str, palette: dict) -> alt.Chart:
     """
     Una mesura al llarg de les versions d'un dataset: una línia amb un punt per versió.
@@ -152,3 +124,43 @@ def history(df: pd.DataFrame, value_title: str, unit: str, palette: dict) -> alt
     return _axes((base.mark_line(strokeWidth=2, color=palette["series"][0])
                   + base.mark_point(filled=True, size=70, color=palette["series"][0], stroke=palette["surface"],
                                     strokeWidth=2)).properties(height=200), palette)
+
+
+def quarters(df: pd.DataFrame, value_title: str, color_title: str, order: list[str], palette: dict,
+             unit: str = "count", log: bool = False, band: bool = True, muted: str | None = None,
+             stat: str = "Median") -> alt.Chart:
+    """
+    Una mesura per trimestre: una línia per color i, si `band`, el 50 % central dels valors.
+
+    :param df: `quarter`, `color`, `low`, `mid`, `high`, `n`, `text` (`mid` formatat) i `range` (`low` a
+        `high`, formatat).
+    :param order: els valors de `color`, en ordre: cada un té sempre el mateix color.
+    :param band: dibuixa la banda del 50 % central.
+    :param muted: el valor de `color` que va en gris (p.e. els no elegibles).
+    :param stat: què és la línia (`Median` o `Mean`), per al *tooltip*.
+    """
+    df = df.sort_values(["color", "quarter"]).reset_index(drop=True)
+    when = pd.to_datetime(df["quarter"])
+    number = (when.dt.month - 1) // 3
+    # Un tram nou quan falta el trimestre d'abans: la línia es talla i no uneix els veïns.
+    df["segment"] = ((when.dt.year * 4 + number).groupby(df["color"]).diff() != 1).cumsum()
+    df["label"] = when.dt.year.astype(str) + " Q" + (number + 1).astype(str)
+    present = [c for c in order if c in set(df["color"])]
+    hues = {c: palette["deemphasis"] if c == muted else palette["series"][order.index(c)] for c in present}
+    x = alt.X("quarter:T", title=None, axis=QUARTER_AXIS)
+    y = _value_axis(df["high"] if band else df["mid"], value_title, unit, log, ticks=5)
+    line = alt.Chart(df).mark_line(strokeWidth=2, point=alt.OverlayMarkDef(size=45, filled=True)).encode(
+        x=x, y=alt.Y("mid:Q", title=value_title, axis=y["axis"], scale=y["scale"]),
+        color=alt.Color("color:N", title=color_title, scale=alt.Scale(domain=present, range=list(hues.values()))),
+        detail="segment:N",
+        tooltip=[alt.Tooltip("label:N", title="Quarter"), alt.Tooltip("color:N", title=color_title),
+                 alt.Tooltip("text:N", title=stat), alt.Tooltip("range:N", title="Middle 50%"),
+                 alt.Tooltip("n:Q", title="Count", format=",d")])
+    if not band:
+        return _axes(line.properties(height=280), palette)
+    # Una banda per grup, amb el color fix i sense codificar-lo: Vega-Lite comparteix l'escala de color entre
+    # capes, i un `legend=None` a la banda amagaria tota la llegenda. Així la llegenda és només la de la línia.
+    areas = [alt.Chart(df[df["color"] == c]).mark_area(opacity=0.18, color=hue).encode(
+        x=x, y=alt.Y("low:Q", title=value_title, axis=y["axis"], scale=y["scale"]), y2="high:Q", detail="segment:N")
+        for c, hue in hues.items()]
+    return _axes(alt.layer(*areas, line).properties(height=280), palette)

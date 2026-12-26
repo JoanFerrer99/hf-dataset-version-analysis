@@ -16,7 +16,7 @@ models:
         description: Codi de la taxonomia.
         data_tests: [unique, not_null]
       - name: dimension
-        description: Dimensió de la taxonomia v0.1 (Related Information, Schema, Instances, Storage).
+        description: Dimensió de la taxonomia v0.2 (Related Information, Schema, Instances, Storage).
       - name: level_1_code
         description: Categoria de nivell 1 (p.e. C200). També `level_2_code` i `level_3_code`, amb els noms.
 
@@ -65,17 +65,19 @@ models:
         description: Commits de la branca principal (només candidats; T-54).
       - name: num_versions_found
         description: Versions que troba la Fase 0, abans del límit de 10 (T-55).
-      - name: downloads_band
+      - name: downloads_bin
         description: Interval de descàrregues sobre tota la mostra (`Few`, `Medium`, `Many`).
         data_tests:
           - accepted_values:
               arguments:
                 values: ["Few", "Medium", "Many"]
-      - name: initial_size_band
+      - name: initial_size_bin
         description: >
           Interval de la mida de dades de la primera versió (`Low`, `Medium`,
-          `High`), sobre els elegibles. També `initial_rows_band`,
-          `initial_columns_band`, `n_versions_band` i `n_tabular_commits_band`.
+          `High`), sobre els elegibles. També `initial_rows_bin`,
+          `initial_columns_bin`, `n_versions_bin` i `n_tabular_commits_bin`.
+          `final_size_bin`, `final_rows_bin` i `final_columns_bin` són els de l'última
+          versió, amb els clústers de la primera (T-78).
         data_tests:
           - accepted_values:
               arguments:
@@ -90,12 +92,17 @@ models:
       - name: dataset_profile_key
         description: md5 de la combinació d'intervals; '-1' és el membre `Unknown`.
         data_tests: [unique, not_null]
-      - name: downloads_band
+      - name: downloads_bin
         data_tests:
           - accepted_values:
               arguments:
                 values: ["Few", "Medium", "Many"]
-      - name: initial_size_band
+      - name: initial_size_bin
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Low", "Medium", "High"]
+      - name: final_size_bin
         data_tests:
           - accepted_values:
               arguments:

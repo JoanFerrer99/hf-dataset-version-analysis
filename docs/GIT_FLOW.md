@@ -43,8 +43,8 @@ chore(data): add run_16 and publish the data of every run
 
 ## CI (`.github/workflows/ci.yml`)
 
-A cada push a `main`, `develop`, `feature/**`, `release/**` i `hotfix/**`, i
-a cada pull request cap a `main` o `develop`. Dos jobs:
+A cada push a `main`, `develop`, `feature/**`, `fix/**`, `release/**` i
+`hotfix/**`, i a cada pull request cap a `main` o `develop`. Dos jobs:
 
 - **Lint & tests:** `ruff check src tests ui`, `pytest` i `dbt build` del
   magatzem amb la fixture sintètica (`tests/fixtures/run_sample/`). Cap pas

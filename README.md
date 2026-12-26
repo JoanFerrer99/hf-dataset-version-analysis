@@ -2,6 +2,8 @@
 
 Treball de Fi de Grau (GEI, UPC – FIB). Director: Alberto Abelló.
 
+**Tauler interactiu:** <https://hf-dataset-version-analysis.vercel.app/>
+
 **Com canvien els datasets de Hugging Face d'una versió a la següent, i amb
 quina freqüència apareix cada tipus de canvi?** El projecte és un pipeline
 automàtic que agafa una mostra aleatòria dels datasets del Hub, troba els que
@@ -18,9 +20,9 @@ amb una interfície web.
 ## Estat actual (21 de desembre de 2026)
 
 17 execucions amb el mateix criteri d'elegibilitat:
-- 13 del Joan, de 2.000 datasets aleatoris cadascuna (`data/run_1` a
+- 13 de 2.000 datasets aleatoris cadascuna (`data/run_1` a
   `data/run_13`);
-- 4 del grup MLEvol, de 5.000 cadascuna, fetes amb el mateix codi
+- 4 que incorporen els codis de metadades, de 5.000 cadascuna, fetes amb el mateix codi
   (`data/run_931` a `data/run_934`).
 
 Els datasets que surten a més d'una execució es compten un cop.
@@ -40,8 +42,8 @@ Les comparacions que no es fan són, sobretot, de dos tipus:
 Els codis de metadades i d'emmagatzematge (C000, C100, C6xx, C7xx) els
 detecta l'eina de MLEvol. El magatzem en té 1.309 (`data/metadata_1`).
 
-Cada execució i cada codi diu qui l'ha fet (*Origin*: Joan o MLEvol), i a la
-interfície es pot filtrar per origen.
+El magatzem i els CSV diuen qui ha fet cada execució i cada codi (`origin`:
+Joan o MLEvol). La interfície no ho mostra.
 
 ## Veure els resultats
 
@@ -55,10 +57,11 @@ git clone https://github.com/JoanFerrer99/hf-dataset-version-analysis.git
 cd hf-dataset-version-analysis
 python3 -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
-WAREHOUSE_PATH=web/data/hf_star_schema.duckdb streamlit run ui/app.py   # http://localhost:8501
+WAREHOUSE_PATH=web/data/hf_star_schema.duckdb streamlit run ui/app.py   # s'obre sola al navegador
 ```
 
-O amb Docker: `docker compose up ui` (http://localhost:8501).
+O amb Docker: `docker compose up ui`. La interfície queda al port 8501 de
+l'ordinador on s'executa.
 
 La interfície, en anglès, té quatre pàgines:
 - **Home**: xifres clau i descàrregues;
@@ -164,7 +167,7 @@ python src/figures/make_all.py                           # figures de la memòri
 ```
 
 **Publicació.** Vercel executa `node web/build.mjs` i serveix `dist/`: la
-interfície corre al navegador amb stlite, sobre `web/data/hf_star_schema.duckdb`.
+interfície corre al navegador amb stlite, sobre `web/data/app.duckdb`.
 Per publicar dades noves: `export_star.py`, commit de `web/data/` i pull
 request; Vercel publica `main`.
 

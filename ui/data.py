@@ -1,7 +1,7 @@
 """
 Accés al magatzem per a la interfície. Una sola connexió DuckDB de només
 lectura, compartida entre sessions, i una funció per consulta: cap pàgina no
-escriu SQL, i només es llegeix de la capa gold (estrelles i marts). Les
+escriu SQL, i només es llegeix de la capa gold (els marts i la taxonomia; són les taules de `export_star.APP_TABLES`). Les
 consultes de les pàgines Versions i Datasets es construeixen a partir del model
 de `star.py`; els valors dels filtres hi van sempre com a paràmetres.
 
@@ -16,7 +16,7 @@ import duckdb
 import pandas as pd
 import streamlit as st
 
-from star import BAND_SOURCES, MISSING, TAXONOMY, Attribute, Star
+from star import BIN_SOURCES, MISSING, TAXONOMY, Attribute, Star
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 DEFAULT_WAREHOUSE = os.path.join("data", "warehouse", "hf_changes.duckdb")
@@ -24,6 +24,7 @@ HF = "https://huggingface.co/datasets/"
 TOP_GROUPS = 15  # grups que es dibuixen d'un atribut amb molts valors (la taula els té tots)
 MAX_GROUPS = 1000  # grups que es porten a la taula
 MAX_OPTIONS = 200  # valors que es porten a un filtre
+MIN_PER_QUARTER = 5  # files que ha de tenir un trimestre per sortir als gràfics temporals
 
 
 def warehouse_path() -> str:
@@ -78,17 +79,13 @@ def _query(sql: str, params: list | None = None) -> pd.DataFrame:
 def run_info() -> dict:
     """
     :return: `n_runs` (de quantes execucions surten els datasets), `run_id` (la carpeta, si només n'hi ha
-        una), `run_date` (el dia de l'última) i `by_origin` (quantes n'ha fet cada origen, T-64).
+        una) i `run_date` (el dia de l'última).
     """
-    runs = _query("""
-        select r.origin, count(distinct r.run_id) as n_runs, max(r.run_id) as run_id, max(r.run_date) as run_date
-        from fact_dataset as f
-        inner join dim_run as r on r.run_key = f.run_key
-        group by r.origin
-        order by r.origin
-    """)
-    return {"n_runs": int(runs["n_runs"].sum()), "run_id": runs["run_id"].max(), "run_date": runs["run_date"].max(),
-            "by_origin": dict(zip(runs["origin"], runs["n_runs"].astype(int)))}
+    run = _query("""
+        select count(distinct run_id) as n_runs, max(run_id) as run_id, max(run_date) as run_date
+        from mart_star_datasets
+    """).iloc[0]
+    return {"n_runs": int(run["n_runs"]), "run_id": run["run_id"], "run_date": run["run_date"]}
 
 
 def key_figures() -> dict:
@@ -105,7 +102,7 @@ def key_figures() -> dict:
             eligible.share_of_classified as eligible_share,
             eligible.share_low as eligible_low,
             eligible.share_high as eligible_high,
-            (select count(*) from fact_version) as versions,
+            (select count(*) from mart_star_versions) as versions,
             (select count(*) from mart_change_units) as units,
             coalesce(changed.n_compared_units, 0) as compared,
             coalesce(changed.n_units_with_change, 0) as changed,
@@ -120,19 +117,18 @@ def key_figures() -> dict:
     return {**whole, **{k: float(row[k]) for k in row.index if k not in whole}}
 
 
-def top_codes(limit: int = 8) -> pd.DataFrame:
+def code_counts() -> pd.DataFrame:
     """
-    :param limit: quants codis.
-    :return: els codis que surten a més comparacions: `label`, `dimension` i `n_units`.
+    :return: tots els codis de la taxonomia, també els que no surten mai, dels que surten a més comparacions als
+        que menys: `code`, `label`, `dimension` i `n_units`.
     """
     return _query("""
-        select kinds.code || ' ' || kinds.name_en as label, kinds.dimension, frequency.n_units
-        from mart_code_frequency as frequency
-        inner join dim_kind_of_change as kinds on kinds.code = frequency.code
-        where frequency.n_units > 0
-        order by frequency.n_units desc, kinds.code
-        limit ?
-    """, [limit])
+        select kinds.code, kinds.code || ' ' || kinds.name_en as label, kinds.dimension,
+               coalesce(frequency.n_units, 0) as n_units
+        from dim_kind_of_change as kinds
+        left join mart_code_frequency as frequency on frequency.code = kinds.code
+        order by n_units desc, kinds.code
+    """)
 
 
 # ---------------------------------------------------------------------------
@@ -253,18 +249,17 @@ def star_options(star: Star, key: str, selection: dict | None = None) -> list:
     return sorted(found, key=_sort_key(attribute))
 
 
-def band_ranges() -> dict[str, dict]:
+def bin_ranges() -> dict[str, dict]:
     """
-    :return: per a cada interval k-means (`BAND_SOURCES`), el mínim i el màxim de la mesura de què surt a
-        cada valor (p.e. `{"downloads_band": {"Few": (0, 12), ...}}`).
+    :return: per a cada interval k-means (`BIN_SOURCES`), el mínim i el màxim de la mesura de què surt a
+        cada valor (p.e. `{"downloads_bin": {"Few": (0, 12), ...}}`).
     """
-    parts = [f"""select '{band}' as band, d.{band} as value, min({measure}) as low, max({measure}) as high
-                 from fact_dataset as f inner join dim_dataset as d on d.dataset_key = f.dataset_key
-                 where d.{band} is not null group by d.{band}"""
-             for band, (measure, *_) in BAND_SOURCES.items()]
-    ranges = {band: {} for band in BAND_SOURCES}
+    parts = [f"""select '{key}' as bin, {key} as value, min({measure}) as low, max({measure}) as high
+                 from mart_star_datasets where {key} is not null group by {key}"""
+             for key, (measure, *_) in BIN_SOURCES.items()]
+    ranges = {key: {} for key in BIN_SOURCES}
     for row in _query(" union all ".join(parts)).itertuples():
-        ranges[row.band][row.value] = (row.low, row.high)
+        ranges[row.bin][row.value] = (row.low, row.high)
     return ranges
 
 
@@ -297,7 +292,7 @@ def star_measures(star: Star, selection: dict) -> dict[str, dict]:
     return {m.key: {part: row[f"{m.key}__{part}"] for part in parts} for m in star.measures}
 
 
-def star_groups(star: Star, selection: dict, key: str) -> pd.DataFrame:
+def star_groups(star: Star, selection: dict, key: str, by: str | None = None) -> pd.DataFrame:
     """
     Les files agrupades per un atribut, amb el nombre de files i totes les mesures. Si l'atribut és una
     llista, una fila compta a cada un dels seus valors.
@@ -305,43 +300,72 @@ def star_groups(star: Star, selection: dict, key: str) -> pd.DataFrame:
     :param star: l'estrella.
     :param selection: els filtres.
     :param key: l'atribut.
+    :param by: la mesura que es mira; si no se'n diu cap, el nombre de files.
     :return: `value` (`MISSING` per a les files sense valor), `n_rows_in_group` i una columna per mesura; com a
-        molt `MAX_GROUPS` grups, els que tenen més files, en l'ordre de l'atribut.
+        molt `MAX_GROUPS` grups, els que tenen més valor de `by`, de més a menys. Els atributs amb un sol valor
+        per fila (anys, mesos, intervals...) van en el seu ordre. A `attrs`, quants grups hi ha en total
+        (`groups`), quants valen zero (`zero`) i quants no tenen valor (`empty`), també els que no s'han portat.
     """
     where, params = star_conditions(star, selection)
     attribute = star.attributes[key]
     columns = ", ".join(f"{m.agg}({m.key}) as {m.key}" for m in star.measures)
+    shown = star.measure(by).key if by else "n_rows_in_group"
+    # Sense funcions de finestra: al navegador, `count(*) over ()` amb els 24.456 propietaris trigava 29 s (T-75).
     df = _query(f"""
         with grouped as (
             select *, {_grouped(attribute)} as group_value from ({star.rows}) where {where}
+        ),
+        totals as materialized (
+            select group_value as value, count(*) as n_rows_in_group, {columns}
+            from grouped
+            group by group_value
+        ),
+        counts as (
+            select count(*) as "groups", count(*) filter (where {shown} = 0) as "zero",
+                   count(*) filter (where {shown} is null) as "empty"
+            from totals
         )
-        select group_value as value, count(*) as n_rows_in_group, {columns}
-        from grouped
-        group by group_value
-        order by n_rows_in_group desc, value nulls last
+        select totals.*, counts.*
+        from totals cross join counts
+        order by {shown} desc nulls last, value nulls last
         limit {MAX_GROUPS}
     """, params)
+    counts = {name: int(df[name].iloc[0]) if len(df) else 0 for name in ("groups", "zero", "empty")}
+    df = df.drop(columns=list(counts))
     df["value"] = [_clean(v) for v in df["value"]]
-    if attribute.kind == "text" or key == "license":
-        return df
-    order = _sort_key(attribute)
-    return df.iloc[sorted(range(len(df)), key=lambda i: order(df["value"].iloc[i]))].reset_index(drop=True)
+    if attribute.kind == "choice":
+        order = _sort_key(attribute)
+        df = df.iloc[sorted(range(len(df)), key=lambda i: order(df["value"].iloc[i]))].reset_index(drop=True)
+    df.attrs = counts
+    return df
 
 
-def star_points(star: Star, selection: dict, date: str, measure: str) -> pd.DataFrame:
+def star_quarter_stats(star: Star, selection: dict, date: str, measure: str) -> pd.DataFrame:
     """
+    La mesura per trimestre i color, una fila per trimestre i color i no una per fet: el navegador rep
+    desenes de files i no desenes de milers (decisió T-67).
+
+    La línia és la mediana; per a les mesures que se sumen (`agg="sum"`: etiquetes, branques, commits...)
+    és la mitjana, perquè la majoria valen 0 o 1 i la mediana seria plana. Els trimestres amb menys de
+    `MIN_PER_QUARTER` files no hi surten.
+
     :param star: l'estrella.
-    :param selection: els filtres.
-    :param date: columna de data (`Star.dates`).
+    :param selection: atribut -> valors triats.
+    :param date: columna de data.
     :param measure: clau de la mesura.
-    :return: una fila per fet amb data i mesura: `dataset_id`, `date`, `value` i `color`.
+    :return: `quarter`, `color`, `low` (P25), `mid` (mediana o mitjana), `high` (P75) i `n`.
     """
     where, params = star_conditions(star, selection)
+    mid = "avg" if star.measure(measure).agg == "sum" else "median"
     return _query(f"""
-        select dataset_id, {date} as date, {measure} as value, coalesce({star.color}, '{MISSING}') as color
+        select cast(date_trunc('quarter', {date}) as date) as quarter, coalesce({star.color}, '{MISSING}') as color,
+               quantile_cont({measure}, 0.25) as low, {mid}({measure}) as mid,
+               quantile_cont({measure}, 0.75) as high, count(*) as n
         from ({star.rows})
         where {where} and {date} is not null and {measure} is not null
-        order by dataset_id, date
+        group by all
+        having count(*) >= {MIN_PER_QUARTER}
+        order by all
     """, params)
 
 
@@ -373,7 +397,7 @@ def star_by_quarter(star: Star, selection: dict, date: str) -> pd.DataFrame:
 # ---------------------------------------------------------------------------
 
 # Com es pot ordenar la cerca: columna i sentit per defecte (de més a menys, i el nom de la A a la Z).
-SORTS = {"Changes": ("p.n_changes", "desc"), "Versions": ("p.n_versions", "desc"), "Downloads": ("d.downloads", "desc"),
+SORTS = {"Differences": ("p.n_changes", "desc"), "Versions": ("p.n_versions", "desc"), "Downloads": ("d.downloads", "desc"),
          "Name": ("d.dataset_id", "asc")}
 PAGE_SIZES = (10, 20, 50, 100)
 
@@ -391,13 +415,13 @@ class Page:
     total: int
 
 
-def search_datasets(text: str = "", only_eligible: bool = True, sort: str = "Changes", page: int = 1,
+def search_datasets(text: str = "", only_eligible: bool = True, sort: str = "Differences", page: int = 1,
                     page_size: int = 10, reverse: bool = False) -> Page:
     """
     Cerca datasets pel nom. El magatzem filtra, ordena i pagina: la interfície
     només rep una pàgina, i no depèn de quants datasets hi hagi.
 
-    :param text: part del nom (o de l'autor).
+    :param text: part del nom (o del propietari).
     :param only_eligible: només els elegibles, els que tenen versions.
     :param sort: una clau de `SORTS`.
     :param page: pàgina, des d'1.
@@ -410,17 +434,16 @@ def search_datasets(text: str = "", only_eligible: bool = True, sort: str = "Cha
         clauses.append("d.dataset_id ilike ? escape '!'")
         params.append(like_pattern(text.strip()))
     if only_eligible:
-        clauses.append("d.is_eligible")
+        clauses.append("d.eligibility = 'Si'")
     where = " and ".join(clauses)
     column, direction = SORTS[sort]
     if reverse:
         direction = "asc" if direction == "desc" else "desc"
-    datasets = "fact_dataset as f inner join dim_dataset as d on d.dataset_key = f.dataset_key"
-    total = int(_query(f"select count(*) as n from {datasets} where {where}", params)["n"].iloc[0])
+    total = int(_query(f"select count(*) as n from mart_star_datasets as d where {where}", params)["n"].iloc[0])
     rows = _query(f"""
         select d.dataset_id, d.eligibility, d.eligibility_criterion, d.downloads, p.n_versions, p.n_units,
                p.n_compared_units, p.n_changes, p.codes
-        from {datasets}
+        from mart_star_datasets as d
         left join mart_dataset_profile as p on p.dataset_id = d.dataset_id
         where {where}
         order by {column} {direction} nulls last, d.dataset_id
@@ -432,16 +455,14 @@ def search_datasets(text: str = "", only_eligible: bool = True, sort: str = "Cha
 def dataset_detail(dataset_id: str) -> dict | None:
     """
     :param dataset_id: el dataset.
-    :return: els seus atributs i mesures (`dim_dataset`, `fact_dataset` i `mart_dataset_profile`), o
+    :return: els seus atributs i mesures (`mart_star_datasets` i `mart_dataset_profile`), o
         `None` si no és a la mostra.
     """
     df = _query("""
-        select d.* exclude (dataset_key), r.run_id, r.run_date, r.origin, f.initial_size_bytes, f.final_size_bytes,
-               f.initial_n_files, f.final_n_files, f.initial_n_rows, f.initial_n_columns, p.n_versions, p.n_units,
+        select d.* exclude (license, dimensions, level_1, level_2, codes, n_versions),
+               nullif(array_to_string(d.license, ','), 'Unknown') as license, p.n_versions, p.n_units,
                p.n_compared_units, p.n_units_with_change, p.n_changes, p.codes
-        from dim_dataset as d
-        inner join fact_dataset as f on f.dataset_key = d.dataset_key
-        inner join dim_run as r on r.run_key = f.run_key
+        from mart_star_datasets as d
         left join mart_dataset_profile as p on p.dataset_id = d.dataset_id
         where d.dataset_id = ?
     """, [dataset_id])
@@ -451,18 +472,15 @@ def dataset_detail(dataset_id: str) -> dict | None:
 def dataset_versions(dataset_id: str) -> pd.DataFrame:
     """
     :param dataset_id: el dataset.
-    :return: les seves versions (`fact_version`), amb l'enllaç al commit.
+    :return: les seves versions (`mart_star_versions`), amb l'enllaç al commit.
     """
     return _query(f"""
-        select i.version_label, k.version_kind, o.version_position, i.commit_date, x.differences, v.lifespan_days,
+        select i.version_label, v.version_kind, v.version_position, i.commit_date, v.differences, v.lifespan_days,
                v.conception_days, v.n_rows, v.n_columns, v.data_size_bytes, v.metadata_size_bytes, v.n_data_files,
                v.n_metadata_files, v.session_commit_count,
                '{HF}' || i.dataset_id || '/commit/' || i.commit_sha as commit_url
-        from fact_version as v
+        from mart_star_versions as v
         inner join mart_version_detail as i on i.version_key = v.version_key
-        inner join dim_version_kind as k on k.version_kind_key = v.version_kind_key
-        inner join dim_version_position as o on o.version_position_key = v.version_position_key
-        inner join dim_differences as x on x.differences_key = v.differences_key
         where i.dataset_id = ?
         order by i.version_order
     """, [dataset_id])
@@ -509,9 +527,8 @@ def dataset_comparisons(dataset_id: str) -> pd.DataFrame:
 def dataset_changes(dataset_id: str) -> pd.DataFrame:
     """
     :param dataset_id: el dataset.
-    :return: cada codi detectat, amb la versió on surt (`version_label`), la dimensió, el nom, qui va fer la
-        carpeta d'on surt (`origin`, T-64) i, si és de metadades, d'on surt (`evidence`, T-48; buit per als del
-        motor).
+    :return: cada codi detectat, amb la versió on surt (`version_label`), la dimensió, el nom i, si és de
+        metadades, d'on surt (`evidence`, T-48; buit per als del motor).
     """
     return _query("""
         with evidence as (
@@ -520,7 +537,7 @@ def dataset_changes(dataset_id: str) -> pd.DataFrame:
             where counts and dataset_id = ?
             group by dataset_id, version_to, code
         )
-        select v.version_label, kinds.dimension, c.code, kinds.name_en, c.origin, e.evidence
+        select v.version_label, kinds.dimension, c.code, kinds.name_en, e.evidence
         from mart_version_codes as c
         inner join mart_version_detail as v on v.version_key = c.version_key
         inner join dim_kind_of_change as kinds on kinds.code = c.code

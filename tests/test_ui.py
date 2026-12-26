@@ -108,8 +108,18 @@ def test_home_shows_only_the_key_figures(app):
     (cards,) = _components(app)["hf_cards"]
     assert {card["label"]: card["value"] for card in cards["cards"]} == {
         "Datasets sampled": "12", "Eligible datasets": "3", "Versions": "7",
-        "Pair-wise comparisons with changes": "3"}
+        "Pair-wise comparisons with differences": "3"}
     assert not app.dataframe
+
+
+def test_home_shows_every_code_of_the_taxonomy_also_the_ones_never_found(app, data):
+    codes = data.code_counts()
+    assert len(codes) == 22 and codes["n_units"].is_monotonic_decreasing and codes["n_units"].iloc[-1] == 0
+
+    app.run()
+
+    (note,) = [c.value for c in app.caption if "looked for and not found" in c.value]
+    assert "C323" in note and "C221" not in note
 
 
 def test_a_missing_warehouse_shows_how_to_build_it(app, monkeypatch, tmp_path):
@@ -129,6 +139,25 @@ def test_the_published_site_links_to_the_data_files(app, monkeypatch):
 
     assert not app.exception
     assert [element.proto.url for element in app.get("link_button")] == list(downloads.FILES.values())
+    assert all(" MB" in element.proto.label for element in app.get("link_button"))
+
+
+def test_the_zip_says_its_size_once_extracted(ui):
+    import downloads
+
+    sizes = {"hf_star_schema.duckdb": 24_391_680, "versions.csv": 2_753_099, "datasets.csv": 7_241_789}
+    assert downloads.labels(sizes) == {"DuckDB file": "DuckDB file (24.4 MB)", "CSV files": "CSV files (10.0 MB unzipped)"}
+    assert downloads.labels({}) == {"DuckDB file": "DuckDB file", "CSV files": "CSV files"}
+
+
+def test_only_versions_opens_with_how_versions_are_found(app, star):
+    """A Datasets, ho diuen els "?" del tipus de versió i de *Versions found*."""
+    _page(app, "app_pages/versions.py")
+    assert [e.label for e in app.expander] == ["How versions are found"]
+    _page(app, "app_pages/datasets.py")
+    assert not app.expander
+    assert star.HOW_VERSIONS in star.DATASETS.attributes["eligibility_criterion"].help
+    assert star.HOW_VERSIONS in star.DATASETS.measure("num_versions_found").help
 
 
 # ---------------------------------------------------------------------------
@@ -143,6 +172,10 @@ def test_versions_page_adds_up_the_counts_and_averages_the_large_measures(app):
     assert metrics["Data files"] == "14"  # 2 a cada versió
     assert metrics["Rows"] == "268"  # (100 + 120 + 120 + 500 + 500) / 5: org/tags-c no s'ha pogut llegir
     assert metrics["Columns"] == "6.4"
+    rows = next(m for m in app.metric if m.label == "Rows")
+    assert rows.delta == "Median 120 · 5 versions"  # la mediana i de quantes surt es veuen a la targeta
+    assert "over the 5 versions whose value is known" in rows.help
+    assert any("Totals of the 7 versions selected" in m.value for m in app.markdown)
 
 
 def test_datasets_page_adds_up_the_counts(app):
@@ -151,7 +184,7 @@ def test_datasets_page_adds_up_the_counts(app):
     metrics = _metrics(app)
     assert metrics["Datasets"] == "12"
     assert metrics["Versions kept"] == "7"
-    assert metrics["Tags"] == "8"  # 3 + 2 + 2, i 1 d'org/same-day
+    assert metrics["Git tags"] == "8"  # 3 + 2 + 2, i 1 d'org/same-day
 
 
 def test_the_filters_of_several_dimensions_combine_with_and(app):
@@ -181,6 +214,38 @@ def test_there_is_one_filter_per_dimension(app, star):
         d.label for d in star.VERSIONS.dimensions]
 
 
+def test_a_filter_loads_its_options_when_it_opens_and_keeps_its_values_closed(app, data, monkeypatch):
+    asked = []
+    options = data.star_options
+    monkeypatch.setattr(data, "star_options", lambda star, key, *args: asked.append(key) or options(star, key, *args))
+    _page(app, "app_pages/versions.py", filter_versions_version_kind=["tag"])
+    assert asked == [] and _metrics(app)["Versions"] == "5"
+
+    app.session_state["popover_versions_Kind of version"] = True
+    app.run()
+    assert asked == ["version_kind"] and not app.exception
+
+    app.session_state["popover_versions_Kind of version"] = False
+    app.run()
+    assert _metrics(app)["Versions"] == "5"
+
+
+def test_a_filter_button_does_not_change_while_it_is_open(app):
+    """Streamlit tanca un desplegable obert si li canvia el text o el color."""
+    def button(is_open):
+        app.session_state["popover_versions_Kind of version"] = is_open
+        app.run()
+        proto = next(e.proto.popover for e in app.get("popover") if e.proto.popover.label.startswith("Kind of version"))
+        return proto.label, proto.type
+
+    _page(app, "app_pages/versions.py")
+    opened = button(True)
+    app.session_state["filter_versions_version_kind"] = ["tag"]
+    assert button(True) == opened == ("Kind of version", "secondary")
+    assert _metrics(app)["Versions"] == "5"
+    assert button(False) == ("Kind of version · 1", "primary")
+
+
 def test_the_rows_of_a_star_are_its_fact_table(data, star):
     for s, table in ((star.VERSIONS, "fact_version"), (star.DATASETS, "fact_dataset")):
         assert data.star_count(s, {}) == data._query(f"select count(*) as n from {table}")["n"].iloc[0]
@@ -197,7 +262,48 @@ def test_every_attribute_and_measure_of_the_model_works(data, star):
                 assert data.star_count(s, {key: values[:1]}) > 0, key
         for date in s.dates:
             for m in s.measures:
-                assert len(data.star_points(s, {}, date, m.key)) > 0, m.key
+                stats = data.star_quarter_stats(s, {}, date, m.key)
+                assert list(stats.columns) == ["quarter", "color", "low", "mid", "high", "n"], m.key
+
+
+def test_quarter_stats_use_the_mean_for_counts_and_skip_small_quarters(data, star, monkeypatch):
+    """Les mesures que se sumen (comptes) fan la mitjana; les altres, la mediana i el 50 % central."""
+    monkeypatch.setattr(data, "MIN_PER_QUARTER", 1)
+    tags = data.star_quarter_stats(star.DATASETS, {}, "created_at", "num_tags")
+    facts = data._query("select cast(date_trunc('quarter', created_at) as date) as quarter, "
+                        f"coalesce(eligibility_criterion, '{star.MISSING}') as color, avg(num_tags) as mid "
+                        f"from ({star.DATASETS.rows}) where num_tags is not null group by all")
+    merged = tags.merge(facts, on=["quarter", "color"], suffixes=("", "_expected"))
+    assert len(merged) == len(tags) == len(facts) and (merged["mid"] - merged["mid_expected"]).abs().max() < 1e-9
+    assert (tags["low"] <= tags["high"]).all()
+    monkeypatch.setattr(data, "MIN_PER_QUARTER", 1000)
+    assert data.star_quarter_stats(star.DATASETS, {}, "created_at", "num_tags").empty
+
+
+def _chart_rows(data, star) -> int:
+    """El màxim de files que rep un gràfic temporal, per a totes les dates i mesures de les dues estrelles."""
+    largest = 0
+    for s in (star.VERSIONS, star.DATASETS):
+        for date in s.dates:
+            largest = max(largest, len(data.star_by_quarter(s, {}, date)))
+            for m in s.measures:
+                largest = max(largest, len(data.star_quarter_stats(s, {}, date, m.key)))
+    return largest
+
+
+def test_no_chart_gets_more_than_200_rows(data, star):
+    """Els gràfics temporals dibuixen un punt per trimestre i color, i no un per fila (T-67)."""
+    assert 0 < _chart_rows(data, star) <= 200
+
+
+@pytest.mark.skipif(not os.path.exists(os.path.join(bw.REPO_ROOT, "web", "data", "hf_star_schema.duckdb")),
+                    reason="no hi ha el magatzem publicat")
+def test_no_chart_of_the_published_warehouse_gets_more_than_200_rows(ui, monkeypatch):
+    """El mateix amb el magatzem publicat a la web, que té desenes de milers de files."""
+    monkeypatch.setenv("WAREHOUSE_PATH", os.path.join(bw.REPO_ROOT, "web", "data", "hf_star_schema.duckdb"))
+    import data
+    import star
+    assert 0 < _chart_rows(data, star) <= 200
 
 
 def test_a_version_counts_in_each_of_its_codes(data, star):
@@ -205,8 +311,39 @@ def test_a_version_counts_in_each_of_its_codes(data, star):
     coded = groups[groups["value"] != star.MISSING]
 
     assert len(coded) == coded["n_rows_in_group"].sum() == 7
-    # les 4 versions sense cap codi (primeres versions i la massa gran) són un grup més, al final
-    assert groups["value"].iloc[-1] == star.MISSING and groups["n_rows_in_group"].iloc[-1] == 4
+    # les 4 versions sense cap codi (primeres versions i la massa gran) són un grup més; va de més a menys files
+    assert groups["n_rows_in_group"].is_monotonic_decreasing
+    assert groups.set_index("value")["n_rows_in_group"][star.MISSING] == 4
+
+
+def test_the_groups_are_ordered_and_cut_by_the_measure_shown(data, star, monkeypatch):
+    monkeypatch.setattr(data, "MAX_GROUPS", 2)
+    s = star.DATASETS
+    by_tags = data.star_groups(s, {}, "codes", "num_tags")
+    everything = data._query(f"select unnest(case when len(coalesce(codes, [])) = 0 then [null] else codes end) as code, "
+                             f"num_tags from ({s.rows})").groupby("code", dropna=False)["num_tags"].sum()
+    assert by_tags["num_tags"].tolist() == everything.nlargest(2).tolist()
+    assert by_tags.attrs == {"groups": len(everything), "zero": int((everything == 0).sum()), "empty": 0}
+
+
+def test_the_groups_do_not_use_window_functions(data, star, monkeypatch):
+    """Al navegador, una finestra sobre tots els propietaris aturava la pàgina mig minut (T-75)."""
+    asked = []
+    query = data._query
+    monkeypatch.setattr(data, "_query", lambda sql, params=None: asked.append(sql) or query(sql, params))
+    data.star_groups(star.DATASETS, {}, "owner", "num_tags")
+    assert asked and not any(" over (" in sql for sql in asked)
+
+
+def test_the_owners_with_most_git_tags_come_first(ui, monkeypatch):
+    """Amb les dades publicades: `risaleinur` té un sol dataset, i ordenant per nombre de datasets no hi sortia."""
+    monkeypatch.setenv("WAREHOUSE_PATH", os.path.join(bw.REPO_ROOT, "web", "data", "hf_star_schema.duckdb"))
+    import data
+    import star
+    groups = data.star_groups(star.DATASETS, {}, "owner", "num_tags")
+    assert list(zip(groups["value"], groups["num_tags"]))[:3] == [
+        ("stefanocarrera", 80), ("risaleinur", 79), ("ankile", 62)]
+    assert groups.attrs["groups"] > len(groups) and groups.attrs["zero"] > 0
 
 
 def test_picking_every_value_of_an_attribute_gives_the_total(data, star):
@@ -227,10 +364,23 @@ def test_a_child_attribute_only_offers_the_values_under_its_parent(data, star):
     assert data.star_options(star.DATASETS, "created_quarter") == [1, 2, 4]
     criteria = data.star_options(star.DATASETS, "eligibility_criterion", {"eligibility": ("NoElegible",)})
     assert criteria == [star.MISSING]
-    level_2 = data.star_options(star.VERSIONS, "level_2", {"level_1": ("C200 Column set",)})
+    level_2 = data.star_options(star.VERSIONS, "level_2", {"level_1": ("C200 Columns Set",)})
     assert level_2 and all(value.startswith("C2") for value in level_2)
     assert data.star_options(star.VERSIONS, "codes", {"dimensions": ("Schema",)}) == [
         v for v in data.star_options(star.VERSIONS, "codes") if v[1] in "23"]
+
+
+def test_a_dataset_counts_in_the_differences_of_any_of_its_versions(data, star):
+    """El filtre de diferències de Datasets: tants datasets com en té `mart_version_codes`, i la resta, `None`."""
+    for code in ("C221", "C421"):
+        found = data._query("select count(distinct dataset_key) as n from mart_version_codes where code = ?", [code])
+        assert found["n"].iloc[0] >= 1
+        value = next(v for v in data.star_options(star.DATASETS, "codes") if v.startswith(code))
+        assert data.star_count(star.DATASETS, {"codes": (value,)}) == found["n"].iloc[0]
+    without = data.star_count(star.DATASETS, {"dimensions": (star.MISSING,)})
+    assert without + data._query("select count(distinct dataset_key) as n from mart_version_codes")["n"].iloc[0] == 12
+    assert all(v.startswith("C2") for v in data.star_options(
+        star.DATASETS, "level_2", {"level_1": ("C200 Columns Set",)}))
 
 
 def test_a_dataset_counts_in_each_of_its_licenses(data, star):
@@ -239,13 +389,13 @@ def test_a_dataset_counts_in_each_of_its_licenses(data, star):
     assert data.star_conditions(star.DATASETS, {"license": ("mit",)}) == ("list_has_any(license, [?])", ["mit"])
 
 
-def test_every_k_means_band_says_its_range(data, star):
-    ranges = data.band_ranges()
-    assert set(ranges) == set(star.BAND_SOURCES)
-    for band, found in ranges.items():
+def test_every_k_means_bin_says_its_range(data, star):
+    ranges = data.bin_ranges()
+    assert set(ranges) == set(star.BIN_SOURCES)
+    for bin_, found in ranges.items():
         lows = sorted(found.values())
-        assert all(low <= high for low, high in lows), band
-        assert all(a[1] < b[0] for a, b in zip(lows, lows[1:])), band  # no es trepitgen
+        assert all(low <= high for low, high in lows), bin_
+        assert all(a[1] < b[0] for a, b in zip(lows, lows[1:])), bin_  # no es trepitgen
 
 
 def test_every_measure_says_what_it_is(star):
@@ -253,7 +403,7 @@ def test_every_measure_says_what_it_is(star):
 
 
 def test_versions_with_changes_are_as_many_as_comparisons_with_changes(app, shell):
-    """L'enllaç "See versions with changes" de la pàgina d'inici dona el mateix nombre que la targeta."""
+    """L'enllaç "See versions with differences" de la pàgina d'inici dona el mateix nombre que la targeta."""
     app.run()
     (cards,) = _components(app)["hf_cards"]
     expected = next(card["value"] for card in cards["cards"] if card["target"] == "Versions:changed")
@@ -272,20 +422,43 @@ def test_every_hour_gives_every_version_with_a_known_hour(app, data, star):
 
 def test_filter_values_are_always_parameters(data, star):
     where, params = data.star_conditions(star.VERSIONS, {
-        "owner": "100%_!", "eligibility_criterion": ("A", "B"), "dimensions": ("Instances",)})
+        "owner": "100%_!", "version_kind": ("tag", "commit"), "dimensions": ("Instances",)})
 
-    assert where == ("owner ilike ? escape '!' and eligibility_criterion in (?, ?) "
-                     "and list_has_any(dimensions, [?])")
-    assert params == ["%100!%!_!!%", "A", "B", "Instances"]
+    assert where == ("owner ilike ? escape '!' and list_has_any(dimensions, [?]) "
+                     "and version_kind in (?, ?)")
+    assert params == ["%100!%!_!!%", "Instances", "tag", "commit"]
     assert data.star_conditions(star.VERSIONS, {}) == ("true", [])
 
 
-def test_runs_and_codes_can_be_filtered_by_who_made_them(data, star):
-    assert data.star_options(star.VERSIONS, "origin") == data.star_options(star.DATASETS, "origin") == ["Joan"]
-    assert data.star_conditions(star.VERSIONS, {"code_origins": ("MLEvol",)}) == (
-        "list_has_any(code_origins, [?])", ["MLEvol"])
-    assert data.star_count(star.VERSIONS, {"code_origins": ("MLEvol",)}) == 0
-    assert data.star_count(star.DATASETS, {"origin": ("Joan",)}) == data.star_count(star.DATASETS, {})
+def _interface_texts():
+    """Els textos del codi de la interfície (sense els docstrings) i de la pàgina de càrrega: `(fitxer, text)`."""
+    import ast
+    import glob
+
+    for path in glob.glob(os.path.join(UI, "**", "*.py"), recursive=True):
+        tree = ast.parse(open(path, encoding="utf-8").read())
+        docs = {id(node.body[0].value) for node in ast.walk(tree)
+                if isinstance(node, (ast.Module, ast.FunctionDef, ast.ClassDef)) and ast.get_docstring(node)}
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docs:
+                yield os.path.basename(path), node.value
+    yield "index.html", open(os.path.join(bw.REPO_ROOT, "web", "index.html"), encoding="utf-8").read()
+
+
+def test_the_interface_does_not_use_internal_names():
+    """Ni les fases, ni els criteris A i B, ni qui va fer cada execució: noms nostres, que qui la llegeix no coneix."""
+    import re
+
+    found = [(name, text) for name, text in _interface_texts()
+             if re.search(r"Phase \d|Criterion|\bJoan\b|[Ww]ith changes|[Nn]o changes", text)]
+    assert not found
+
+
+def test_the_kind_of_version_has_the_same_values_on_both_pages(star):
+    datasets, versions = star.DATASETS.attributes["eligibility_criterion"], star.VERSIONS.attributes["version_kind"]
+    assert datasets.label == versions.label == "Kind of version"
+    assert list(datasets.labels.values()) == list(versions.labels.values()) == ["Tag", "Commit session"]
+    assert "eligibility_criterion" not in star.VERSIONS.attributes
 
 
 def test_quarters_without_rows_are_shown_as_zero(data, star):
@@ -321,12 +494,13 @@ def test_explorer_shows_everything_about_the_dataset_of_the_address(app):
     _page(app, "app_pages/explorer.py")
 
     _, versions, comparisons, changes = (element.value for element in app.dataframe)
-    assert versions["differences"].tolist() == ["first_version", "C221+C421", "C222+C223+C510"]
+    assert versions["differences"].tolist() == ["First version", "C221+C421", "C222+C223+C510"]
+    assert versions["version_kind"].tolist() == ["Tag"] * 3
     assert versions["n_rows"].tolist() == [100, 120, 120]
     assert versions["commit_url"].str.startswith("https://huggingface.co/datasets/org/tags-a/commit/").all()
     assert comparisons["status_label"].tolist() == ["Compared", "Compared"]
     assert changes["code"].tolist() == ["C221", "C421", "C222", "C223", "C510"]
-    assert _metrics(app)["Changes"] == "5"
+    assert _metrics(app)["Differences"] == "5"
 
 
 def test_explorer_says_why_a_comparison_was_not_made(app):
