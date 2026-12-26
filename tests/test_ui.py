@@ -230,6 +230,22 @@ def test_a_filter_loads_its_options_when_it_opens_and_keeps_its_values_closed(ap
     assert _metrics(app)["Versions"] == "5"
 
 
+def test_a_filter_button_does_not_change_while_it_is_open(app):
+    """Streamlit tanca un desplegable obert si li canvia el text o el color."""
+    def button(is_open):
+        app.session_state["popover_versions_Kind of version"] = is_open
+        app.run()
+        proto = next(e.proto.popover for e in app.get("popover") if e.proto.popover.label.startswith("Kind of version"))
+        return proto.label, proto.type
+
+    _page(app, "app_pages/versions.py")
+    opened = button(True)
+    app.session_state["filter_versions_version_kind"] = ["tag"]
+    assert button(True) == opened == ("Kind of version", "secondary")
+    assert _metrics(app)["Versions"] == "5"
+    assert button(False) == ("Kind of version · 1", "primary")
+
+
 def test_the_rows_of_a_star_are_its_fact_table(data, star):
     for s, table in ((star.VERSIONS, "fact_version"), (star.DATASETS, "fact_dataset")):
         assert data.star_count(s, {}) == data._query(f"select count(*) as n from {table}")["n"].iloc[0]

@@ -81,12 +81,16 @@ def _dimension_filter(star: Star, dimension: Dimension, selection: dict) -> None
     """
     El filtre d'una dimensió: un botó que obre els seus atributs, i que diu quants n'hi ha de triats. Un
     atribut amb pare només ofereix els valors que són a sota dels triats al pare. Les opcions es calculen
-    quan s'obre (T-68); els valors triats es conserven tancat (`persist_state`).
+    quan s'obre (T-68); els valors triats es conserven tancat (`persist_state`). Mentre és obert, el botó no
+    canvia: per a Streamlit, amb un altre text o color és un altre botó, i es tancaria.
     """
-    active = sum(a.key in selection for a in dimension.attributes)
+    key = f"popover_{star.key}_{dimension.label}"
+    if not st.session_state.get(key):
+        st.session_state[f"shown_{key}"] = sum(a.key in selection for a in dimension.attributes)
+    active = st.session_state.setdefault(f"shown_{key}", 0)
     label = f"{dimension.label} · {active}" if active else dimension.label
-    popover = st.popover(label, icon=dimension.icon, type="primary" if active else "secondary",
-                         key=f"popover_{star.key}_{dimension.label}", on_change="rerun")
+    popover = st.popover(label, icon=dimension.icon, type="primary" if active else "secondary", key=key,
+                         on_change="rerun")
     if not popover.open:
         return
     with popover:
