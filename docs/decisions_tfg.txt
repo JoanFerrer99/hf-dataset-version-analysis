@@ -3144,7 +3144,7 @@ Estat: Fet
   - `star_points` i `charts.points` desapareixen.
 
   RESULTAT: 2.652 nodes al DOM. El filtre triga 0,8 s, tant amb la CPU
-  normal com amb la CPU 4 vegades més lenta (`docs/rendiment.md`).
+  normal com amb la CPU 4 vegades més lenta.
 
   ALTERNATIVES DESCARTADES:
   - Mantenir els punts amb una mostra: una mostra no ensenya totes les
@@ -3321,8 +3321,7 @@ Estat: Fet
   - Un `st.skeleton` ocupa el lloc de cada gràfic mentre es calcula.
 
   TESTS: `tests/test_export_star.py` comprova que hi ha exactament les
-  taules que fa servir `ui/`, i que totes les consultes hi funcionen. Les
-  mesures són a `docs/rendiment.md`.
+  taules que fa servir `ui/`, i que totes les consultes hi funcionen.
 
 
 
@@ -3387,30 +3386,23 @@ Estat: Fet
   TESTS: `tests/test_warehouse_history.py`.
 
 
-DECISIÓ T-78: repàs dels comentaris de la segona revisió
-Data: 23 de desembre de 2026
+DECISIÓ T-78: els intervals de l'última versió
+Data: 26 de desembre de 2026
 Responsable: Joan
 Estat: Fet
 
-  MOTIU: en tornar a llegir la segona revisió amb la web nova al davant,
-  hi havia comentaris resolts només a mitges.
+  MOTIU: la segona revisió pregunta per què hi ha filtres per intervals de
+  la primera versió i no de l'última.
 
-  DECISIÓ:
-  - El zip diu el que ocupen els CSV un cop extrets (10,0 MB), i no el
-    que ocupa comprimit (2,1 MB); el text diu la mida de cada CSV. Les
-    mides dels fitxers per descarregar són en MB de 10^6 bytes, com a
-    l'explorador de fitxers. Les dels datasets continuen en base 1024.
-  - El desplegable *How versions are found* només és a Versions. A
-    Datasets, l'explicació és al "?" de *Versions found*, al del filtre
-    *Kind of version* i al dels gràfics, que és on surten els dos noms.
-  - A Versions, cap ajuda no diu "this version": diuen que és el valor
-    de cada versió triada, i que un fitxer que és a tres versions compta
-    tres vegades.
-  - Els gràfics per trimestre diuen `2025 Q1` a l'eix, i no el mes. El
-    gràfic de l'Explorer diu el dia, perquè no repeteixi el mateix mes.
+  DECISIÓ: `final_size_bin`, `final_rows_bin` i `final_columns_bin`, a
+  `dim_dataset` i `dim_dataset_profile`. Fan servir els clústers k-means de
+  la primera versió, i no uns de propis. Així, passar de `Low` a `Medium`
+  vol dir que el dataset ha crescut; amb límits diferents no es podrien
+  comparar. Els sis intervals que ja hi havia no canvien.
 
-  TESTS: `tests/test_ui.py` i `tests/test_export_star.py`.
-
+  TESTS: `tests/test_warehouse_bins.py` i
+  `warehouse/tests/assert_bins_are_ordered.sql`, que mira juntes la
+  primera i l'última versió.
 
 
 ================================================================================
@@ -3749,8 +3741,11 @@ PRÒXIMES DECISIONS PENDENTS
 [x] Carregar la carpeta de MLEvol quan el col·laborador la tingui, amb
     `build_warehouse.py --metadata-dir` (T-60). Fet amb `metadata_1`
     (T-64): els 1.309 codis troben la seva comparació.
-[ ] Tornar a executar `validate_census_income.py` després de T-43 per
-    confirmar l'efecte als C5xx (`docs/architecture.md`, secció 14.2).
+[x] Tornar a executar `validate_census_income.py` després de T-43 per
+    confirmar l'efecte als C5xx. Fet el 26 de desembre de 2026
+    (`data/census_income/run_3`): 25 dels 26 codis i 9 de més, perquè la
+    taula del paper fa servir els C5xx d'abans. El magatzem i la figura es
+    queden amb `run_2` (`docs/architecture.md`, secció 14.2).
 [x] Llindar de les sessions a 24 h, el del director i de MLEvol (T-53).
 [x] Execució nova de 2.000 amb T-52 a T-59: run_16 (ara run_1).
 [x] Tornar a executar les mostres de run_1–run_13 amb el criteri actual

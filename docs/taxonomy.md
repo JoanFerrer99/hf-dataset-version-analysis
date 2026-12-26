@@ -149,15 +149,16 @@ menys freqüents (el dataset base és majoritàriament categòric).
 
 ## Com es detecta cada codi
 
-El motor és `src/diffengine/`; `docs/validacio_census_income.md` (secció 1) n'explica els 5 passos i per què n'hi ha una segona versió.
+El motor és `src/diffengine/`; els seus 5 passos i quan surt cada codi són a
+`docs/architecture.md`, secció 9.2.
 Detecta els 15 codis tabulars (C100 és fora d'abast), i cada canvi porta
 el subtipus, l'evidència i una confiança. Les decisions d'etiquetatge són
 a `docs/decisions_tfg.txt` (T-20, T-38 i T-43).
 
 Els 7 codis de MLEvol arriben al magatzem pel mateix
 `change_classification.csv`, i l'evidència de cada un, per
-`change_evidence.csv` (decisió T-48). Com preparar aquests fitxers: `README.md`,
-secció «Per a MLEvol».
+`change_evidence.csv` (decisió T-48). Com han de ser aquests fitxers:
+`docs/architecture.md`, secció 11.
 
 Límits que encara té:
 

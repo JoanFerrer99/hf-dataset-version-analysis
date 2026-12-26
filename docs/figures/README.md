@@ -33,8 +33,8 @@ publicades (`web/data/hf_star_schema.duckdb`) donen les mateixes figures.
 
 ## Per llegir-les
 
-- `fig_funnel`: escala logarítmica, perquè la mostra és de milers i els
-  elegibles, un centenar.
+- `fig_funnel`: escala logarítmica, perquè la mostra té 45.245 datasets i
+  només 3.258 són elegibles.
 - `fig_code_frequency` i `fig_changes_by_quarter`: un canvi és un codi en una
   comparació (una versió contra la següent). El color és la dimensió de la
   taxonomia v0.2 (T-69). Els codis de MLEvol (C000, C100, C6xx, C7xx) surten
