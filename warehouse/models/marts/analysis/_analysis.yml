@@ -193,6 +193,30 @@ models:
               arguments:
                 values: ["Joan", "MLEvol"]
 
+  - name: mart_star_versions
+    description: >
+      Star_Versions en una sola taula, la que llegeix la pàgina Versions (T-70). Gra: una versió.
+      Les diferències (`dimensions`, `level_1`, `level_2` i `codes`) són llistes.
+    columns:
+      - name: version_key
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments: {to: ref('fact_version'), field: version_key}
+
+  - name: mart_star_datasets
+    description: >
+      Star_Dataset en una sola taula, la que llegeix la pàgina Datasets (T-70). Gra: un dataset de
+      la mostra. Les diferències són les de totes les seves versions, en llistes.
+    columns:
+      - name: dataset_key
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments: {to: ref('fact_dataset'), field: dataset_key}
+
   - name: mart_change_evidence
     description: >
       D'on surt cada codi de metadades (T-48), una fila per canvi que ha trobat

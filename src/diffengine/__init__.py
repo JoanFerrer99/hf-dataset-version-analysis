@@ -10,6 +10,6 @@ Entrades públiques:
 - `engine.diff_bytes` / `engine.diff_tables`: dos fitxers o dues taules ja llegides.
 - `pairs.compare_revisions` + `pairs.revision_rows`: el dataset de dues revisions d'un repositori.
 
-Per què hi ha una segona versió del motor i com funciona: `docs/validacio_census_income.md`, secció 1.
+Com funciona, pas a pas: `docs/architecture.md`, secció 9.2.
 L'índex dels 5 passos és `engine.py`.
 """

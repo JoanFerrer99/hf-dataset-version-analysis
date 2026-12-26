@@ -54,6 +54,8 @@ REQUIRED_FILES = ("eligibility_report.csv", "funnel_summary.json", "versions.csv
 TAXONOMY = os.path.join(PROJECT_DIR, "seeds", "taxonomy.csv")
 METADATA_DIMENSIONS = ("Related Information", "Storage")
 """Les dimensions de la taxonomia que detecta l'eina de MLEvol; la resta són del motor."""
+MAX_REPEATED_LOGGED = 20
+"""Quants datasets que no coincideixen entre execucions es detallen al log."""
 
 
 def warehouse_path(run_dir: str) -> str:
@@ -207,7 +209,30 @@ def load_run(run_dir: str, warehouse: str = WAREHOUSE) -> str:
     os.makedirs(os.path.dirname(os.path.abspath(warehouse)), exist_ok=True)
     log.info(f"FASE 3: carregant {os.path.basename(run_dir)} al magatzem {warehouse}")
     _dbt(["build"], run_dir, warehouse)
+    _log_repeated(warehouse)
     return warehouse
+
+
+def _log_repeated(warehouse: str) -> None:
+    """
+    Diu al log si els datasets que són a més d'una execució hi tenen el mateix resultat (T-77). Els que no,
+    queden a `int_repeated_datasets`.
+
+    :param warehouse: el fitxer del magatzem.
+    """
+    with duckdb.connect(warehouse, read_only=True) as connection:
+        repeated, compared = connection.execute(
+            "select count(distinct dataset_id), count(distinct dataset_id) filter (where is_comparable) "
+            "from int_repeated_datasets").fetchone()
+        different = connection.execute(
+            "select dataset_id, run_id, other_run_id, differences from int_repeated_datasets "
+            "where differences is not null order by dataset_id, other_run_id").fetchall()
+    log.info(f"{repeated} datasets són a més d'una execució; {compared} es poden comparar, i "
+             f"{len({row[0] for row in different})} no coincideixen")
+    for dataset_id, run_id, other_run_id, differences in different[:MAX_REPEATED_LOGGED]:
+        log.warning(f"{dataset_id}: {run_id} (la que es fa servir) i {other_run_id} no coincideixen: {differences}")
+    if len(different) > MAX_REPEATED_LOGGED:
+        log.warning(f"i {len(different) - MAX_REPEATED_LOGGED} més, a la taula int_repeated_datasets")
 
 
 def load_metadata(metadata_dir: str, warehouse: str = WAREHOUSE) -> str:

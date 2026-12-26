@@ -2,7 +2,7 @@
 -- una fila per combinació de codis, estat de la comparació (`comparison_status`,
 -- T-62) i origen dels codis (`code_origins`, T-64) que surt a les execucions, més tres estats que hi són sempre
 -- (`first_version`, `no_changes`, `not_compared`) i el membre `Unknown`. Té un
--- indicador per a cada dimensió de la taxonomia v0.1 (p.e. `has_schema`) i per a
+-- indicador per a cada dimensió de la taxonomia v0.2 (p.e. `has_schema`) i per a
 -- cada categoria de nivell 1, 2 i 3 (`has_c200`, `has_c220`, `has_c221`), i les
 -- dimensions i categories de nivell 1 que hi surten, en text (T-63).
 -- Els codis surten de la seed `taxonomy`: un de nou hi té columnes sense tocar el model.

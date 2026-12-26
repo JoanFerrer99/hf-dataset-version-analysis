@@ -28,7 +28,7 @@ PAGES = [
     {"path": "app_pages/versions.py", "title": "Versions", "eyebrow": "Star schema: versions",
      "subtitle": "Every version of the eligible datasets: its measures, over time and by any dimension."},
     {"path": "app_pages/explorer.py", "title": "Explorer", "eyebrow": "Dataset detail",
-     "subtitle": "Find a dataset and see its versions, its comparisons and what changed."},
+     "subtitle": "Find a dataset and see its versions, its comparisons and their differences."},
 ]
 
 
@@ -109,13 +109,13 @@ def figure_cards_data(figures: dict, num, pct) -> list[dict]:
         {"label": "Versions", "value": num(figures["versions"]),
          "hint": f"{num(figures['compared'])} of {num(figures['units'])} pairs could be compared",
          "target": "Versions:all", "action": "See versions"},
-        {"label": "Pair-wise comparisons with changes", "value": num(figures["changed"]), "hint": changed,
-         "target": "Versions:changed", "action": "See versions with changes"},
+        {"label": "Pair-wise comparisons with differences", "value": num(figures["changed"]), "hint": changed,
+         "target": "Versions:changed", "action": "See versions with differences"},
     ]
 
 
 # Els filtres que porta cada enllaç de les targetes (clau de `st.session_state` -> valors). "Versions with
-# changes" són les versions amb canvis d'una comparació feta: tantes com comparacions amb canvis.
+# differences" són les versions amb diferències d'una comparació feta: tantes com comparacions amb diferències.
 PRESETS = {
     "all": {"filter_versions_differences_status": [], "filter_versions_comparison_made": []},
     "changed": {"filter_versions_differences_status": ["changed"], "filter_versions_comparison_made": ["made"]},

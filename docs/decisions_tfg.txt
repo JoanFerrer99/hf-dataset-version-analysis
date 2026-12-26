@@ -2937,7 +2937,7 @@ Estat: Fet
 DECISIÓ T-62: les estrelles segons els comentaris del tutor (figures 9.4 i 9.5)
 Data: 21 de desembre de 2026
 Responsable: Joan
-Estat: Fet; les propostes que cal confirmar són a `docs/dubtes_correccions.md`
+Estat: Fet; confirmada el 23 de desembre de 2026
 
   MOTIU: al document de seguiment, el tutor va marcar camps repetits a les
   taules de fets. A `fact_version`, `dataset_id` ja era a `dim_dataset`;
@@ -3104,9 +3104,8 @@ Estat: Fet
   - Baixar els ppp de la figura: seria l'única de la carpeta amb una altra
     resolució, i els noms dels datasets no es llegirien.
   - Fer una figura diferent (els 50 datasets amb més versions, o un
-    histograma): és una proposta per a la memòria
-    (`docs/dubtes_correccions.md`, 3.4), però la figura completa també ha
-    d'existir.
+    histograma): és una proposta per a la memòria,
+    però la figura completa també ha d'existir.
 
   TESTS: `tests/test_figures.py`:
   - una figura desada per franges és la mateixa imatge, píxel a píxel, que
@@ -3114,6 +3113,296 @@ Estat: Fet
   - només es desa per franges una figura que passa del límit.
 
 
+DECISIÓ T-67: els gràfics temporals dibuixen un punt per trimestre
+Data: 23 de desembre de 2026
+Responsable: Joan
+Estat: Fet
+
+  MOTIU: els gràfics temporals de Datasets i Versions dibuixaven un punt
+  per fila, fins a 45.245 per gràfic. Amb quatre mesures més triades, la
+  pàgina tenia 163.070 nodes al DOM i un filtre trigava 9,4 s, o 29,9 s amb
+  la CPU 4 vegades més lenta. Mentrestant, el navegador quedava bloquejat.
+
+  DECISIÓ: el magatzem agrega i el navegador només rep el resum.
+  - `data.star_quarter_stats` dona, per trimestre i color, el 25 %, la
+    mediana i el 75 % de la mesura, i quantes files hi ha. Els trimestres
+    amb menys de 5 files (`MIN_PER_QUARTER`) no surten.
+  - Les mesures que se sumen (`agg="sum"`: tags, branques, commits...) fan
+    servir la mitjana i no tenen banda. La mediana i els quartils hi són
+    quasi sempre 0 o 1, i la línia quedaria plana.
+  - `charts.quarters` dibuixa una línia per color amb la banda del 50 %
+    central.
+    - La línia es talla on falta un trimestre: no uneix els veïns.
+    - El *tooltip* diu el trimestre (`2025 Q1`).
+    - Els datasets no elegibles van en gris, amb el nom "Not eligible".
+    - La banda de cada color és una capa a part, amb el color fix. Si la
+      banda codifica el color amb `legend=None`, Vega-Lite amaga tota la
+      llegenda, perquè l'escala de color és compartida entre capes. Així, la
+      llegenda és la de la línia, amb el seu color.
+  - `over_time` és un `@st.fragment`: canviar de mesura, de data o d'escala
+    no torna a dibuixar la resta de la pàgina.
+  - `star_points` i `charts.points` desapareixen.
+
+  RESULTAT: 2.652 nodes al DOM. El filtre triga 0,8 s, tant amb la CPU
+  normal com amb la CPU 4 vegades més lenta.
+
+  ALTERNATIVES DESCARTADES:
+  - Mantenir els punts amb una mostra: una mostra no ensenya totes les
+    dades, i es continua dibuixant milers de punts. La vista per dataset no
+    s'ofereix. Si mai torna, ha de ser apagada per defecte, amb 2.000 punts
+    com a màxim i un peu que ho digui. La documentació de Streamlit situa
+    cap als 10.000 punts el moment en què el navegador passa a ser la part
+    més lenta.
+  - La mediana per a totes les mesures: amb tags o branques seria una línia
+    a 0 o 1.
+
+  TESTS: `tests/test_ui.py`:
+  - cap gràfic temporal rep més de 200 files, per a totes les dates i
+    mesures, ni amb la fixture ni amb el magatzem publicat (`web/data`);
+  - les mesures que se sumen fan la mitjana per trimestre i color, i els
+    trimestres amb poques files no surten.
+
+
+DECISIÓ T-68: les opcions d'un filtre es calculen quan s'obre
+Data: 23 de desembre de 2026
+Responsable: Joan
+Estat: Fet
+
+  MOTIU: cada filtre (un *popover* per dimensió) calculava les seves
+  opcions encara que estigués tancat. La primera càrrega feia 21 consultes
+  a Datasets i 31 a Versions.
+
+  DECISIÓ: `st.popover(on_change="rerun")` i, si no és obert, no se'n
+  calcula res. Els valors triats es conserven (`persist_state="session"`) i
+  continuen filtrant la pàgina.
+
+  TESTS: `tests/test_ui.py`: tancat no demana opcions, obert només les
+  seves, i el filtre es manté quan es torna a tancar.
+
+
+DECISIÓ T-69: els noms de la taxonomia v0.2
+Data: 23 de desembre de 2026
+Responsable: Joan
+Estat: Fet
+
+  MOTIU: el director va enviar l'arbre de la v0.2 el 22 de desembre. Els
+  codis són els mateixos, i canvien alguns noms.
+
+  DECISIÓ: la seed `taxonomy.csv` segueix l'arbre:
+  - C000 *Context Information* (abans External) i C100 *Content
+    Information* (abans Internal);
+  - C200 *Columns Set*, C220 *Columns*, C300 *Column Characteristics*,
+    C400 *Rows Set*, C420 *Rows* i C500 *Data Value*.
+  El document i l'arbre no escriuen igual els noms de nivell 1: mana
+  l'arbre. L'arbre té 22 codis de fulla (2 de Related Information, 9 de
+  Schema, 6 d'Instances i 5 de Storage), els mateixos que la seed. C621 i
+  C622 hi són a sota de C620: queda tancat el dubte de fusionar-los (T-63).
+
+  Cap codi ni cap xifra canvien.
+
+
+DECISIÓ T-70: taules planes per a la interfície i mesures de l'última versió
+Data: 23 de desembre de 2026
+Responsable: Joan
+Estat: Fet
+
+  MOTIU: cada consulta de la interfície tornava a unir totes les dimensions,
+  i això es nota més al navegador. A més, de cada dataset es tenien les
+  files i les columnes de la primera versió, però no de l'última.
+
+  DECISIÓ:
+  - `mart_star_versions` i `mart_star_datasets` desen la unió de cada
+    estrella, i `ui/star.py` només en fa `select * from`. El model continua
+    sent l'estrella: aquestes taules són una vista de lectura.
+  - `fact_dataset` té `final_n_rows` i `final_n_columns`. Es coneixen a
+    1.784 primeres versions i a 1.731 últimes, i a totes dues en 1.701
+    datasets; en aquests, la mediana de files passa de 1.324 a 1.750.
+  - La pàgina Datasets també es filtra per diferències: un dataset hi entra
+    si alguna de les seves versions té la diferència.
+
+  ALTERNATIVES: una dimensió nova de diferències a l'estrella dels datasets.
+  Descartada: un dataset en té moltes, i caldria una taula pont per a un
+  filtre que surt de `mart_version_codes`.
+
+  TESTS: `warehouse/tests/reconcile_star_marts_with_the_stars.sql` compara
+  les files i les mesures de les taules planes amb les de les estrelles.
+
+
+DECISIÓ T-71: els intervals k-means no depenen de l'ordre de les files
+Data: 23 de desembre de 2026
+Responsable: Joan
+Estat: Fet
+
+  MOTIU: en tornar a fer el magatzem amb les mateixes dades, 775 datasets
+  canviaven d'interval (773 dels de descàrregues). K-means comença en punts
+  triats segons la posició de les files, i DuckDB no en garanteix l'ordre:
+  la llavor fixa no era prou.
+
+  DECISIÓ: `int_dataset_bands` ordena els valors abans de fer els clústers.
+  Els límits es mouen una mica una última vegada, i a partir d'ara són
+  sempre els mateixos amb les mateixes dades. Cap mesura ni cap xifra de
+  l'embut o de les diferències no en depèn.
+
+  TESTS: `tests/test_warehouse_bands.py` barreja les files i comprova que
+  els intervals no canvien.
+
+
+DECISIÓ T-72: un sol nom per a cada idea a la interfície
+Data: 23 de desembre de 2026
+Responsable: Joan
+Estat: Fet
+
+  MOTIU: la segona revisió del tutor. La mateixa idea es deia de maneres
+  diferents, i hi havia noms interns ("Phase 2", "Criterion A") que qui
+  llegeix la pàgina no coneix.
+
+  DECISIÓ:
+  - *Kind of version*, amb els valors *Tag* i *Commit session*, a les dues
+    pàgines (abans, *Criterion* i *Kind of version*). Un desplegable, *How
+    versions are found*, ho explica. A Versions desapareix el filtre
+    *Eligibility criterion*, que deia el mateix.
+  - *Differences* per a tot el que es classifica, com a la taxonomia. Es
+    manté "changes" al títol i quan es parla de les dades.
+  - *Git tags*, *First version* i *Last version* (abans, *Tags*, *Initial* i
+    *Final*), i *Owner* (abans, *Author*). Les columnes del magatzem no
+    canvien de nom.
+  - Fora els filtres i les columnes d'origen (T-64). Una línia a la pàgina
+    d'inici diu què surt del motor (Schema i Instances) i què de l'eina de
+    MLEvol (Related Information i Storage). L'origen queda al magatzem.
+
+  TESTS: `tests/test_ui.py` busca els noms interns a tots els textos de la
+  interfície i comprova que el tipus de versió és igual a les dues pàgines.
+
+
+DECISIÓ T-73: què ensenya cada xifra i cada gràfic
+Data: 23 de desembre de 2026
+Responsable: Joan
+Estat: Fet
+
+  MOTIU: la segona revisió del tutor. Algunes xifres i gràfics es podien
+  llegir malament.
+
+  DECISIÓ:
+  - **Mitjana i mediana juntes.** La mida mitjana passa de 5,0 a 14,7 GB
+    entre la primera i l'última versió, però la mediana, de 4,3 a 9,1 MB:
+    un sol dataset (`Zyphra/Zyda-2`) creix 12,6 TB. La targeta diu la
+    mediana i de quants datasets surt.
+  - ***Roll-up* per la mesura que es veu.** Abans es triaven els 15 grups
+    amb més datasets, i amb "Total Git tags" 14 dels 15 propietaris sortien
+    a 0. Ara el SQL ordena i talla per la mesura, i els zeros no es
+    dibuixen: es diu quants n'hi ha.
+  - **Els 22 codis a la pàgina d'inici**, també C323 i C720, que s'han
+    buscat i no s'han trobat.
+  - **Llicències.** 29.714 datasets no en declaren cap (*Not declared*) i
+    209 hi escriuen la paraula "unknown" (*unknown (declared)*).
+  - *Over time* ensenya primer els datasets o versions per trimestre, i
+    després el selector de mesures, que diu que cada una afegeix un gràfic.
+
+  TESTS: `tests/test_ui.py` (l'ordre dels propietaris amb les dades
+  publicades, els 22 codis, la mediana a la targeta).
+
+
+DECISIÓ T-74: un fitxer de dades només per a la pàgina publicada
+Data: 23 de desembre de 2026
+Responsable: Joan
+Estat: Fet
+
+  MOTIU: a cada visita, el navegador baixava el magatzem sencer (7,5 MB
+  amb gzip), i no el podia guardar.
+
+  DECISIÓ:
+  - `export_star.py` escriu `web/data/app.duckdb`, amb les 11 taules que
+    llegeix la interfície i blocs de 16 KB: 4,6 MB amb gzip. Per no
+    necessitar les taules de fets ni les dimensions, `ui/data.py` llegeix
+    `mart_star_versions` i `mart_star_datasets`. El magatzem sencer es
+    continua podent descarregar.
+  - `web/build.mjs` posa un hash al nom, i `vercel.json` diu al navegador
+    que el pot guardar per sempre.
+  - Un `st.skeleton` ocupa el lloc de cada gràfic mentre es calcula.
+
+  TESTS: `tests/test_export_star.py` comprova que hi ha exactament les
+  taules que fa servir `ui/`, i que totes les consultes hi funcionen.
+
+
+
+DECISIÓ T-75: el roll-up sense funcions de finestra
+Data: 23 de desembre de 2026
+Responsable: Joan
+Estat: Fet
+
+  MOTIU: a la web, després de triar *Owner* al roll-up, el gràfic i la
+  taula es quedaven aturats, i els canvis següents feien cua. La consulta
+  comptava els grups amb tres `count(*) over ()` sobre els 24.456
+  propietaris: 29,5 s a DuckDB-WASM. Amb DuckDB natiu no es notava.
+
+  DECISIÓ: els recomptes es fan en una CTE a part (`counts`), que es
+  creua amb els totals. La mateixa consulta triga 0,09 s al navegador.
+
+  TESTS: `test_the_groups_do_not_use_window_functions`
+  (`tests/test_ui.py`).
+
+
+DECISIÓ T-76: els intervals k-means es diuen `_bin`
+Data: 23 de desembre de 2026
+Responsable: Director
+Estat: Fet
+
+  MOTIU: el director demana canviar els noms `XXX_band`: el procés es diu
+  *binning* (https://en.wikipedia.org/wiki/Data_binning).
+
+  DECISIÓ: `downloads_bin`, `initial_size_bin`, `initial_rows_bin`,
+  `initial_columns_bin`, `n_versions_bin` i `n_tabular_commits_bin`, a les
+  estrelles, als CSV i a la interfície. El model és `int_dataset_bins`.
+  Només canvien els noms: els valors són els mateixos. Les decisions
+  anteriors conserven el nom antic. Als gràfics, *band* continua volent
+  dir el 50 % central dels valors.
+
+
+DECISIÓ T-77: avisar si un dataset repetit no coincideix
+Data: 23 de desembre de 2026
+Responsable: Director
+Estat: Fet
+
+  MOTIU: 750 datasets són a més d'una execució. El director confirma que
+  es queda la més recent (T-49), però si no coincideixen és que alguna
+  cosa ha anat malament, i l'ETL ho ha de dir.
+
+  DECISIÓ:
+  - `int_repeated_datasets` té una fila per cada execució que no es fa
+    servir, comparada amb la triada: elegibilitat, commits, versions, i
+    l'estat i els codis de les comparacions dels mateixos dos commits.
+    La columna `differences` diu en què no coincideixen.
+  - `assert_repeated_datasets_coincide` avisa (`severity: warn`) i
+    `build_warehouse.py` ho escriu al log. No atura la càrrega: el
+    dataset pot haver tingut commits nous entre les dues extraccions.
+  - Només es comparen si totes dues execucions van poder classificar el
+    dataset. Els codis de metadades no hi entren: no són de cap execució.
+
+  RESULTAT: 701 dels 750 datasets es poden comparar (706 parelles
+  d'execucions) i tots coincideixen, també les 72 comparacions que han
+  fet totes dues. Els altres 49 són restringits o van donar error en
+  alguna de les dues.
+
+  TESTS: `tests/test_warehouse_history.py`.
+
+
+DECISIÓ T-78: els intervals de l'última versió
+Data: 26 de desembre de 2026
+Responsable: Joan
+Estat: Fet
+
+  MOTIU: la segona revisió pregunta per què hi ha filtres per intervals de
+  la primera versió i no de l'última.
+
+  DECISIÓ: `final_size_bin`, `final_rows_bin` i `final_columns_bin`, a
+  `dim_dataset` i `dim_dataset_profile`. Fan servir els clústers k-means de
+  la primera versió, i no uns de propis. Així, passar de `Low` a `Medium`
+  vol dir que el dataset ha crescut; amb límits diferents no es podrien
+  comparar. Els sis intervals que ja hi havia no canvien.
+
+  TESTS: `tests/test_warehouse_bins.py` i
+  `warehouse/tests/assert_bins_are_ordered.sql`, que mira juntes la
+  primera i l'última versió.
 
 
 ================================================================================
@@ -3452,8 +3741,11 @@ PRÒXIMES DECISIONS PENDENTS
 [x] Carregar la carpeta de MLEvol quan el col·laborador la tingui, amb
     `build_warehouse.py --metadata-dir` (T-60). Fet amb `metadata_1`
     (T-64): els 1.309 codis troben la seva comparació.
-[ ] Tornar a executar `validate_census_income.py` després de T-43 per
-    confirmar l'efecte als C5xx (`docs/architecture.md`, secció 14.2).
+[x] Tornar a executar `validate_census_income.py` després de T-43 per
+    confirmar l'efecte als C5xx. Fet el 26 de desembre de 2026
+    (`data/census_income/run_3`): 25 dels 26 codis i 9 de més, perquè la
+    taula del paper fa servir els C5xx d'abans. El magatzem i la figura es
+    queden amb `run_2` (`docs/architecture.md`, secció 14.2).
 [x] Llindar de les sessions a 24 h, el del director i de MLEvol (T-53).
 [x] Execució nova de 2.000 amb T-52 a T-59: run_16 (ara run_1).
 [x] Tornar a executar les mostres de run_1–run_13 amb el criteri actual
