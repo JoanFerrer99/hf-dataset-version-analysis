@@ -97,9 +97,23 @@ def test_the_shell_draws_the_navigation_and_the_page_header(app):
     assert not app.exception
     nav, header = _components(app)["hf_nav"][0], _components(app)["hf_header"][0]
     assert [page["title"] for page in nav["pages"]] == ["Home", "Datasets", "Versions", "Explorer"]
-    assert nav["active"] == header["title"] == "Home"
+    assert nav["active"] == "Home" and header["title"] == "How tabular datasets on Hugging Face change"
     assert "run_sample" in nav["badge"]
     assert not app.sidebar.children  # sense barra lateral: la navegació nativa està amagada
+
+
+def test_home_explains_what_a_version_is_before_using_the_word(app, shell, data):
+    """El resum és per a qui no coneix el projecte (T-80): problema, mètode i resultats, amb les xifres del magatzem."""
+    from fmt import num, pct
+
+    app.run()
+    home, text = shell.PAGES[0], app.markdown[0].value
+    assert text == shell.abstract(data.key_figures(), data.code_counts(), num, pct)
+    assert "version" not in (home["heading"] + home["subtitle"]).lower()
+    assert "version" not in text.partition("**versions**")[0].lower() and "A version is" in text
+    assert "**12 datasets**" in text and "**3 datasets**" in text and "have differences**" in text
+    nothing = {**data.key_figures(), "compared": 0, "changed": 0}
+    assert "have differences" not in shell.abstract(nothing, data.code_counts(), num, pct)
 
 
 def test_home_shows_only_the_key_figures(app):
@@ -696,12 +710,13 @@ def test_every_level_1_category_has_a_catalan_name_for_the_figures(ui):
 def test_every_card_opens_an_existing_page(shell):
     from fmt import num, pct
 
-    figures = {"sampled": 23648, "eligible": 44, "eligible_share": 0.002, "eligible_low": 0.0015,
+    figures = {"sampled": 23648, "classified": 22000, "eligible": 44, "eligible_share": 0.002, "eligible_low": 0.0015,
                "eligible_high": 0.0026, "versions": 118, "units": 75, "compared": 0, "changed": 0}
 
     cards = shell.figure_cards_data(figures, num, pct)
 
     assert [card["value"] for card in cards] == ["23,648", "44", "118", "0"]
+    assert "0.20% of the 22,000 datasets that could be read" in cards[1]["hint"]  # no de tots els de la mostra
     assert cards[-1]["hint"] == "No comparison yet"
     assert all(shell.page(card["target"].partition(":")[0]) for card in cards)
     assert {card["target"].partition(":")[2] for card in cards} - {""} <= set(shell.PRESETS)

@@ -4,12 +4,13 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="description" content="How tabular datasets on Hugging Face change from one version to the next." />
+    <meta name="description" content="What changes in the tabular datasets of Hugging Face after they are published, and how often." />
     <title>How Hugging Face datasets change</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23256abf'/><path d='M8 24V15M16 24V8M24 24v-6' stroke='white' stroke-width='4' stroke-linecap='round'/></svg>" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@stlite/browser@1.14.0/build/stlite.css" />
     <style>
-      body { margin: 0; }
+      /* La lletra també és per a les llistes desplegables, que Streamlit dibuixa fora de l'aplicació. */
+      body { margin: 0; font-family: "Source Sans", sans-serif; }
       #splash {
         position: fixed; inset: 0; z-index: 1000000; display: grid; place-content: center; padding: 2rem;
         background: light-dark(#ffffff, #0e1117); color: light-dark(#31333f, #fafafa);
