@@ -894,6 +894,9 @@ perdrien les altres execucions.
     l'última versió fan servir els grups de la primera, perquè passar de `Low` a
     `Medium` vulgui dir que el dataset ha crescut (T-78).
 
+  Un recompte que no s'ha llegit és buit, no 0 (T-79): els commits tabulars, per
+  exemple, només se saben dels datasets que s'han clonat.
+
 #### Gold: les dues estrelles
 
 Una estrella és una taula de **fets** (les mesures) envoltada de **dimensions**
@@ -917,8 +920,9 @@ Les mesures:
   metadades, commits de la sessió, files i columnes.
 - **`fact_dataset`**: tags, branques, commits, commits tabulars, versions
   trobades a la Fase 0 (`num_versions_found`) i comparades (`n_versions`), i la
-  mida, els fitxers, les files i les columnes de la primera versió i de
-  l'última. Les que surten de les versions només les tenen els elegibles.
+  mida, els fitxers, les files i les columnes de la primera versió (`initial_*`)
+  i de l'última (`final_*`) de les que es guarden, 10 com a màxim. Les que surten
+  de les versions només les tenen els elegibles.
 
 Les dimensions:
 
@@ -978,7 +982,7 @@ WAREHOUSE_PATH=web/data/hf_star_schema.duckdb streamlit run ui/app.py  # les dad
 
 | Pàgina | Què hi ha |
 |---|---|
-| Home | Les xifres clau, cada una amb un enllaç a la pàgina del detall, els 22 codis i les dades per descarregar |
+| Home | Un resum del projecte, les xifres clau (cada una amb un enllaç a la pàgina del detall), els 22 codis i les dades per descarregar |
 | Datasets | L'estrella dels datasets: un filtre per dimensió, un resum, gràfics per data de creació i un *roll-up* per qualsevol atribut |
 | Versions | L'estrella de les versions, igual, amb la data del commit |
 | Explorer | Un dataset (`?dataset=` a l'adreça): versions, comparacions i codis. Si no és elegible, el filtre on s'ha aturat |
@@ -990,16 +994,22 @@ a `star.py`, si la columna ja és al mart. Com es comporten (T-65):
 
 - **Filtres.** Els atributs es combinen amb AND. Alguns tenen pare (any →
   trimestre → mes; dimensió → nivell 1 → 2 → 3), i el fill només ofereix els
-  valors que hi van a sota.
+  valors que hi van a sota. Mentre no se'n tria cap, surt marcat *All* (T-80).
 - **Files sense valor.** Tenen un valor propi (`Unknown` o "None"), i així triar
   tots els valors dona sempre el total. Les llicències són una llista: un dataset
   compta a cada una de les seves.
-- **Mitjanes.** Porten al costat la mediana i de quantes files surten, perquè
-  poques files enormes les arrosseguen (T-73).
+- **Mitjanes (*mean*).** Porten al costat la mediana i de quantes files surten,
+  perquè poques files enormes les arrosseguen (T-73).
+- **L'ajuda de cada xifra.** Diu què és, el total si se suma, la mitjana, la
+  mediana i de quants elegibles se sap (T-79). *Versions found* surt de més
+  datasets que els elegibles: 76 tenen versions, però les dades no hi canvien mai.
+- ***Oldest* i *Latest version kept*.** La versió més antiga i la més recent de
+  les que es guarden. Un desplegable a dalt de la pàgina ho explica.
 - **Gràfics en el temps.** Un punt per trimestre: la mediana, amb una banda per
   al 50 % central o, en les mesures que se sumen, la mitjana. Els trimestres amb
   menys de 5 files no surten.
-- ***Roll-up*.** El gràfic té els 15 grups més grans; la taula, fins a 1.000.
+- ***Roll-up*.** El gràfic té els 15 grups més grans; la taula, fins a 1.000. Els
+  grups on la mesura és 0 o no se sap no hi surten, i es diu quants són (T-80).
 - **Origen.** La interfície no diu qui va fer cada execució ni cada codi (T-72).
   És al magatzem i als CSV.
 
@@ -1007,7 +1017,7 @@ a `star.py`, si la columna ja és al mart. Com es comporten (T-65):
 
 | Fitxer | Què és |
 |---|---|
-| `hf_star_schema.duckdb` | La capa gold sencera (24 MB) |
+| `hf_star_schema.duckdb` | La capa gold sencera (25 MB) |
 | `hf_star_schema_csv.zip` | Dos CSV desnormalitzats, un per estrella: `versions.csv` i `datasets.csv` |
 | `app.duckdb` | Només les taules que llegeix la interfície (12 MB), perquè la pàgina carregui abans (T-74) |
 | `sizes.json` | La mida de cada fitxer un cop extret, que es veu a Home |

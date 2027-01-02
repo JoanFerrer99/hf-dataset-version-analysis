@@ -150,14 +150,23 @@ def test_the_zip_says_its_size_once_extracted(ui):
     assert downloads.labels({}) == {"DuckDB file": "DuckDB file", "CSV files": "CSV files"}
 
 
-def test_only_versions_opens_with_how_versions_are_found(app, star):
-    """A Datasets, ho diuen els "?" del tipus de versió i de *Versions found*."""
-    _page(app, "app_pages/versions.py")
-    assert [e.label for e in app.expander] == ["How versions are found"]
-    _page(app, "app_pages/datasets.py")
-    assert not app.expander
-    assert star.HOW_VERSIONS in star.DATASETS.attributes["eligibility_criterion"].help
-    assert star.HOW_VERSIONS in star.DATASETS.measure("num_versions_found").help
+def test_versions_and_datasets_open_with_how_versions_are_found(app, star):
+    """A Datasets també: hi ha xifres de les versions. Diu què és elegible i quines versions són la més antiga i l'última."""
+    for page in ("versions", "datasets"):
+        _page(app, f"app_pages/{page}.py")
+        (about,) = app.expander
+        assert about.label == "How versions are found"
+        assert about.markdown[0].value == star.ABOUT_VERSIONS
+    assert all(text in star.ABOUT_VERSIONS for text in (star.HOW_VERSIONS, "Eligible", star.OLDEST, star.LATEST))
+
+
+def test_no_help_talks_about_the_first_or_the_last_version(star):
+    """La més antiga que es guarda pot no ser la primera, i la més recent pot deixar de ser l'última (T-79)."""
+    for s in (star.VERSIONS, star.DATASETS):
+        texts = [t for a in s.attributes.values() for t in (a.label, a.help, a.missing, *map(str, a.labels.values()))]
+        texts += [t for m in s.measures for t in (m.label, m.title, m.help)]
+        assert not [t for t in texts if "first version" in t.lower() or "last version" in t.lower()]
+        assert not [m.title for m in s.measures if not m.title.startswith(("Total ", "Mean "))]
 
 
 # ---------------------------------------------------------------------------
@@ -174,7 +183,11 @@ def test_versions_page_adds_up_the_counts_and_averages_the_large_measures(app):
     assert metrics["Columns"] == "6.4"
     rows = next(m for m in app.metric if m.label == "Rows")
     assert rows.delta == "Median 120 · 5 versions"  # la mediana i de quantes surt es veuen a la targeta
-    assert "over the 5 versions whose value is known" in rows.help
+    assert "**mean 268**, **median 120**, minimum 100, maximum 500" in rows.help
+    assert "Known for 5 of the 7 versions selected." in rows.help
+    files = next(m for m in app.metric if m.label == "Data files")
+    assert "**Total: 14.** Per version: **mean 2**, **median 2**" in files.help
+    assert any("Mean per version, with the median below" in m.value for m in app.markdown)
     assert any("Totals of the 7 versions selected" in m.value for m in app.markdown)
 
 
@@ -185,6 +198,22 @@ def test_datasets_page_adds_up_the_counts(app):
     assert metrics["Datasets"] == "12"
     assert metrics["Versions kept"] == "7"
     assert metrics["Git tags"] == "8"  # 3 + 2 + 2, i 1 d'org/same-day
+
+
+def test_each_help_says_how_many_eligible_datasets_it_is_about(data, star, app):
+    """Versions found surt de més datasets que els elegibles, i les files, de menys: l'ajuda ho explica (T-79)."""
+    values, eligible = data.star_measures(star.DATASETS, {}), data.star_eligible(star.DATASETS, {})
+    assert eligible == data.star_count(star.DATASETS, {"eligibility": ("Si",)})
+    assert all(v["n_eligible"] <= min(v["n"], eligible) for v in values.values())
+    _page(app, "app_pages/datasets.py")
+    helps = {m.label: m.help for m in app.metric}
+    found = values["num_versions_found"]
+    others = int(found["n"] - found["n_eligible"])
+    assert others > 0
+    assert f"Known for all {eligible} eligible datasets, and for {others} that are not eligible" in helps[
+        "Versions found"]
+    assert helps["Oldest version kept: rows"].endswith(f" of the {eligible} eligible datasets.")
+    assert all("**mean " in helps[m.label] and "**median " in helps[m.label] for m in star.DATASETS.measures)
 
 
 def test_the_filters_of_several_dimensions_combine_with_and(app):
@@ -244,6 +273,51 @@ def test_a_filter_button_does_not_change_while_it_is_open(app):
     assert button(True) == opened == ("Kind of version", "secondary")
     assert _metrics(app)["Versions"] == "5"
     assert button(False) == ("Kind of version · 1", "primary")
+
+
+def test_a_filter_says_all_until_a_value_is_picked(app, star):
+    """La pastilla "All" es treu en triar un valor i torna en treure'ls tots o en clicar-la (T-80)."""
+    key = "filter_versions_version_kind"
+    _page(app, "app_pages/versions.py", **{"popover_versions_Kind of version": True})
+
+    def pick(values):
+        next(e for e in app.get("button_group") if e.key == key).set_value(values).run()
+        assert not app.exception
+        return app.session_state[key], _metrics(app)["Versions"]
+
+    assert (app.session_state[key], _metrics(app)["Versions"]) == ([star.ALL], "7")
+    assert pick([star.ALL, "tag"]) == (["tag"], "5")
+    assert pick(["tag", "commit"]) == (["tag", "commit"], "7")
+    assert pick([star.ALL, "tag", "commit"]) == ([star.ALL], "7")
+    assert pick(["tag"]) == (["tag"], "5")
+    assert pick([]) == ([star.ALL], "7")
+
+
+def test_only_the_long_lists_of_values_are_hidden_in_a_dropdown(app, data, star):
+    """Els altres valors es veuen tots; i cap desplegable no ofereix "Select all", que és el mateix que no triar res."""
+    import star_view
+
+    state = {f"popover_{s.key}_{d.label}": True for s in (star.VERSIONS, star.DATASETS) for d in s.dimensions}
+    for s in (star.VERSIONS, star.DATASETS):
+        _page(app, f"app_pages/{s.key}.py", **state)
+        long = {a.label for a in s.attributes.values()
+                if a.kind != "text" and len(data.star_options(s, a.key)) > star_view.PILLS}
+        assert {m.label for m in app.multiselect} == long
+        assert all(m.proto.placeholder.startswith("All ") for m in app.multiselect)
+
+
+def test_the_groups_without_a_value_are_counted_and_left_out(app, data, star):
+    """Al roll-up, ni el gràfic ni la taula porten els grups a 0 o sense dades, si no es demanen (T-80)."""
+    _page(app, "app_pages/datasets.py", group_datasets="Eligibility: Why not eligible",
+          measure_datasets="Total versions kept")
+    counts = data.star_groups(star.DATASETS, {}, "exclusion_reason", "n_versions").attrs
+    valued = counts["groups"] - counts["zero"] - counts["empty"]
+    assert 0 < valued < counts["groups"]
+    assert any(c.value.startswith(f"**Why not eligible: {valued} of {counts['groups']} have a value") for c in app.caption)
+    assert len(app.dataframe[0].value) == valued
+
+    app.toggle(key="without_datasets").set_value(True).run()
+    assert len(app.dataframe[0].value) == counts["groups"]
 
 
 def test_the_rows_of_a_star_are_its_fact_table(data, star):
@@ -494,7 +568,7 @@ def test_explorer_shows_everything_about_the_dataset_of_the_address(app):
     _page(app, "app_pages/explorer.py")
 
     _, versions, comparisons, changes = (element.value for element in app.dataframe)
-    assert versions["differences"].tolist() == ["First version", "C221+C421", "C222+C223+C510"]
+    assert versions["differences"].tolist() == ["Oldest version kept", "C221+C421", "C222+C223+C510"]
     assert versions["version_kind"].tolist() == ["Tag"] * 3
     assert versions["n_rows"].tolist() == [100, 120, 120]
     assert versions["commit_url"].str.startswith("https://huggingface.co/datasets/org/tags-a/commit/").all()
