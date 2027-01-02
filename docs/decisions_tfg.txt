@@ -3405,6 +3405,65 @@ Estat: Fet
   primera i l'última versió.
 
 
+DECISIÓ T-79: què diu l'ajuda de cada xifra
+Data: 29 de desembre de 2026
+Responsable: Joan
+Estat: Fet
+
+  MOTIU: les ajudes donaven números que no s'entenien. *Versions found*
+  deia 3.334 datasets, i d'elegibles n'hi ha 3.258. I *First version* no és
+  la primera versió del repositori, sinó la més antiga de les que es
+  guarden.
+
+  DECISIÓ:
+  - **De quants datasets surt cada mesura.** L'ajuda diu de quants elegibles
+    se sap i de quants que no ho són. Els 3.334 són els 3.258 elegibles i 76
+    més que tenen versions però on les dades tabulars no canvien mai.
+  - **Mitjana, mediana o total.** Cada ajuda dona les dues, i també el total
+    si la mesura se suma. Els gràfics ho diuen al títol. Sempre *Mean*, i no
+    *Average*, que es feia servir a mitges.
+  - ***Oldest version kept* i *Latest version kept*** en comptes de *First
+    version* i *Last version* (T-72). La més antiga de les 10 que es guarden
+    pot no ser la primera, i la més recent ho és el dia de la mostra. Les
+    columnes del magatzem no canvien de nom.
+  - ***How versions are found*** torna a Datasets, que també té xifres de
+    les versions, i explica què és un elegible.
+  - **Un recompte no llegit és buit, no 0.** El report posa un 0 als tags,
+    branques i commits tabulars dels datasets que no es van poder llegir o
+    clonar, i el magatzem els donava per coneguts. Ara els commits tabulars
+    es coneixen a 6.298 datasets (els que passen el filtre 3) i no a 45.245.
+    Els totals no canvien.
+
+  TESTS: `tests/test_ui.py` i
+  `warehouse/tests/assert_unread_counts_are_empty.sql`.
+
+
+DECISIÓ T-80: la interfície vista per qui hi entra per primer cop
+Data: 29 de desembre de 2026
+Responsable: Joan
+Estat: Fet
+
+  MOTIU: la pàgina d'inici parlava de versions sense dir què són, i alguns
+  filtres i gràfics no s'entenien sense conèixer el projecte.
+
+  DECISIÓ:
+  - **Un resum a la pàgina d'inici:** el problema, què s'ha fet, què és una
+    versió i què s'ha trobat, i després què hi ha a cada pàgina. Les xifres
+    surten del magatzem.
+  - **Filtres.** Una pastilla *All* surt triada mentre no es filtra. Abans
+    el desplegable deia "All" i a dins oferia *Select all*, que és el
+    mateix. Fins a 13 valors es veuen tots (abans, 6); només les llistes
+    més llargues són un desplegable, on es pot escriure.
+  - ***Roll-up* sense els grups buits.** Amb *Git tags*, 21.227 dels 24.456
+    propietaris són a 0 i de 1.314 no se sap. Ni el gràfic ni la taula els
+    porten, i a sobre es diu quants són. Es poden afegir a la taula i,
+    sempre, buscar amb el filtre. A la pàgina d'inici, C323 i C720 sí que
+    surten a 0: que no s'hagin trobat és un resultat (T-73).
+  - **Les mitjanes, en dues files:** la versió més antiga i, a sota, l'última.
+
+  TESTS: `tests/test_ui.py`.
+
+
 ================================================================================
 BLOC 4 — DECISIONS D'ABAST
 ================================================================================

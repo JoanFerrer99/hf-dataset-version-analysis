@@ -20,9 +20,11 @@ BRAND = "How Hugging Face datasets change"
 # Les pàgines, en l'ordre de la navegació: el títol és també l'identificador. La carpeta és
 # app_pages/ i no pages/: Streamlit tracta pages/ com una aplicació antiga de diverses pàgines, i un
 # enllaç directe (p.e. /versions) obriria la pàgina sola, sense app.py (ni navegació ni capçalera).
+# `heading`: el títol que es veu a la pàgina, si no és el de la navegació.
 PAGES = [
     {"path": "app_pages/home.py", "title": "Home", "eyebrow": "Overview",
-     "subtitle": "How do tabular datasets on Hugging Face change from one version to the next?"},
+     "heading": "How tabular datasets on Hugging Face change",
+     "subtitle": "What changes in a dataset after it is published, and how often."},
     {"path": "app_pages/datasets.py", "title": "Datasets", "eyebrow": "Star schema: datasets",
      "subtitle": "Every sampled dataset: its measures, over time and by any dimension."},
     {"path": "app_pages/versions.py", "title": "Versions", "eyebrow": "Star schema: versions",
@@ -85,6 +87,51 @@ def page_header(eyebrow: str, title: str, subtitle: str, key: str = "shell_heade
     _HEADER(data={"eyebrow": eyebrow, "title": title, "subtitle": subtitle}, key=key)
 
 
+def abstract(figures: dict, codes, num, pct) -> str:
+    """
+    El resum de la pàgina d'inici, per a qui no coneix el projecte: el problema, què s'ha fet i què s'ha trobat.
+    Defineix què és una versió abans de fer servir la paraula (T-80), i les xifres surten del magatzem.
+
+    :param figures: `data.key_figures()`.
+    :param codes: `data.code_counts()`.
+    :param num: funció de format dels números (`fmt.num`).
+    :param pct: funció de format dels percentatges (`fmt.pct`).
+    :return: el text, en Markdown.
+    """
+    parts = [
+        "Hugging Face is a public platform where people and organizations share datasets for machine learning. A dataset "
+        "can change after it is published: its authors may add rows, remove columns or correct values. Someone who "
+        "downloads it today may not get the same data as someone who did it a year ago.",
+        f"This project measures how often that happens and what changes. It takes random samples of the platform, "
+        f"**{num(figures['sampled'])} datasets** in total, and reads the history of the ones with tabular data: tables of "
+        "rows and columns, in files such as CSV or Parquet. From that history it gets the **versions** of each dataset, "
+        "that is, the states of its data that can be compared. A version is a state that the authors marked with a Git "
+        "tag (a name for a point in the history) or, if there are not enough tags, the result of a session of work: a "
+        "group of changes made at most 24 hours apart.",
+        f"**{num(figures['eligible'])} datasets** ({pct(figures['eligible_share'])} of the {num(figures['classified'])} "
+        "that could be read) have two or more versions with different data. They are the *eligible* datasets. Each "
+        "version, up to the 10 most recent, is compared with the next one, and each difference gets a code from a "
+        "taxonomy with four dimensions: *Schema* (the columns), *Instances* (the rows and their values), *Related "
+        "Information* (the documentation and other information about the data) and *Storage* (how the files are stored).",
+    ]
+    if figures["compared"]:
+        found = (f"Of the {num(figures['units'])} pairs of consecutive versions, {num(figures['compared'])} could be compared, "
+                 f"and **{num(figures['changed'])} of them ({pct(figures['changed_share'], 0)}) have differences**.")
+        if len(codes) and codes["n_units"].iloc[0]:
+            name = codes["label"].iloc[0].partition(" ")[2]
+            found += f" The most common one is *{name}*, in {num(codes['n_units'].iloc[0])} pairs."
+        parts.append(found)
+    return "\n\n".join(parts)
+
+
+GUIDE = (
+    "- **Datasets:** all the sampled datasets, with their size, age and license, and why most of them have no versions "
+    "to compare.\n"
+    "- **Versions:** each version of the eligible datasets, when it was made and what changed in it.\n"
+    "- **Explorer:** look up one dataset and follow its history step by step.\n"
+    "- **Get the data:** at the end of this page, to do your own analysis.")
+
+
 def figure_cards_data(figures: dict, num, pct) -> list[dict]:
     """
     Les targetes de la pàgina d'inici.
@@ -100,11 +147,12 @@ def figure_cards_data(figures: dict, num, pct) -> list[dict]:
         changed = (f"{pct(figures['changed_share'], 0)} of the comparisons made (95% CI "
                    f"{pct(figures['changed_low'], 0)} to {pct(figures['changed_high'], 0)})")
     return [
-        {"label": "Datasets sampled", "value": num(figures["sampled"]), "hint": "Uniform random samples of the Hub",
+        {"label": "Datasets sampled", "value": num(figures["sampled"]), "hint": "Random samples of all the datasets on Hugging Face",
          "target": "Datasets", "action": "See datasets"},
         {"label": "Eligible datasets", "value": num(figures["eligible"]),
-         "hint": f"{pct(figures['eligible_share'])} have two or more versions whose tabular data changes (95% CI "
-                 f"{pct(figures['eligible_low'])} to {pct(figures['eligible_high'])})",
+         "hint": f"Two or more versions whose tabular data changes: {pct(figures['eligible_share'])} of the "
+                 f"{num(figures['classified'])} datasets that could be read (95% CI {pct(figures['eligible_low'])} to "
+                 f"{pct(figures['eligible_high'])})",
          "target": "Explorer", "action": "Explore datasets"},
         {"label": "Versions", "value": num(figures["versions"]),
          "hint": f"{num(figures['compared'])} of {num(figures['units'])} pairs could be compared",

@@ -7,7 +7,9 @@
 -- Fase 0, abans del límit; `n_versions`, les que es comparen (Fase 1). Les mesures que surten de
 -- les versions (versions, mida, fitxers, files i columnes, inicials i finals)
 -- només es tenen per als elegibles; la mida i els fitxers són els de les dades
--- (els fitxers del dataset).
+-- (els fitxers del dataset). El report posa un 0 als recomptes que no s'han llegit; aquí queden buits
+-- (T-79): un repositori llegit té com a mínim una branca, i els commits tabulars surten del clon, que
+-- només es fa als datasets que passen els tres primers filtres.
 
 with report as (
     select
@@ -31,10 +33,13 @@ with report as (
             list_filter(list_transform(string_split(license, ','), l -> trim(l)), l -> l <> ''))), ','), '')
             as license,
         downloads,
-        num_tags,
-        num_branches,
+        case when num_branches > 0 then num_tags end as num_tags,
+        nullif(num_branches, 0) as num_branches,
         num_commits,
-        num_tabular_commits,
+        case
+            when is_eligible or eligibility_outcome in ('no_tabular_commits', 'no_tabular_change')
+                then num_tabular_commits
+        end as num_tabular_commits,
         num_versions as num_versions_found,
         num_data_files,
         tabular_file_share,

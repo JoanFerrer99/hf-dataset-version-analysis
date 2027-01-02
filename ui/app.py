@@ -34,5 +34,5 @@ if clicked and clicked in pages:
     st.switch_page(pages[clicked])
 
 entry = shell.page(current.title)
-shell.page_header(entry["eyebrow"], entry["title"], entry["subtitle"])
+shell.page_header(entry["eyebrow"], entry.get("heading", entry["title"]), entry["subtitle"])
 current.run()

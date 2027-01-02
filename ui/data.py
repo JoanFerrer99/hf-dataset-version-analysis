@@ -92,12 +92,13 @@ def key_figures() -> dict:
     """
     Les xifres de la pàgina d'inici.
 
-    :return: datasets de la mostra i elegibles (amb la proporció i l'interval de Wilson), versions,
+    :return: datasets de la mostra, classificats i elegibles (amb la proporció dels classificats i l'interval de Wilson), versions,
         comparacions (fetes i totals) i comparacions amb algun canvi (amb la proporció i l'interval).
     """
     row = _query("""
         select
             (select n_datasets from mart_funnel where stage = 'sample') as sampled,
+            (select n_datasets from mart_funnel where stage = 'classified') as classified,
             eligible.n_datasets as eligible,
             eligible.share_of_classified as eligible_share,
             eligible.share_low as eligible_low,
@@ -113,7 +114,7 @@ def key_figures() -> dict:
         left join mart_change_share as changed on changed.criterion = 'all'
         where eligible.stage = 'eligible'
     """).iloc[0]
-    whole = {k: int(row[k]) for k in ("sampled", "eligible", "versions", "units", "compared", "changed")}
+    whole = {k: int(row[k]) for k in ("sampled", "classified", "eligible", "versions", "units", "compared", "changed")}
     return {**whole, **{k: float(row[k]) for k in row.index if k not in whole}}
 
 
@@ -273,20 +274,32 @@ def star_count(star: Star, selection: dict) -> int:
     return int(_query(f"select count(*) as n from ({star.rows}) where {where}", params)["n"].iloc[0])
 
 
+def star_eligible(star: Star, selection: dict) -> int:
+    """
+    :param star: l'estrella.
+    :param selection: els filtres.
+    :return: quantes de les files que compleixen els filtres són elegibles (`Star.eligible`).
+    """
+    where, params = star_conditions(star, selection)
+    return int(_query(f"select count(*) as n from ({star.rows}) where {where} and {star.eligible or 'true'}",
+                      params)["n"].iloc[0])
+
+
 def star_measures(star: Star, selection: dict) -> dict[str, dict]:
     """
     La taula de fets, agregada: cada mesura amb la seva agregació.
 
     :param star: l'estrella.
     :param selection: els filtres.
-    :return: clau de la mesura -> `value` (suma o mitjana), `median`, `min`, `max` i `n` (files que en tenen
-        valor).
+    :return: clau de la mesura -> `value` (suma o mitjana), `mean`, `median`, `min`, `max`, `n` (files que en
+        tenen valor) i `n_eligible` (les que, a més, són elegibles).
     """
     where, params = star_conditions(star, selection)
-    parts = ("value", "median", "min", "max", "n")
+    parts = ("value", "mean", "median", "min", "max", "n", "n_eligible")
     columns = ",\n            ".join(
-        f"{m.agg}({m.key}) as {m.key}__value, median({m.key}) as {m.key}__median, min({m.key}) as {m.key}__min, "
-        f"max({m.key}) as {m.key}__max, count({m.key}) as {m.key}__n"
+        f"{m.agg}({m.key}) as {m.key}__value, avg({m.key}) as {m.key}__mean, median({m.key}) as {m.key}__median, "
+        f"min({m.key}) as {m.key}__min, max({m.key}) as {m.key}__max, count({m.key}) as {m.key}__n, "
+        f"count({m.key}) filter (where {star.eligible or 'true'}) as {m.key}__n_eligible"
         for m in star.measures)
     row = _query(f"select {columns} from ({star.rows}) where {where}", params).iloc[0]
     return {m.key: {part: row[f"{m.key}__{part}"] for part in parts} for m in star.measures}

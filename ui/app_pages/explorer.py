@@ -10,8 +10,16 @@ import streamlit as st
 import charts
 import data
 import palette
+import star
 from fmt import measure, num, table
 from star import CRITERIA, ELIGIBILITY, EXCLUSION, RESULTS, VERSION_KINDS
+
+# El "?" de les xifres d'un dataset que es poden confondre.
+TILE_HELP = {
+    "Tabular commits": star.DATASETS.measure("num_tabular_commits").help,
+    "Versions": "The versions kept: the 10 most recent at most.",
+    "Versions found": "All the versions found in the repository. Only the 10 most recent are kept and compared.",
+}
 
 
 def search() -> str | None:
@@ -86,12 +94,13 @@ def detail(dataset_id: str) -> None:
             tiles["Versions found"] = found["num_versions_found"]
     with st.container(horizontal=True):
         for label, value in tiles.items():
-            st.metric(label, measure(value, "count"), border=True)
+            st.metric(label, measure(value, "count"), border=True, help=TILE_HELP.get(label))
     if not found["n_versions"]:
         st.info("This dataset has no versions to compare, so there is nothing else to show.")
         return
-    bins = {"downloads": "downloads_bin", "first version size": "initial_size_bin", "first version rows": "initial_rows_bin",
-            "first version columns": "initial_columns_bin", "versions": "n_versions_bin",
+    bins = {"downloads": "downloads_bin", "size (oldest version kept)": "initial_size_bin",
+            "rows (oldest version kept)": "initial_rows_bin", "columns (oldest version kept)": "initial_columns_bin",
+            "versions": "n_versions_bin",
             "tabular commits": "n_tabular_commits_bin"}
     st.caption("Compared with the other datasets: "
                + ", ".join(f"{found[b].lower()} {label}" for label, b in bins.items() if found[b]) + ".")
